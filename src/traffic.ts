@@ -51,7 +51,7 @@ const GREETINGS = [
   "Alùro?",
   "Ah, 'ndu ndet?",
   "Pota!",
-  "Pota, sa fom?",
+  "Aluro, che fomi?",
   "Bondé, gnaro!",
   "Cuma ala?",
   "Mòchela!",
