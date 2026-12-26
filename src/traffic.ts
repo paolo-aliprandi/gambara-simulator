@@ -22,6 +22,19 @@ import { JUNCTION, light, roadAlong, STOP } from "./signals";
 import { elevation } from "./terrain";
 import { PATROL, Vehicle } from "./vehicles";
 
+/** Shouted at whoever nearly runs them over. */
+const NEARLY_HIT = [
+  "Ocio!",
+  "Oè, piano!",
+  "Va a lümaghe!",
+  "Ma 'scolto!",
+  "Va a belase!",
+  "Insiminit!",
+  "Ma che broet zecc!",
+  "Va a pifiu!",
+  "Ta set un toregiani!",
+];
+
 const PAINT = [
   "#d9dcd8",
   "#3e5f8a",
@@ -725,7 +738,7 @@ export class Traffic {
         hurry = fast ? 2.4 : 9;
         if (w.shouted <= 0) {
           w.shouted = 5;
-          say(w.person.group, pick(["Ocio!", "Oè, piano!", "Va' a spass!"]));
+          say(w.person.group, pick(NEARLY_HIT));
         }
       }
     }

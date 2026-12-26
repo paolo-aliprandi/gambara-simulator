@@ -44,6 +44,9 @@ const PAVING: Record<string, Feature["tags"]> = {
   // Lawn right up to the kerb round the cannon
   w17: { surface: "verge" },
   green330: { color: GREEN },
+  // Under the trees by Piazza Avis, where the aerial photo only has shadow
+  wild470: { cover: "green", color: GREEN },
+  green515: { color: GREEN },
   // Bridge of Via Mantova, and the one for bicycles beside it.
   w268: { surface: "pavement", tint: CONCRETE },
   w289: { surface: "pavement", tint: CONCRETE },
@@ -128,10 +131,31 @@ const REDRAWN = new Set([
   "f3328",
   // Terrace of Bar Vittoria, surveyed as a building
   "v2288",
+  // Garden wall across the dining rooms of Maestrale
+  "f6163",
   // Railing of Asilo Mettica
   "f4140",
   "f5259",
 ]);
+/** Dining rooms of Maestrale and the glazed veranda, newer than the survey. */
+export const MAESTRALE: Point[] = [
+  [-189.4, 224.2],
+  [-172, 224.2],
+  [-172, 228.5],
+  [-177.9, 228.6],
+  [-177.9, 229.8],
+  [-183.8, 229.9],
+  [-183.8, 234.2],
+  [-184.8, 234.2],
+  [-184.75, 242],
+  [-189.4, 242],
+];
+export const VERANDA: Point[] = [
+  [-189, 219],
+  [-172.4, 219],
+  [-172.4, 224.2],
+  [-189, 224.2],
+];
 /** Under cover at Ostello Corvione, where no tree can stand. */
 const OSTELLO_PORCH: Point[] = [
   [2776, -1844],
@@ -213,6 +237,30 @@ const LIMES: Point[] = [
   ...between([195, 131], [195, 118], 3),
 ];
 
+/** Leaves out the stretches where ditches run underground. */
+function bury(data: WorldData) {
+  const ditches = data.features.filter((f) => f.kind === "waterway");
+  const key = (a: Point, b: Point) => [a, b].map(String).sort().join();
+  const hidden = new Set<string>();
+  for (const { tags, lines } of ditches)
+    if (tags.tunnel)
+      for (const line of lines ?? [])
+        for (let i = 1; i < line.length; i++)
+          hidden.add(key(line[i - 1], line[i]));
+  // Whole watercourses are mapped over their single stretches.
+  for (const f of ditches)
+    f.lines = f.lines?.flatMap((line) => {
+      const open: Point[][] = [];
+      let last: Point[] | null = null;
+      for (let i = 1; i < line.length; i++) {
+        if (hidden.has(key(line[i - 1], line[i]))) last = null;
+        else if (last) last.push(line[i]);
+        else open.push((last = [line[i - 1], line[i]]));
+      }
+      return open;
+    });
+}
+
 /** Brings the survey up to date with streets seen today. */
 export function remodel(data: WorldData) {
   data.features = data.features.filter((f) => !REDRAWN.has(f.id));
@@ -225,6 +273,7 @@ export function remodel(data: WorldData) {
     f.tags.highway = "footway";
     f.widths = f.lines?.map((line) => line.slice(1).map(() => 2));
   }
+  bury(data);
   // The deck reaches both banks, where the survey stops it over the water.
   const bank: Point = [665.4, -1.7];
   find("way/957456031")?.lines?.[0].splice(-1, 1, bank);
@@ -341,7 +390,31 @@ export function remodel(data: WorldData) {
     tags: { building: "industrial", height, open: "yes", roof: "#c9c8c0" },
     polygons: [[[...ring, ring[0]]]],
   });
+  const hall = (id: string, height: string, ring: Point[]): Feature => ({
+    id,
+    kind: "building",
+    tags: { building: "annex", height },
+    polygons: [[[...ring, ring[0]]]],
+  });
   data.features.push(
+    hall("maestrale", "3.5", MAESTRALE),
+    hall("maestrale-veranda", "3", VERANDA),
+    {
+      id: "kiosks",
+      kind: "surface",
+      tags: { surface: "pavement", tint: "#c9bfae" },
+      polygons: [
+        [
+          [
+            [-188.2, 187.7],
+            [-171.6, 188.1],
+            [-171.6, 191.4],
+            [-188.2, 191.2],
+            [-188.2, 187.7],
+          ],
+        ],
+      ],
+    },
     {
       ...roof("lorenzetti-portico", "5", [
         [362.5, 54.3],
@@ -367,6 +440,8 @@ export function remodel(data: WorldData) {
     FANTE_ISLAND,
     CANNON_GARDEN,
     OSTELLO_PORCH,
+    MAESTRALE,
+    VERANDA,
     ...(find("d45")?.polygons?.[0].slice(1) ?? []),
   ];
   data.trees = data.trees.filter(

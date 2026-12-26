@@ -1,5 +1,6 @@
 import { addBars } from "./bars";
 import { addPharmacyParking, PHARMACY_CARS } from "./parking";
+import { addKiosks } from "./kiosks";
 import { addMadonnina } from "./madonnina";
 import { Wall, type Taken } from "./buildings";
 import type { VehicleKind } from "./driving";
@@ -1225,5 +1226,6 @@ export function addTown(
   viaMazzini(at, nav);
   addStops(at, nav, signs);
   addMadonnina(at, nav);
+  addKiosks(at, nav, signs);
   addWorks(data, at, nav, signs);
 }

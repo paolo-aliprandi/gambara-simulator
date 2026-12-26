@@ -18,6 +18,7 @@ import { START, withPlaces } from "../src/places";
 import { planShops } from "../src/shops";
 import { SEEN } from "../src/colours";
 import { inBoundary } from "../src/geo";
+import { DAIRY, WATER } from "../src/kiosks";
 import { CHAPEL, MADONNINA, SPEED_CAMERA } from "../src/madonnina";
 import { SAPLINGS } from "../src/remodel";
 import { RoadGraph } from "../src/roads";
@@ -453,6 +454,44 @@ test("a chapel with the Madonna stands in the open at the corner of Parco Breda"
   // From the crossroads up to the chapel, with no fence in between.
   const [x, z] = nav.move([715, 162], -6, -2);
   assert.ok(Math.hypot(x - 709, z - 160) < 0.1, `stopped at ${x}, ${z}`);
+});
+
+test("water and dairy kiosks face the car park, Maestrale is open to the west", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  const place = (name: string) => data.places.find((p) => p.name === name)!;
+  for (const [name, p] of [
+    ["Punto Acqua", WATER],
+    ["Distributore latte, yogurt, prodotti delle cascine", DAIRY],
+  ] as const) {
+    const { point } = place(name);
+    assert.ok(Math.hypot(point[0] - p[0], point[1] - p[1]) < 1, name);
+    assert.equal(nav.heightAt(p), 0);
+    assert.ok(
+      data.trees.every((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) > 3),
+    );
+    // Up to the counter from the car park.
+    const at = nav.move([p[0], 185], 0, p[1] - 1.6 - 185);
+    assert.ok(Math.abs(at[1] - (p[1] - 1.6)) < 0.1, `${name}: ${at}`);
+  }
+  assert.ok(!data.places.some((p) => p.name === "Ristorante Maestrale"));
+  const door = nav.move([-199, 237.5], 8.8, 0);
+  assert.ok(door[0] > -190.4, `stopped at ${door}`);
+  assert.ok(nav.heightAt([-187, 235]) > 3 && nav.heightAt([-180, 221]) > 2.5);
+});
+
+test("ditches that run underground are not drawn", () => {
+  const data = gambara();
+  const near = (name: string, p: Point) =>
+    Math.min(
+      ...data.features
+        .filter((f) => f.kind === "waterway" && f.tags.name === name)
+        .flatMap((f) => f.lines!.map((l) => nearestOnLine(p, l).distance)),
+    );
+  assert.ok(near("Seriola Scamuzzina", [-193.5, 238]) > 200, "under the town");
+  assert.ok(near("Seriola Scamuzzina", [-453.7, -416.6]) < 1, "in the fields");
+  assert.ok(near("Vaso Gambarella Bassa", [690.3, 1874.5]) < 1);
 });
 
 test("the sign of a stop tells when the bus really comes", () => {

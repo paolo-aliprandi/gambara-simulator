@@ -123,6 +123,28 @@ const STYLES: [Point, Style][] = [
       modelled: [-1.2, -1],
     },
   ],
+  // Maestrale: the house and its low dining rooms, see bars.ts
+  [[-178, 235], { wall: "#efe2c4", brick: false }],
+  [
+    [-187, 235],
+    {
+      wall: "#efe2c4",
+      brick: false,
+      roof: "#7f8d97",
+      flat: true,
+      windows: "none",
+    },
+  ],
+  [
+    [-180, 221],
+    {
+      wall: "#f2f0ea",
+      brick: false,
+      roof: "#f4f3ee",
+      flat: true,
+      windows: "none",
+    },
+  ],
   [[-32, 7], { wall: "#d6d1c7", brick: false, shutter: 1 }],
   [
     [-32, 2.6],

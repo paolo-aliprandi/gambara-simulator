@@ -42,6 +42,8 @@ export const KINDS: Record<string, Kind> = {
   pharmacy: { group: "Scuole e servizi", awning: "#2f7d46", sign: "#e4f2e2" },
   post: { group: "Scuole e servizi", sign: "#f0cf3a" },
   supermarket: { group: "Negozi" },
+  vending_machine: { group: "Negozi" },
+  drinking_water: { group: "Scuole e servizi" },
   company: { group: "Aziende" },
   fuel: { group: "Officine e distributori" },
 };
@@ -132,7 +134,7 @@ const LIST: [name: string, x: number, z: number, type: string][] = [
   ["Jeroboam", 240, 603, "bar"],
   ["Bloom", 1162, -158, "bar"],
   ["Strapizzati", 3, -73, "fast_food"],
-  ["Ristorante Maestrale", -192, 233, "restaurant"],
+  ["Ristorante Pizzeria Maestrale", -192.3, 237.6, "restaurant"],
   ["Golden Pizza", -788, 13, "fast_food"],
   ["Dolci Dolcezze Doni", -252, -346, "bakery"],
   ["Elite by Barby", 6, 294, "hair"],
@@ -164,6 +166,7 @@ export const MODELLED = new Set([
   "Isola ecologica",
   "Elite by Barby",
   "Bar Vittoria",
+  "Ristorante Pizzeria Maestrale",
   "Bar Caffè",
   "Circolo ARCI Antonio Cavalli",
 ]);

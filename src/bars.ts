@@ -1,6 +1,7 @@
 import type { Point } from "./geo";
 import { Prop } from "./monuments";
 import type { Navigation } from "./navigation";
+import { MAESTRALE, VERANDA } from "./remodel";
 import { CAFFE, glazing, level } from "./services";
 import type { Signs } from "./shops";
 import { facing, fence, outward, sash, type At } from "./street";
@@ -314,8 +315,90 @@ function caffe(at: At, nav: Navigation, signs: Signs) {
   }
 }
 
+/** Low dining rooms round the house, with a veranda on Via Lamarmora. */
+function maestrale(at: At, nav: Navigation, signs: Signs) {
+  const NAVY = "#24507a",
+    FRAME = "#f7f6f1",
+    NAME = "RISTORANTE PIZZERIA MAESTRALE";
+  const lift = level([MAESTRALE[0], MAESTRALE[9]]);
+  const layers = at(MAESTRALE[0], lift);
+  const [nw, ne, se, sw] = VERANDA;
+  const north = facing(nw, ne, [-180, 210], layers);
+  for (const w of [
+    north,
+    facing(sw, nw, [-195, 221], layers),
+    facing(ne, se, [-165, 221], layers),
+  ]) {
+    glazing(w, [0.15, w.length - 0.15, 0.5, 2.4], {
+      frame: FRAME,
+      bay: 1.65,
+      glass: "#6f8d99",
+      bare: true,
+    });
+    w.slab([-0.1, w.length + 0.1, 2.78, 3.05], 0.2, FRAME);
+  }
+  // Board standing on the roof of the veranda
+  const middle = north.length / 2;
+  north.slab([middle - 3.8, middle + 3.8, 3.05, 4.1], 0.12, NAVY);
+  signs.add(NAME, north, middle, 3.12, 7.4, lift, NAVY, 0.15, 0.92);
+
+  // Way in from the car park, under a canopy.
+  const west = facing(MAESTRALE[9], MAESTRALE[0], [-195, 235], layers);
+  const along = (z: number) => Math.abs(z - west.a[1]);
+  const span = (z0: number, z1: number): [number, number] =>
+    [along(z0), along(z1)].sort((a, b) => a - b) as [number, number];
+  glazing(west, [...span(235.9, 239.1), 0, 2.45], {
+    frame: NAVY,
+    bay: 3.2,
+    door: 0,
+  });
+  for (const z of [226.5, 229.6, 232.7])
+    sash(west, [along(z), 1, 1.5, 1.3], { frame: FRAME, border: 0.1 });
+  signs.add("MAESTRALE", west, along(237.5), 2.72, 4, lift, NAVY, 0.12, 0.66);
+
+  /** Flat canopy on four posts. */
+  const canopy = (
+    [x0, x1, z0, z1]: [number, number, number, number],
+    y: number,
+    color: string,
+  ) => {
+    const p: Point = [(x0 + x1) / 2, (z0 + z1) / 2];
+    const m = new Prop(at(p), p, 0, "detail");
+    const [w, d] = [x1 - x0, z1 - z0];
+    m.box(0, y, 0, w, 0.12, d, color);
+    m.box(0, y - 0.14, 0, w + 0.04, 0.14, d + 0.04, FRAME);
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        const q: [number, number] = [x * (w / 2 - 0.12), z * (d / 2 - 0.12)];
+        m.box(q[0], -0.1, q[1], 0.1, y, 0.1, STEEL);
+        nav.addObstacle(m.spot(...q), 0.1);
+      }
+    return m;
+  };
+  canopy([-194.2, -189.4, 235.2, 239.8], 2.55, "#8e9c86");
+  const garden = canopy([-194.2, -189.7, 240.8, 246], 2.75, "#f0e6c8");
+  for (const [x, z] of [
+    [-1.05, -1.2],
+    [1.05, -1.2],
+    [-1.05, 1.2],
+    [1.05, 1.2],
+  ]) {
+    garden.box(x, 0.7, z, 0.85, 0.05, 0.85, "#f6f3ea");
+    garden.box(x, 0.52, z, 0.87, 0.19, 0.87, NAVY);
+    garden.bar([x, 0, z], [x, 0.7, z], 0.05, 0.05, "#4b4f50", 6);
+    for (const k of [-1, 1]) {
+      garden.box(x, 0.42, z + k * 0.75, 0.4, 0.05, 0.4, WOOD);
+      garden.box(x, 0.42, z + k * 0.93, 0.4, 0.45, 0.05, WOOD);
+      for (const s of [-0.16, 0.16])
+        garden.box(x + s, 0, z + k * 0.75, 0.04, 0.42, 0.34, "#4b4f50");
+    }
+    nav.addObstacle(garden.spot(x, z), 0.6);
+  }
+}
+
 export function addBars(at: At, nav: Navigation, signs: Signs) {
   arci(at, nav, signs);
   vittoria(at, nav, signs);
   caffe(at, nav, signs);
+  maestrale(at, nav, signs);
 }
