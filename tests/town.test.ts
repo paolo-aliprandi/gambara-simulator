@@ -22,7 +22,8 @@ import { MADONNINA, SPEED_CAMERA } from "../src/madonnina";
 import { SAPLINGS } from "../src/remodel";
 import { RoadGraph } from "../src/roads";
 import { roundabouts } from "../src/roundabouts";
-import { LEDGES, retouch } from "../src/services";
+import { PHARMACY_CARS } from "../src/parking";
+import { CAFFE, LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
 import { JUNCTION, light, roadAlong, STOP } from "../src/signals";
 import { STATION, Traffic } from "../src/traffic";
@@ -497,4 +498,33 @@ test("the gates of Asilo Mettica are open, the railing beside them is not", () =
   assert.ok(walk(3139.8) < -1837, "small gate");
   assert.ok(walk(3125) > -1833, "railing");
   assert.ok(nav.isFree([2776, -1840], 0.5), "way into Ostello Corvione");
+});
+
+test("cars park at the pharmacy clear of the buses, and Bar Caffè is on the corner", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  const graph = new RoadGraph(data.features);
+  const traffic = new Traffic(new Scene(), graph, nav);
+  Object.assign(traffic, { quiet: Infinity });
+  const parked = PHARMACY_CARS.map((spot) => traffic.park(...spot));
+  for (const [i, vehicle] of parked.entries()) {
+    assert.ok(vehicle, `${PHARMACY_CARS[i][2]} is free`);
+    const { length } = vehicle.spec;
+    assert.ok(
+      nav.heightAt(vehicle.world(0, length / 2 + 2.2)),
+      "nose to the wall",
+    );
+    for (const { a, b, width } of busLines(graph).flatMap((l) => l.edges))
+      for (const end of [-length / 2, 0, length / 2])
+        assert.ok(
+          nearestOnLine(vehicle.world(0, end), [a, b]).distance >
+            Math.min(width / 2, 3.6),
+          `${PHARMACY_CARS[i][2]} leaves the lane to the buses`,
+        );
+  }
+  const bar = data.places.find((p) => p.name === "Bar Caffè");
+  assert.ok(bar && nav.isFree(bar.point, 0.5));
+  const [, corner] = CAFFE;
+  assert.ok(Math.hypot(bar.point[0] - corner[0], bar.point[1] - corner[1]) < 3);
 });

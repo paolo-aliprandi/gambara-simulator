@@ -93,6 +93,8 @@ const SECTOR = 320;
 const GRASS = 2600;
 const UNPAVED = new Set(["track", "path", "footway", "cycleway"]);
 const MAIN = new Set(["primary", "secondary", "tertiary"]);
+/** Garden walls stay low: railings go on top. */
+const LOW_WALL = 0.5;
 const CENTRE: Point = [300, 60];
 const SURFACES: Record<string, string> = {
   asphalt: "#a3a19c",
@@ -738,15 +740,14 @@ export function createWorld(
       }
   }
 
+  /** Low walls with railings, some with a hedge behind: none is tall or blank. */
   function addBarrier(f: Feature) {
     const kind = f.tags.barrier,
       seed = hash(f.id);
     if (kind === "hedge") return f.lines?.forEach(addHedge);
     for (const line of f.lines ?? []) {
-      const [x, z] = line[0];
-      const old = Math.hypot(x - CENTRE[0], z - CENTRE[1]) < 450;
       const layers = layersAt(line[0], elevation);
-      const planted = !old && seed % 3 === 0;
+      const planted = seed % 3 === 0;
       for (let i = 1; i < line.length; i++) {
         const [a, b] = [line[i - 1], line[i]];
         const w = new Wall(a, b, layers);
@@ -756,21 +757,8 @@ export function createWorld(
           y,
           pz,
         ];
-        if (kind === "wall" && old) {
-          const brick = seed % 5 === 0;
-          gardenWall(
-            layers,
-            a,
-            b,
-            1.9 + (seed % 5) * 0.12,
-            brick ? "#b8795a" : ["#dfd0ae", "#d8c8a8", "#e2d8c2"][seed % 3],
-            brick ? "brick" : "plaster",
-            "#b06b4c",
-          );
-          continue;
-        }
         const wire = kind === "wire";
-        const low = wire ? 0 : 0.6,
+        const low = wire ? 0 : LOW_WALL,
           brick = seed % 4 === 0 && !nearCemetery(a);
         if (low)
           gardenWall(
@@ -785,7 +773,7 @@ export function createWorld(
         w.rail(
           up(a, low),
           up(b, low),
-          wire ? 1.3 : 0.9,
+          wire ? 1.3 : 0.8,
           w.length,
           wire ? "#8f9a8c" : ["#4c534f", "#3f5b48", "#6f7572"][seed % 3],
         );
@@ -797,7 +785,7 @@ export function createWorld(
           nav.roadClearance(mid) > nav.roadClearance(other) ? 1 : -1;
         const back = inward > 0 ? w : new Wall(b, a, layers);
         back.slab(
-          [0, w.length, 0, 1.5 + (seed % 4) * 0.12],
+          [0, w.length, 0, 1.15 + (seed % 4) * 0.08],
           0.75,
           ["#4f6e3a", "#5c7d42", "#466335"][seed % 3],
           "detail",
@@ -806,7 +794,7 @@ export function createWorld(
         const inner = inward > 0 ? new Wall(b, a, layers) : w;
         inner.panel(
           "detail",
-          [0, w.length, 0.6, 1.5 + (seed % 4) * 0.12],
+          [0, w.length, low, 1.15 + (seed % 4) * 0.08],
           -0.15,
           "#4f6e3a",
         );

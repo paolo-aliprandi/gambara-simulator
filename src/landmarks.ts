@@ -79,6 +79,8 @@ const STYLES: [Point, Style][] = [
     [-383, -474],
     { wall: "#e6e7e5", as: "industrial", trim: "#9a9d9f", roof: "#b9bab7" },
   ],
+  // Bar Caffè, see bars.ts
+  [[524, -5], { wall: "#d9a39a", brick: false, shutter: 1, modelled: [1, 0] }],
   // Farmacia Losio, Non solo pane
   [[566, -4], { wall: "#bdac99", shutter: 1 }],
   [[82, -111], { wall: "#f2efe6", shutter: 1 }],

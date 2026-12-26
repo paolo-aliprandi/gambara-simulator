@@ -1,7 +1,7 @@
 import type { Point } from "./geo";
 import { Prop } from "./monuments";
 import type { Navigation } from "./navigation";
-import { glazing, level } from "./services";
+import { CAFFE, glazing, level } from "./services";
 import type { Signs } from "./shops";
 import { facing, fence, outward, sash, type At } from "./street";
 import { arches } from "./town";
@@ -15,6 +15,7 @@ const RED = "#7d3540",
 /** Where people sit or stand outside. */
 export const ARCI: Point = [50, 166];
 export const VITTORIA: Point = [-25, -7];
+export const CAFFE_DOOR: Point = [531.4, -1.6];
 
 /** Beer-garden table with its two benches, along the x axis of m. */
 function table(m: Prop, x: number, z: number) {
@@ -208,7 +209,113 @@ function vittoria(at: At, nav: Navigation, signs: Signs) {
   }
 }
 
+/** On the corner of Via Mantova, looking at the chemist's. */
+function caffe(at: At, nav: Navigation, signs: Signs) {
+  const CREAM = "#f1ece0",
+    TRIM = "#8d3f3c",
+    GREEN = "#3f6b4c";
+  const [north, corner, west] = CAFFE;
+  const lift = level([north, corner]);
+  const layers = at(corner, lift);
+  const east = facing(north, corner, [540, -5], layers);
+  const south = facing(corner, west, [527, 10], layers);
+  /** Distance from the corner, whichever way the wall runs. */
+  const from = (w: typeof east, s0: number, s1: number): [number, number] =>
+    Math.hypot(w.a[0] - corner[0], w.a[1] - corner[1]) < 0.1
+      ? [s0, s1]
+      : [w.length - s1, w.length - s0];
+  east.panel("plaster", [0, east.length, 0, 8.6], 0.02, CREAM);
+  for (const w of [east, south]) {
+    const [t0, t1] = from(w, 0, w === east ? w.length : 5.2);
+    w.panel("detail", [t0, t1, -0.3, 3.45], 0.035, CREAM);
+    w.slab([t0, t1, -0.3, 0.55], 0.06, TRIM);
+    w.slab([t0, t1, 3.45, 3.6], 0.14, TRIM);
+    const [g0, g1] = from(w, 0.45, 4.85);
+    glazing(w, [g0, g1, 0.55, 2.5], {
+      frame: "#7a5233",
+      bay: 2.2,
+      door: w === east ? (g0 < 1 ? 0 : 1) : undefined,
+    });
+    signs.add(
+      "BAR CAFFÈ",
+      w,
+      (g0 + g1) / 2,
+      2.72,
+      4,
+      lift,
+      TRIM,
+      0.12,
+      0.6,
+      "#fff6e0",
+    );
+    // Awning, sloping down over the pavement.
+    for (let k = 0; k < 5; k++)
+      w.slab(
+        [g0 - 0.15, g1 + 0.15, 2.56 - k * 0.06, 2.68 - k * 0.06],
+        0.24 + k * 0.24,
+        "#f8f5ec",
+        "detail",
+        k * 0.24,
+      );
+  }
+  const shuttered = (s: number, y: number, height: number, border = 0.12) => {
+    const [t] = from(east, s, s);
+    sash(east, [t, y, 1, height], { frame: "#fbf8f0", border });
+    for (const side of [-1, 1])
+      east.slab(
+        [t + side * 0.92 - 0.27, t + side * 0.92 + 0.27, y, y + height],
+        0.1,
+        GREEN,
+      );
+  };
+  for (const s of [2.4, 5.8, 9.2]) {
+    shuttered(s, 4.3, 1.5);
+    shuttered(s, 6.7, 1.1);
+  }
+  shuttered(7.4, 1.1, 1.35);
+  shuttered(9.9, 1.1, 1.35);
+  // Along the wall: a flower urn by the door, then a barrel and two tables.
+  const spot = (w: typeof east, s: number, out: number) =>
+    w.point(from(w, s, s)[0], out);
+  for (const p of [spot(east, 0.3, 0.7), spot(east, 5.3, 0.7)]) {
+    const m = new Prop(at(p), p, 0, "detail");
+    m.bar([0, 0, 0], [0, 0.55, 0], 0.16, 0.28, "#b9aa92", 8);
+    m.ball(0, 0.72, 0, 0.3, "#55793b");
+    for (let k = 0; k < 5; k++)
+      m.box(
+        Math.sin(k * 1.26) * 0.2,
+        0.86,
+        Math.cos(k * 1.26) * 0.2,
+        0.13,
+        0.12,
+        0.13,
+        "#d8453a",
+      );
+    nav.addObstacle(p, 0.3);
+  }
+  const keg = spot(east, 6.4, 0.75);
+  const barrel = new Prop(at(keg), keg, 0, "detail");
+  barrel.bar([0, 0, 0], [0, 0.95, 0], 0.32, 0.32, "#8a5a34", 10);
+  for (const y of [0.2, 0.68])
+    barrel.bar([0, y, 0], [0, y + 0.07, 0], 0.34, 0.34, "#3b3b3a", 10);
+  nav.addObstacle(keg, 0.4);
+  for (const s of [7.9, 10]) {
+    const p = spot(east, s, 0.85);
+    const m = new Prop(at(p), p, outward(east), "detail");
+    m.bar([0, 0, 0], [0, 0.72, 0], 0.04, 0.04, "#55585a", 6);
+    m.box(0, 0.72, 0, 0.6, 0.04, 0.6, "#f3f1ea");
+    for (const x of [-0.65, 0.65]) {
+      m.box(x, 0.42, 0, 0.4, 0.05, 0.4, "#9c3b36");
+      m.box(x + Math.sign(x) * 0.18, 0.42, 0, 0.05, 0.45, 0.4, "#9c3b36");
+      for (const z of [-0.16, 0.16])
+        m.box(x, 0, z, 0.32, 0.42, 0.04, "#55585a");
+    }
+    nav.addObstacle(p, 0.5);
+  }
+}
+
 export function addBars(at: At, nav: Navigation, signs: Signs) {
   arci(at, nav, signs);
   vittoria(at, nav, signs);
+  caffe(at, nav, signs);
 }

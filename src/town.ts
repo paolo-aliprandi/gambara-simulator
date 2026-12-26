@@ -1,4 +1,5 @@
 import { addBars } from "./bars";
+import { addPharmacyParking, PHARMACY_CARS } from "./parking";
 import { addMadonnina } from "./madonnina";
 import { Wall, type Taken } from "./buildings";
 import type { VehicleKind } from "./driving";
@@ -36,11 +37,13 @@ export const TOWN_DOORS: Taken[] = [
   { p: [4.95, 293.5], half: 4.4 },
 ];
 /** Vehicles usually found at these sites. */
-export const PARKED: [VehicleKind, string, Point, number][] = [
+export const PARKED: [VehicleKind, string, Point, number, boolean?][] = [
   ["berlina", "carabinieri", [-150.5, 219.9], Math.PI / 2],
   ["utilitaria", "#f2f2ee", [362.6, 47], Math.PI / 2],
   ["utilitaria", "#f2f2ee", [362.6, 43.4], Math.PI / 2],
   ["berlina", "#eceeec", [362.6, 39.8], Math.PI / 2],
+  // In front of the chemist's, and in the little square beside it
+  ...PHARMACY_CARS,
   // School bus
   ["furgone", "#e9b52a", [-262, 24], Math.PI / 2],
 ];
@@ -1216,6 +1219,7 @@ export function addTown(
   oratorio(at, nav, signs);
   barby(at, nav, signs);
   addBars(at, nav, signs);
+  addPharmacyParking(paving);
   carabinieri(at, nav, signs, paving);
   fanteCrossing(data, at, nav);
   viaMazzini(at, nav);

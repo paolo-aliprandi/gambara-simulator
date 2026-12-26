@@ -126,7 +126,7 @@ const LIST: [name: string, x: number, z: number, type: string][] = [
   ["Printio", 827, 334, "shop"],
   ["Bar Vittoria", -34, 0, "bar"],
   ["Circolo ARCI Antonio Cavalli", 57, 166, "bar"],
-  ["Bar Caffè", 511, -7, "bar"],
+  ["Bar Caffè", 531.4, -1.6, "bar"],
   ["Mirò", 261, 637, "bar"],
   ["Jeroboam", 240, 603, "bar"],
   ["Bloom", 1162, -158, "bar"],
@@ -163,6 +163,7 @@ export const MODELLED = new Set([
   "Isola ecologica",
   "Elite by Barby",
   "Bar Vittoria",
+  "Bar Caffè",
   "Circolo ARCI Antonio Cavalli",
 ]);
 /** Still on OpenStreetMap, no longer in town. */

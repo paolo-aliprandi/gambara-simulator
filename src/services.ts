@@ -124,8 +124,14 @@ const PANE: Point[] = [
   [78.7, -105.2],
   [66, -101.8],
 ];
+/** Bar Caffè, see bars.ts. */
+export const CAFFE: Point[] = [
+  [529.87, -10.65],
+  [529.72, 0.73],
+  [524.2, -0.3],
+];
 /** Corners that are shop windows from end to end. */
-export const CORNERS: Taken[] = [LOSIO, PANE].flatMap((line) =>
+export const CORNERS: Taken[] = [LOSIO, PANE, CAFFE].flatMap((line) =>
   line.slice(1).map((b, i): Taken => {
     const a = line[i];
     return {
