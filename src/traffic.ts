@@ -1,5 +1,12 @@
 import * as THREE from "three";
-import { createPerson, randomLook, say, type Person } from "./actors";
+import {
+  createPerson,
+  randomLook,
+  say,
+  tumble,
+  type Fall,
+  type Person,
+} from "./actors";
 import { angleDelta, direction, SCALE, type VehicleKind } from "./driving";
 import { nearestOnLine, noise, type Point } from "./geo";
 import type { Navigation } from "./navigation";
@@ -58,6 +65,7 @@ type Walker = Follower & {
   heading: number;
   dodge: Point;
   shouted: number;
+  fall: Fall | null;
 };
 export type Threat = {
   vehicle: Vehicle | null;
@@ -88,6 +96,10 @@ export class Traffic {
   readonly walkers: Walker[] = [];
   /** The helicopter, wherever it was left. */
   obstacle: Point | null = null;
+  /** Told about everybody the player knocks over. */
+  onKnock: () => void = () => {};
+  /** Told about every wreck that has just blown up and gone. */
+  onExplode: (vehicle: Vehicle) => void = () => {};
   /** Clock of the traffic light. */
   seconds = 0;
   private signal: number;
@@ -150,13 +162,14 @@ export class Traffic {
     color: string,
     p: Point,
     heading: number,
+    onRoad = false,
   ): Vehicle | null {
     const vehicle = new Vehicle(kind, color, p, heading);
     const reach = vehicle.spec.length / 2;
     const clear = [-reach, 0, reach].every(
       (f) =>
         this.nav.isFree(vehicle.world(0, f), 0.75) &&
-        this.nav.roadClearance(vehicle.world(0, f)) > -0.4,
+        (onRoad || this.nav.roadClearance(vehicle.world(0, f)) > -0.4),
     );
     if (
       !clear ||
@@ -172,8 +185,12 @@ export class Traffic {
   }
   private remove(driver: Driver) {
     this.drivers.splice(this.drivers.indexOf(driver), 1);
-    this.vehicles.splice(this.vehicles.indexOf(driver.vehicle), 1);
-    this.scene.remove(driver.vehicle.group);
+    this.discard(driver.vehicle);
+  }
+  discard(vehicle: Vehicle) {
+    this.vehicles.splice(this.vehicles.indexOf(vehicle), 1);
+    this.scene.remove(vehicle.group);
+    vehicle.dispose();
   }
   /** The player takes over: a driver, if any, gets out and complains. */
   claim(vehicle: Vehicle) {
@@ -200,6 +217,7 @@ export class Traffic {
       pace: 1 + Math.random() * 0.7,
       dodge: [0, 0],
       shouted: 0,
+      fall: null,
       position: lane(edge, t, side * (edge.width / 2 + 0.8)),
       heading: Math.atan2(edge.dir[0], edge.dir[1]),
     };
@@ -352,6 +370,13 @@ export class Traffic {
       v.group.visible = d < 420;
       if (v.push[0] || v.push[1]) this.slide(v, dt);
     }
+    // Wrecks burn for a while, then nothing is left of them.
+    for (const v of this.vehicles.filter(
+      (v) => v.wrecked && (v.fuse -= dt) < 0,
+    )) {
+      this.discard(v);
+      this.onExplode(v);
+    }
   }
   /** Repopulate around a new place after fast travel. */
   reset() {
@@ -389,8 +414,13 @@ export class Traffic {
     }
     v.sync(0);
   }
-  /** Called when the player rams something. */
-  bump(vehicle: Vehicle, impulse: Point) {
+  /** Something hits a vehicle at p; its driver leaves a wreck. */
+  strike(vehicle: Vehicle, p: Point, impulse: Point, amount: number) {
+    vehicle.hurt(p, amount);
+    if (vehicle.wrecked) this.claim(vehicle);
+    this.bump(vehicle, impulse);
+  }
+  private bump(vehicle: Vehicle, impulse: Point) {
     const driver = this.drivers.find((d) => d.vehicle === vehicle);
     if (driver) {
       driver.speed = 0;
@@ -401,7 +431,43 @@ export class Traffic {
           ? "Patente e libretto!"
           : pick(["Ma guarda te!", "Ocio!", "La patente!"]),
       );
-    } else vehicle.push = [impulse[0] * 0.55, impulse[1] * 0.55];
+    }
+    vehicle.push = [impulse[0] * 0.55, impulse[1] * 0.55];
+  }
+  private knock(w: Walker, velocity: Point) {
+    w.fall = { age: 0, velocity };
+    say(w.person.group, pick(["Ahia!", "Ohi ohi!", "Ma sét orbo?!"]));
+    this.onKnock();
+  }
+  /** Wrecks, dents and knocks over whatever is near an explosion. */
+  blast(p: Point, mine: Vehicle | null, power = 1) {
+    for (const v of [...this.vehicles]) {
+      const d = gap(v.position, p);
+      const reach = v.distance(p);
+      if (v === mine || reach > 5) continue;
+      const force = 26 * power * (1 - reach / 7);
+      this.strike(
+        v,
+        p,
+        [
+          ((v.position[0] - p[0]) / (d || 1)) * force,
+          ((v.position[1] - p[1]) / (d || 1)) * force,
+        ],
+        (1.05 - reach / 4) * power,
+      );
+    }
+    for (const w of this.walkers) {
+      const d = gap(w.position, p);
+      if (d > 6 || w.fall) continue;
+      const force = 9 * (1 - d / 8);
+      this.knock(w, [
+        ((w.position[0] - p[0]) / (d || 1)) * force,
+        ((w.position[1] - p[1]) / (d || 1)) * force,
+      ]);
+    }
+    const near = this.walkers.filter((w) => gap(w.position, p) < 25 && !w.fall);
+    for (const w of near.slice(0, 3))
+      say(w.person.group, pick(["Pota, el canù!", "Ocio!", "Ma sét mat?!"]));
   }
   private drive(d: Driver, dt: number, player: Threat) {
     const v = d.vehicle,
@@ -458,6 +524,8 @@ export class Traffic {
       for (const w of this.walkers) check(w.position, 0.4, 1.3);
     }
     d.halted -= dt;
+    // Still being pushed about by a blow.
+    if (v.push[0] || v.push[1]) return;
     if (d.halted > 0) target = 0;
     d.stuck = blocked && !waiting && d.speed < 0.5 ? d.stuck + dt : 0;
     if (d.stuck > 5) {
@@ -475,9 +543,15 @@ export class Traffic {
     const goal = lane(d.edge, d.t, oneway ? 0 : d.edge.width / 4);
     // The body trails its lane position, which rounds off the corners.
     const ease = 1 - Math.exp(-4.5 * dt);
-    const dx = (goal[0] - m.position[0]) * ease,
+    let dx = (goal[0] - m.position[0]) * ease,
       dz = (goal[1] - m.position[1]) * ease;
-    const moved = Math.hypot(dx, dz);
+    let moved = Math.hypot(dx, dz);
+    const most = (d.speed * 1.6 + 1.5) * dt;
+    if (moved > most) {
+      dx *= most / moved;
+      dz *= most / moved;
+      moved = most;
+    }
     if (moved > 0.002) {
       const turn = angleDelta(m.heading, Math.atan2(dx, dz));
       m.heading += turn * Math.min(1, dt * (1 + d.speed) * 0.9);
@@ -498,6 +572,17 @@ export class Traffic {
       return;
     }
     const goal = lane(w.edge, w.t, w.side * (w.edge.width / 2 + 0.8));
+    if (w.fall) {
+      const up = tumble(w.person, w.fall, w.position, dt, (p) =>
+        this.nav.isFree(p, 0.3),
+      );
+      w.dodge = [w.position[0] - goal[0], w.position[1] - goal[1]];
+      if (up) {
+        w.fall = null;
+        say(w.person.group, pick(["Pota, che bòta!", "Ciame i carabinier!"]));
+      }
+      return;
+    }
     const before = w.position;
     let dx = goal[0] + w.dodge[0] - before[0],
       dz = goal[1] + w.dodge[1] - before[1];
@@ -505,12 +590,15 @@ export class Traffic {
     let hurry = 3.2;
     if (v && Math.abs(player.speed) > 1) {
       const sign = Math.sign(player.speed);
+      const speed = Math.abs(player.speed);
+      // Too fast, and there is hardly time to jump aside.
+      const fast = speed > 6;
       const [right, f] = v.local(before);
       const forward = f * sign - v.spec.length / 2;
       const half = v.spec.width / 2 + 1.1;
       if (
         forward > -v.spec.length &&
-        forward < 3 + Math.abs(player.speed) * 0.9 &&
+        forward < (fast ? speed * 0.2 : 3 + speed * 0.9) &&
         Math.abs(right) < half
       ) {
         const away = right >= 0 ? 1 : -1;
@@ -522,7 +610,7 @@ export class Traffic {
         ];
         dx = -hz * away * 4;
         dz = hx * away * 4;
-        hurry = 9;
+        hurry = fast ? 2.4 : 9;
         if (w.shouted <= 0) {
           w.shouted = 5;
           say(w.person.group, pick(["Ocio!", "Oè, piano!", "Va' a spass!"]));
@@ -553,7 +641,11 @@ export class Traffic {
         before[0] + (dx / length) * step,
         before[1] + (dz / length) * step,
       ];
-    // Nobody ever gets run over: anyone touching a car is placed beside it.
+    if (v && Math.abs(player.speed) > 3 && v.distance(w.position) < 0.3) {
+      const [hx, hz] = direction(v.motion.heading);
+      return this.knock(w, [hx * player.speed * 0.8, hz * player.speed * 0.8]);
+    }
+    // Anyone else touching a car is placed beside it.
     for (const other of this.vehicles) {
       if (
         Math.abs(other.position[0] - w.position[0]) > 4 ||

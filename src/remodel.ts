@@ -41,6 +41,9 @@ const PAVING: Record<string, Feature["tags"]> = {
   d528: { surface: "asphalt" },
   w34: { surface: "island", tint: GREEN },
   d527: { surface: "island", tint: GREEN },
+  // Lawn right up to the kerb round the cannon
+  w17: { surface: "verge" },
+  green330: { color: GREEN },
   // Bridge of Via Mantova, and the one for bicycles beside it.
   w268: { surface: "pavement", tint: CONCRETE },
   w289: { surface: "pavement", tint: CONCRETE },
@@ -106,6 +109,8 @@ const REDRAWN = new Set([
   "f6186",
   // In front of Elettrauto Ghidelli, whose gates open onto the road
   "f7992",
+  // Garden of the cannon, open towards Via Fiume
+  "f1830",
   // Recycling centre
   "f1576",
   "f6479",
@@ -115,6 +120,10 @@ const REDRAWN = new Set([
   // Via Mazzini 17 and 19
   "f1821",
   "f2437",
+  // Circolo ARCI: a low wall and a railing
+  "f3328",
+  // Terrace of Bar Vittoria, surveyed as a building
+  "v2288",
 ]);
 /** Surveyed with another use, or measured to the wrong part of the roof. */
 const BUILDINGS: Record<string, Record<string, string>> = {
@@ -146,10 +155,33 @@ export const SAPLINGS: Point[] = [
   [104, -111.7],
   [98, -116.2],
 ];
+/** Garden of the cannon, whose trees are planted again in rows. */
+const CANNON_GARDEN: Point[] = [
+  [221.5, 351],
+  [232.6, 351],
+  [252, 382],
+  [252, 386],
+  [224, 386],
+  [221.5, 351],
+];
+/** Tall limes, clipped narrow, on its three sides. */
+export const TALL_LIMES: Point[] = [
+  ...[355.8, 359.9, 364.9, 369, 373.8, 378.5, 383.2].map((z): Point => [
+    225.9 + (z - 355) * 0.03,
+    z,
+  ]),
+  [230, 354.6],
+  ...between([233.6, 356.9], [247, 378.4], 6),
+  ...between([233, 382.6], [245.5, 382.4], 4),
+];
+/** Small limes along the car park of Circolo ARCI. */
+export const ARCI_LIMES = between([44, 160.7], [70.5, 154.8], 6);
 const LIMES: Point[] = [
   // Garden of Asilo Margherita
   ...between([222.5, 147.2], [237, 147], 4),
   ...between([247.5, 147], [264, 147.2], 5),
+  // Terrace of Bar Vittoria
+  ...between([-46.5, -4], [-42, 10], 4),
   [224, 142],
   [261, 142],
   // West of the rest home
@@ -204,6 +236,26 @@ export function remodel(data: WorldData) {
       ],
     },
     {
+      id: "portico-vittoria",
+      kind: "surface",
+      tags: { surface: "pavement", tint: "#cfcac0" },
+      polygons: [
+        [
+          [
+            [-44.55, 7.08],
+            [-45.76, 3.26],
+            [-38.89, 1.06],
+            [-38.16, 3.35],
+            [-27.16, -0.17],
+            [-27.71, -1.86],
+            [-20.93, -4.04],
+            [-20.23, -0.31],
+            [-44.55, 7.08],
+          ],
+        ],
+      ],
+    },
+    {
       id: "madonnina",
       kind: "surface",
       tags: { surface: "pavement", tint: "#cdc2ad" },
@@ -253,10 +305,11 @@ export function remodel(data: WorldData) {
   const islands = [
     RECYCLING,
     FANTE_ISLAND,
+    CANNON_GARDEN,
     ...(find("d45")?.polygons?.[0].slice(1) ?? []),
   ];
   data.trees = data.trees.filter(
     (p) => !islands.some((ring) => pointInRing(p, ring)),
   );
-  data.trees.push(...LIMES, ...SAPLINGS);
+  data.trees.push(...LIMES, ...ARCI_LIMES, ...SAPLINGS, ...TALL_LIMES);
 }

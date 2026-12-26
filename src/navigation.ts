@@ -157,6 +157,37 @@ export class Navigation {
   addObstacle(point: Point, radius: number) {
     this.index(this.obstacles, [point], MAX_RADIUS + radius, { point, radius });
   }
+  /** Opens walls and clears posts and trunks around p. */
+  breach(p: Point, radius: number): boolean {
+    let opened = false;
+    const remove = <T>(grid: Map<string, T[]>, value: T) => {
+      opened = true;
+      for (const [key, list] of grid)
+        if (list.includes(value))
+          grid.set(
+            key,
+            list.filter((v) => v !== value),
+          );
+    };
+    for (const o of this.at(this.obstacles, p))
+      if (Math.hypot(p[0] - o.point[0], p[1] - o.point[1]) < radius + o.radius)
+        remove(this.obstacles, o);
+    for (const wall of this.at(this.walls, p)) {
+      const { distance, point } = nearestOnLine(p, wall);
+      if (distance >= radius) continue;
+      remove(this.walls, wall);
+      const half = Math.sqrt(radius ** 2 - distance ** 2);
+      for (const end of wall) {
+        const left = Math.hypot(end[0] - point[0], end[1] - point[1]);
+        if (left < half + 0.2) continue;
+        this.addWall(end, [
+          point[0] + ((end[0] - point[0]) * half) / left,
+          point[1] + ((end[1] - point[1]) * half) / left,
+        ]);
+      }
+    }
+    return opened;
+  }
   addStand(ring: Point[]) {
     this.index(this.stands, ring, MAX_RADIUS, {
       polygon: [ring],

@@ -2,6 +2,8 @@
 
 Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, a piedi, in bici, in auto, in trattore o in elicottero.
 
+I danni restano fino al ricaricamento della pagina: muri e case si bucano, le auto si ammaccano e, una volta distrutte, esplodono. Chi esagera si ritrova i carabinieri alle calcagna. C'è anche un easter egg nella piazzetta di Via Marconi.
+
 ## Avvio
 
 ```sh

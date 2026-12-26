@@ -21,6 +21,11 @@ type State = {
   distance: number;
   frames: number;
   crashes: number;
+  holes: number;
+  wanted: number;
+  fallen: number;
+  damage: number;
+  shots: { fired: number; landed: number };
   money: number;
   delivered: number;
   goal: { name: string; point: Point; delivery: boolean } | null;
@@ -168,11 +173,12 @@ test("a working day has neither market nor mass", async ({ page }) => {
   await start(page, "/?data=2026-12-23T11:15");
   await place(page, [-90, 154], 0);
   await page.waitForTimeout(500);
-  expect(await state(page)).toMatchObject({
-    market: false,
-    mass: false,
-    crowd: [],
-  });
+  const now = await state(page);
+  expect(now).toMatchObject({ market: false, mass: false });
+  // The bars have their customers, but the square is empty.
+  expect(
+    now.crowd.filter(([x, z]) => Math.hypot(x + 90, z - 154) < 60),
+  ).toEqual([]);
 });
 
 test("traffic keeps flowing through the town", async ({ page }) => {
@@ -208,6 +214,29 @@ test("map destination, fast travel and a paid delivery", async ({ page }) => {
   await place(page, job.point, 0);
   await expect.poll(async () => (await state(page)).delivered).toBe(1);
   expect((await state(page)).money).toBeGreaterThan(10);
+  expect(errors).toEqual([]);
+});
+
+test("the cannon can be driven off and fired, with consequences", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await place(page, [230.6, 363.6], 1.6);
+  await expect(page.locator("#hint")).toContainText("Cannone");
+  await page.keyboard.press("f");
+  await hold(page, "w", 2500);
+  const { position } = await state(page);
+  expect(gap(position, [232.7, 364.7])).toBeGreaterThan(8);
+  await place(page, [243, 352], 2.2);
+  for (let shot = 1; shot <= 4; shot++) {
+    await page.keyboard.press("Space");
+    await expect.poll(async () => (await state(page)).shots.landed).toBe(shot);
+    await page.waitForTimeout(900);
+  }
+  const after = await state(page);
+  expect(after.holes).toBeGreaterThan(0);
+  expect(after.wanted).toBeGreaterThan(0);
+  await expect(page.locator("#wanted")).toHaveText(/★/);
   expect(errors).toEqual([]);
 });
 

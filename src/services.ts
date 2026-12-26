@@ -762,6 +762,7 @@ function fountain(
     }),
     COUNT,
   );
+  drops.userData.lively = true;
   drops.frustumCulled = false;
   scene.add(drops);
   const matrix = new THREE.Matrix4();

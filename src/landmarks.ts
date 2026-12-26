@@ -67,6 +67,21 @@ const STYLES: [Point, Style][] = [
     },
   ],
   [[-5, 290], { wall: "#e2e1dd", brick: false, shutter: 1 }],
+  // Circolo ARCI and Bar Vittoria, see bars.ts
+  [
+    [60, 175],
+    {
+      wall: "#7d3540",
+      trim: "#6b2f38",
+      roof: "#8d625a",
+      modelled: [-1.2, -1],
+    },
+  ],
+  [[-32, 7], { wall: "#d6d1c7", brick: false, shutter: 1 }],
+  [
+    [-32, 2.6],
+    { wall: "#d6d1c7", brick: false, arcade: 3.35, windows: "none" },
+  ],
   // Palazzo Lorenzetti
   [
     [375.4, 20.2],
@@ -116,6 +131,9 @@ const STYLES: [Point, Style][] = [
   [[345, 61], { wall: SALMON, windows: "public" }],
   // Santi Pietro e Paolo
   [[461.5, 19], { wall: CREAM, windows: "none" }],
+  // Its bell tower, see monuments.ts
+  [[492.6, 22.6], { wall: "#b9795a", skip: true }],
+  [[490, 21], { wall: "#b9795a", skip: true }],
   // San Rocco
   [[262, 16.2], { wall: PINK, windows: "none" }],
   [[260, 25], { wall: PINK }],

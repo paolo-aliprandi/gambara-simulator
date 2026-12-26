@@ -16,7 +16,7 @@ export type VehicleSpec = {
   offRoad: boolean;
 };
 export type VehicleKind =
-  "utilitaria" | "berlina" | "furgone" | "ape" | "trattore";
+  "utilitaria" | "berlina" | "furgone" | "ape" | "trattore" | "cannone";
 export const FULL_SIZE: Record<VehicleKind, VehicleSpec> = {
   utilitaria: {
     name: "Utilitaria",
@@ -60,6 +60,15 @@ export const FULL_SIZE: Record<VehicleKind, VehicleSpec> = {
     width: 2,
     wheelbase: 2.4,
     maxSpeed: 13,
+    acceleration: 5,
+    offRoad: true,
+  },
+  cannone: {
+    name: "Cannone",
+    length: 4.4,
+    width: 2.1,
+    wheelbase: 1.7,
+    maxSpeed: 12,
     acceleration: 5,
     offRoad: true,
   },
@@ -149,8 +158,10 @@ export function drive(
       Math.abs(x) > Math.abs(z) ? [slideX, slideZ] : [slideZ, slideX];
     if (free(major, m.heading)) {
       m.position = major;
-      m.speed *= 1 - 1.5 * h;
-      return 0;
+      // Scraping along is harmless, running into it at an angle is not.
+      const blow = Math.min(Math.abs(x), Math.abs(z)) / h;
+      m.speed *= blow > 5 ? 0.6 : 1 - 1.5 * h;
+      return blow > 5 ? blow : 0;
     }
     if (free(minor, m.heading)) m.position = minor;
     m.speed *= impact > 4 ? -0.2 : 0;

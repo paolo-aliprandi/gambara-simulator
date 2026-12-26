@@ -85,6 +85,26 @@ export class Sound {
     this.tone(390, 0, 0.45, "square", 0.12);
     this.tone(494, 0, 0.45, "square", 0.12);
   }
+  boom(volume = 1) {
+    if (!this.ctx) return;
+    const { sampleRate, currentTime } = this.ctx;
+    const noise = this.ctx.createBuffer(1, sampleRate * 0.7, sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++)
+      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
+    const source = this.ctx.createBufferSource(),
+      filter = this.ctx.createBiquadFilter(),
+      gain = this.ctx.createGain();
+    source.buffer = noise;
+    filter.frequency.value = 700;
+    gain.gain.value = volume;
+    source.connect(filter).connect(gain).connect(this.master);
+    source.start(currentTime);
+    this.tone(48, 0, 0.6, "sine", 0.9 * volume);
+  }
+  siren(high: boolean, volume: number) {
+    this.tone(high ? 660 : 495, 0, 0.58, "square", volume);
+  }
   thud() {
     this.tone(70, 0, 0.25, "triangle", 0.7);
   }

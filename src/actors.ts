@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SCALE } from "./driving";
 import { MeshBuilder, textSprite } from "./mesh";
+import { elevation } from "./terrain";
 
 const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 const part = (build: (b: MeshBuilder) => void) => {
@@ -102,6 +103,33 @@ export function createPerson(look: Look) {
       );
     },
   };
+}
+
+/** Knocked over, and thrown at some speed. */
+export type Fall = { age: number; velocity: [number, number] };
+const DOWN = 5;
+/** Falls on their back, stays there a while and gets up; true once standing. */
+export function tumble(
+  { group, body }: Person,
+  fall: Fall,
+  position: [number, number],
+  dt: number,
+  free: (p: [number, number]) => boolean,
+): boolean {
+  fall.age += dt;
+  const next: [number, number] = [
+    position[0] + fall.velocity[0] * dt,
+    position[1] + fall.velocity[1] * dt,
+  ];
+  if (free(next)) [position[0], position[1]] = next;
+  const slow = Math.exp(-2.5 * dt);
+  fall.velocity = [fall.velocity[0] * slow, fall.velocity[1] * slow];
+  const lying = Math.max(0, Math.min(1, fall.age / 0.35, DOWN - fall.age));
+  body.rotation.x = (-lying * Math.PI) / 2;
+  body.position.y =
+    lying * 0.17 + Math.max(0, 3.2 * fall.age - 5 * fall.age ** 2);
+  group.position.set(position[0], elevation(position), position[1]);
+  return fall.age > DOWN;
 }
 
 export function createBicycle() {

@@ -16,9 +16,10 @@ import {
   type Point,
 } from "./geo";
 import { ROUND_END, SQUARE } from "./market";
+import { addMemorial } from "./cannon";
 import { addMonuments, RAFFAELE } from "./monuments";
 import { KINDS, START } from "./places";
-import { SAPLINGS } from "./remodel";
+import { ARCI_LIMES, SAPLINGS, TALL_LIMES } from "./remodel";
 import { addRoundabouts, roundAt } from "./roundabouts";
 import {
   addServices,
@@ -33,7 +34,7 @@ import { MeshBuilder, textSprite } from "./mesh";
 import { hash, type Navigation } from "./navigation";
 import { roadWidth } from "./roads";
 import { addSignals } from "./signals";
-import { banked, elevation, raised, surveyed } from "./terrain";
+import { banked, CANNON, elevation, raised, surveyed } from "./terrain";
 import * as textures from "./textures";
 import { TOWN_DOORS } from "./town";
 import type { Feature, WorldData } from "./types";
@@ -441,12 +442,15 @@ export function createWorld(
   const signs = new Signs();
   addShops(fronts, layersAt, elevation, signs);
   addMonuments(layersAt, nav, signs);
+  addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);
   const paving = { asphalt: kerbs, marks };
   addRoundabouts(data.features, layersAt, nav, paving);
   const playFountain = addServices(data, scene, layersAt, nav, signs, paving);
   const showLights = addSignals(scene, layersAt, nav, marks);
-  scene.add(signs.build());
+  const boards = signs.build();
+  boards.traverse((o) => (o.userData.breakable = true));
+  scene.add(boards);
   for (const b of [
     land,
     water,
@@ -592,6 +596,7 @@ export function createWorld(
   function addHedge(line: Point[]) {
     for (let i = 1; i < line.length; i++) {
       const whole = new Wall(line[i - 1], line[i], layersAt(line[i - 1]));
+      if (whole.length < 0.01) continue;
       const n = Math.max(1, Math.round(whole.length / 1.4));
       for (let k = 0; k < n; k++) {
         const [a, b] = [k, k + 1].map((j) =>
@@ -887,6 +892,7 @@ export function createWorld(
       const mesh = new THREE.Mesh(b.build(), materials[name]);
       mesh.receiveShadow = true;
       mesh.castShadow = name !== "opening";
+      mesh.userData.breakable = true;
       mesh.matrixAutoUpdate = false;
       const { group, x, z } = sector(key);
       if (["opening", "rail", "detail"].includes(name)) group.add(mesh);
@@ -896,7 +902,7 @@ export function createWorld(
       }
     }
 
-  type Tree = { p: Point; scale: number; poplar: boolean };
+  type Tree = { p: Point; scale: number; poplar: boolean; tall: boolean };
   const trees = new Map<string, Tree[]>(),
     lamps = new Map<string, { p: Point; angle: number }[]>();
   const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
@@ -909,12 +915,13 @@ export function createWorld(
     if (Math.hypot(p[0] - START.point[0], p[1] - START.point[1]) < 6) return;
     if (inFrontOfCemetery(p) || inFountain(p)) return;
     if (roundAt(data.features, p, 0.5)) return;
-    const young = SAPLINGS.includes(p);
+    const young = SAPLINGS.includes(p) || ARCI_LIMES.includes(p);
     if (!young && nav.roadClearance(p) < 0.3) return;
     if (!nav.isFree(p, 0.35)) return;
     push(trees, keyOf(p), {
       p,
       poplar,
+      tall: TALL_LIMES.includes(p),
       scale:
         (young ? 0.55 : 0.75) + noise(p[0], p[1], 2) * (young ? 0.12 : 0.6),
     });
@@ -985,7 +992,7 @@ export function createWorld(
       trunkMaterial,
       list.length,
     );
-    list.forEach(({ p, scale, poplar }, i) => {
+    list.forEach(({ p, scale, poplar, tall }, i) => {
       dummy.rotation.set(0, i * 1.7, 0);
       dummy.scale.setScalar(scale);
       const ground = elevation(p);
@@ -993,8 +1000,9 @@ export function createWorld(
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
       if (poplar) dummy.scale.set(1.35 * scale, 5.6 * scale, 1.35 * scale);
+      else if (tall) dummy.scale.set(2.3 * scale, 3.3 * scale, 2.3 * scale);
       else dummy.scale.set(2.5 * scale, 2.2 * scale, 2.5 * scale);
-      dummy.position.y = ground + (poplar ? 7.2 : 4.4) * scale;
+      dummy.position.y = ground + (poplar ? 7.2 : tall ? 5.6 : 4.4) * scale;
       dummy.updateMatrix();
       crowns.setMatrixAt(i, dummy.matrix);
       crowns.setColorAt(
@@ -1120,6 +1128,7 @@ export function createWorld(
         if (noise(i, j, 9) < 0.35) continue;
         const q: Point = [(i + noise(i, j)) * step, (j + noise(j, i)) * step];
         if (nav.roadClearance(q) < 0.4 || nav.heightAt(q)) continue;
+        if (Math.hypot(q[0] - CANNON[0], q[1] - CANNON[1]) < 2.8) continue;
         if (
           !["field", "wild", "wood", "green", "verge"].includes(nav.groundAt(q))
         )

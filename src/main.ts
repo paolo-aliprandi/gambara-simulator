@@ -1,19 +1,23 @@
 import * as THREE from "three";
 import "./style.css";
-import { createBicycle, createPerson } from "./actors";
+import { createBicycle, createPerson, say, tumble, type Fall } from "./actors";
 import { Sound } from "./audio";
+import { ARCI, VITTORIA } from "./bars";
 import { feast, gameClock, isMarketDay, isMassTime } from "./calendar";
 import { Crowd, spotsAround, type Gathering } from "./crowd";
 import { angleDelta, bodyPoints, direction, drive } from "./driving";
+import { Damage, Effects } from "./damage";
 import { fly, Helicopter } from "./helicopter";
+import { CANNON_HEADING, Shots } from "./cannon";
 import { createMarket, SQUARE } from "./market";
 import { inBoundary, nearestOnLine, type Point } from "./geo";
 import { MapPainter, type View } from "./map";
 import { Navigation } from "./navigation";
+import { Police } from "./police";
 import { pathLength, RoadGraph } from "./roads";
-import { elevation, loadTerrain } from "./terrain";
+import { CANNON, elevation, loadTerrain } from "./terrain";
 import { PARKED } from "./town";
-import { Traffic } from "./traffic";
+import { STATION, Traffic } from "./traffic";
 import { groupOf, START, withPlaces } from "./places";
 import type { WorldData } from "./types";
 import { Vehicle } from "./vehicles";
@@ -52,6 +56,12 @@ const CHURCHYARDS: [number, number, number, number][] = [
   [2796, -1813, 9, 10],
   [2740, -1834, 9, 10],
   [2430, -1912, 9, 8],
+];
+const BAR_LINES = [
+  "Un pirlo, grassie!",
+  "Chi fa la quarta a briscola?",
+  "Pota, offro io!",
+  "Do caffè e 'l giurnàl.",
 ];
 const MASS_LINES = [
   "Bune feste!",
@@ -122,6 +132,13 @@ async function boot() {
       open: () => mass,
       lines: () => MASS_LINES,
     })),
+    ...[ARCI, VITTORIA].map((centre): Gathering => ({
+      centre,
+      spots: spotsAround(nav, centre, 5),
+      size: 6,
+      open: () => true,
+      lines: () => BAR_LINES,
+    })),
   ]);
   const heli = new Helicopter(
     { position: SQUARE.pad, heading: Math.PI / 2 },
@@ -148,6 +165,8 @@ async function boot() {
   let car: Vehicle | null = null;
   let flying = false;
   let cycling = false;
+  /** While the player lies on the ground after an explosion. */
+  let stunned: Fall | null = null;
   let camYaw = START.heading;
   let camPitch = 0.17;
   let camDistance = 4;
@@ -163,6 +182,8 @@ async function boot() {
   let distance = 0;
   let frames = 0;
   let crashes = 0;
+  /** Stars of the carabinieri at the last frame. */
+  let wanted = 0;
   let goal: Goal | null = null;
   let route: Point[] = [];
 
@@ -215,6 +236,79 @@ async function boot() {
   }
   for (const spot of PARKED) traffic.park(...spot);
   let mine = parkNear(position);
+  const cannon = traffic.park("cannone", "#5f6d69", CANNON, CANNON_HEADING);
+  let reload = 0;
+  let smokeClock = 0;
+  /** Between one crash and the next. */
+  let dazed = 0;
+  const effects = new Effects(scene);
+  const damage = new Damage(scene, nav, effects);
+  const police = new Police(traffic, graph, nav, (high, volume) =>
+    sound.siren(high, volume),
+  );
+  traffic.onKnock = crowd.onKnock = () => police.crime(2);
+  const shots = new Shots(
+    scene,
+    nav,
+    effects,
+    (p) => traffic.vehicles.some((v) => v !== car && v.distance(p) < 0.1),
+    (at, travel) => {
+      const p: Point = [at.x, at.z];
+      effects.smoke(at, 14, 1.3, ["#f2b84b", "#e2703a", "#8b8880", "#c9c5bb"]);
+      sound.boom(Math.max(0.1, 0.9 - gap(p, position) / 160));
+      const broken = damage.strike(at, 1.8, travel);
+      if (at.y - elevation(p) < 2.4) {
+        nav.breach(p, 1.5);
+        damage.burn(p);
+        traffic.blast(p, car);
+        crowd.blast(p);
+      }
+      police.crime(broken ? 1.2 : 0.5);
+    },
+  );
+  traffic.onExplode = (vehicle) => {
+    const p = vehicle.position;
+    if (vehicle === car) {
+      leaveCar(vehicle);
+      notify("Boom!");
+    }
+    if (vehicle === mine) mine = null;
+    const away = gap(p, position);
+    stun(p, away);
+    if (away > 300) return;
+    const at = vehicle.group.position.clone();
+    at.y += 0.6;
+    effects.smoke(at, 18, 1.5, ["#f2b84b", "#e2703a", "#3a3836", "#8b8880"]);
+    effects.shatter(at, new THREE.Vector3(0, 1, 0), 14, "#3a3836");
+    sound.boom(Math.max(0.05, 0.9 - away / 160));
+    damage.burn(p);
+    traffic.blast(p, car, 0.4);
+    crowd.blast(p);
+  };
+  /** Thrown to the ground by an explosion at p. */
+  function stun(p: Point, away: number) {
+    if (car || flying || stunned || away > 7) return;
+    if (cycling) toggleBike();
+    const [dx, dz] =
+      away > 0.1
+        ? [(position[0] - p[0]) / away, (position[1] - p[1]) / away]
+        : direction(heading);
+    const force = 9 * (1 - away / 10);
+    stunned = { age: 0, velocity: [dx * force, dz * force] };
+    position = [...position];
+    pace = height = lift = 0;
+    say(avatar.group, "★ ✶ ★", 4500);
+    notify("Che bòta! Sei stordito");
+  }
+  function fire() {
+    if (car?.kind !== "cannone" || reload > 0) return;
+    reload = 0.8;
+    car.recoil = 0.35;
+    // Looking up shoots further.
+    const aim = THREE.MathUtils.clamp(0.34 - camPitch, 0.03, 0.6);
+    shots.fire(car.muzzle(), car.motion.heading, aim);
+    sound.boom();
+  }
 
   const beacon = new THREE.Group();
   const column = new THREE.Mesh(
@@ -331,6 +425,7 @@ async function boot() {
     let best: Vehicle | null = null;
     let limit = REACH;
     for (const v of traffic.vehicles) {
+      if (v.wrecked) continue;
       const d = v.distance(position);
       if (d < limit) {
         limit = d;
@@ -408,10 +503,12 @@ async function boot() {
     heading = vehicle.motion.heading;
     mine = vehicle;
     car = null;
+    document.body.classList.remove("armed");
     pace = 0;
     camPitch = 0.17;
   }
   function enterOrExit() {
+    if (stunned) return;
     if (flying) alight();
     else if (!car && heliNear()) board();
     else if (car) {
@@ -449,13 +546,15 @@ async function boot() {
       position = [...vehicle.position];
       height = lift = 0;
       camPitch = 0.2;
-      notify(vehicle.spec.name);
+      const armed = vehicle.kind === "cannone";
+      document.body.classList.toggle("armed", armed);
+      notify(armed ? "Spazio · Fuoco!" : vehicle.spec.name);
     }
     lookIdle = 9;
     updateHud();
   }
   function toggleBike() {
-    if (car || flying) return;
+    if (car || flying || stunned) return;
     cycling = !cycling;
     bicycle.group.visible = cycling;
   }
@@ -466,9 +565,11 @@ async function boot() {
       setFlying(false);
       heli.reset(elevation(heli.home.position));
     }
+    stunned = null;
     position = [...p];
     pace = height = lift = 0;
     traffic.reset();
+    police.recall();
     updateHud();
   }
 
@@ -519,7 +620,8 @@ async function boot() {
     Escape: openMenu,
     KeyH: () => sound.horn(),
     Space: () => {
-      if (!car && !flying && !cycling && height === 0) lift = 3.8;
+      fire();
+      if (!car && !flying && !cycling && !stunned && height === 0) lift = 3.8;
     },
   };
   const gameKeys = new Set([
@@ -579,6 +681,7 @@ async function boot() {
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(event.pointerId);
     dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    if (document.pointerLockElement === canvas) fire();
     if (event.pointerType === "mouse") void lockPointer();
   });
   canvas.addEventListener("pointermove", (event) => {
@@ -801,6 +904,7 @@ async function boot() {
   function hint(): string {
     if (paused) return "";
     if (flying) return height > 0.2 ? "" : "Spazio · Decolla    F · Scendi";
+    if (car?.kind === "cannone") return "Spazio · Spara    Mouse · Mira";
     if (car) return goal || delivered ? "" : "T · Fai una consegna e guadagna";
     if (heliNear()) return "F · Sali: Elicottero";
     const near = reachable();
@@ -811,6 +915,7 @@ async function boot() {
     const left = Math.max(0, Math.ceil(delivery?.timeLeft ?? 0));
     const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     setText("money", `€ ${money}`);
+    setText("wanted", "★".repeat(police.stars));
     setText("place", nav.street(position));
     setText(
       "speed",
@@ -852,6 +957,13 @@ async function boot() {
 
   // Simulation
   function moveOnFoot(dt: number) {
+    if (stunned) {
+      const up = tumble(avatar, stunned, position, dt, (p) =>
+        nav.isFree(p, 0.32),
+      );
+      if (up) stunned = null;
+      return;
+    }
     const forward = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
     const right = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
     const sprint = down("ShiftLeft", "ShiftRight");
@@ -900,34 +1012,98 @@ async function boot() {
     avatar.group.rotation.y = heading;
     avatar.animate(dt, dt ? step / dt : 0, cycling);
   }
+  /** Breaks what was hit, and the vehicle a little. */
+  function crash(vehicle: Vehicle, was: number, impact: number) {
+    const m = vehicle.motion;
+    const sign = Math.sign(was);
+    const [hx, hz] = direction(m.heading);
+    const [dx, dz] = [hx * sign, hz * sign];
+    const front = vehicle.world(0, sign * (vehicle.spec.length / 2 + 0.3));
+    dazed = 0.3;
+    crashes++;
+    sound.thud();
+    const other = traffic.vehicles.find(
+      (v) =>
+        v !== vehicle &&
+        v.hits(
+          [m.position[0] + dx * 0.8, m.position[1] + dz * 0.8],
+          m.heading,
+          vehicle.spec.length,
+        ),
+    );
+    let blow = (impact - 3) / 38;
+    if (other) {
+      traffic.strike(other, front, [dx * impact, dz * impact], impact / 24);
+      police.crime(0.4 + impact / 12);
+      m.speed = was * 0.3;
+    } else if (impact > 7) {
+      const at = new THREE.Vector3(front[0], elevation(front) + 0.7, front[1]);
+      const travel = new THREE.Vector3(dx, 0, dz);
+      const house = nav.heightAt([front[0] + dx * 0.5, front[1] + dz * 0.5]);
+      const opened = !house && nav.breach(front, 1.25);
+      if (damage.strike(at, house ? 0.95 : 1.6, travel) || opened)
+        police.crime(1);
+      if (opened) {
+        m.speed = was * 0.6;
+        blow *= 0.6;
+      }
+    }
+    vehicle.hurt(front, blow);
+    if (vehicle.wrecked)
+      notify("Macchina distrutta: scendi, sta per esplodere!");
+  }
+  /** Taken to the station, with a fine to pay. */
+  function arrest() {
+    const fine = Math.min(money, 20 * police.stars);
+    money -= fine;
+    police.forgive();
+    setGoal(null);
+    teleport(nav.safeDestination(STATION) ?? position);
+    if (cannon) {
+      Object.assign(cannon.motion, {
+        position: [...CANNON],
+        heading: CANNON_HEADING,
+        travel: CANNON_HEADING,
+      });
+      cannon.push = [0, 0];
+      cannon.sync(0);
+    }
+    notify(fine ? `Arrestato! Multa di € ${fine}` : "Arrestato!");
+  }
   function moveCar(vehicle: Vehicle, dt: number) {
     const m = vehicle.motion;
     const before = m.position;
+    const was = m.speed;
+    if (vehicle.wrecked) m.speed = 0;
     const impact = drive(
       m,
-      vehicle.spec,
       {
-        throttle: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
+        ...vehicle.spec,
+        maxSpeed: vehicle.spec.maxSpeed * (1 - vehicle.damage * 0.45),
+      },
+      {
+        throttle: vehicle.wrecked
+          ? 0
+          : down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
         steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
-        handbrake: !!down("Space"),
+        handbrake: vehicle.kind !== "cannone" && !!down("Space"),
       },
       nav.paved(m.position),
       dt,
       freeFor(vehicle),
     );
-    if (impact > 3) {
-      crashes++;
-      sound.thud();
-      const [dx, dz] = direction(m.travel);
-      const ahead: Point = [m.position[0] + dx * 0.8, m.position[1] + dz * 0.8];
-      const other = traffic.vehicles.find(
-        (v) => v !== vehicle && v.hits(ahead, m.heading, vehicle.spec.length),
-      );
-      if (other) traffic.bump(other, [dx * impact, dz * impact]);
-    }
+    dazed -= dt;
+    if (impact > 3 && dazed < 0) crash(vehicle, was, impact);
     position = [...m.position];
     distance += gap(before, position);
     vehicle.sync(dt);
+    if (vehicle.kind === "cannone") {
+      // The gunner stands between the trails.
+      const p = vehicle.world(0, -0.85);
+      avatar.group.position.set(p[0], elevation(p), p[1]);
+      avatar.group.rotation.y = m.heading;
+      avatar.animate(dt, Math.abs(m.speed));
+    }
     if (lookIdle > 1.2 && Math.abs(m.speed) > 1)
       camYaw += angleDelta(camYaw, m.heading) * (1 - Math.exp(-2.8 * dt));
   }
@@ -1016,7 +1192,8 @@ async function boot() {
       pivot.z - dz * flat * camDistance,
     );
     camera.lookAt(pivot);
-    avatar.group.visible = !car && !flying && camDistance > 0.65;
+    avatar.group.visible =
+      (!car || car.kind === "cannone") && !flying && camDistance > 0.65;
     const fov = 60 + (reducedMotion.matches ? 0 : Math.min(16, speed * 0.45));
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov = fov;
@@ -1047,18 +1224,35 @@ async function boot() {
       traffic.obstacle =
         flight.y < elevation(flight.position) + 2 ? flight.position : null;
       clockTime += dt;
+      reload -= dt;
+      shots.update(dt);
+      effects.update(dt);
+      smokeClock -= dt;
+      if (smokeClock < 0) {
+        smokeClock = 0.25;
+        for (const v of traffic.vehicles)
+          if (v.damage > 0.5 && gap(v.position, position) < 90)
+            effects.smoke(
+              v.group.position.clone().setY(v.group.position.y + 0.9),
+              1,
+              0.35,
+              [v.wrecked ? "#3a3836" : "#a9a7a1"],
+            );
+      }
       traffic.seconds = clockTime;
-      traffic.update(
-        dt,
-        {
-          vehicle: car,
-          position,
-          speed: car?.motion.speed ?? pace,
-          airborne: flying,
-        },
-        camYaw,
-      );
-      crowd.update(dt, position, !car && !flying, traffic.vehicles);
+      const threat = {
+        vehicle: car,
+        position,
+        speed: car?.motion.speed ?? pace,
+        airborne: flying,
+      };
+      traffic.update(dt, threat, camYaw);
+      crowd.update(dt, position, !car && !flying, traffic.vehicles, car);
+      const stars = police.stars;
+      if (police.update(dt, threat)) arrest();
+      else if (stars && !police.stars) notify("Ti hanno perso di vista");
+      else if (stars && !wanted) notify("Arrivano i carabinieri!");
+      wanted = police.stars;
       if (flying) sound.setRotor(flight.rotor);
       else sound.setEngine(car ? car.motion.speed : null);
       if (goal?.delivery) goal.delivery.timeLeft -= dt;
@@ -1126,6 +1320,7 @@ async function boot() {
       mass,
       crowd: crowd.people,
       cycling,
+      stunned: !!stunned,
       paused,
       pixel,
       light,
@@ -1135,6 +1330,12 @@ async function boot() {
       money,
       delivered,
       crashes,
+      holes: damage.holes,
+      wanted: police.stars,
+      patrols: police.units.map((u) => [...u.vehicle.position]),
+      damage: car?.damage ?? 0,
+      fallen: traffic.walkers.filter((w) => w.fall).length,
+      shots: { fired: shots.fired, landed: shots.landed },
       goal: goal && {
         name: goal.name,
         point: goal.point,
@@ -1162,6 +1363,7 @@ async function boot() {
   if (import.meta.env.DEV)
     Object.assign(window, {
       __gambaraDev: {
+        traffic,
         place(p: Point, h: number) {
           if (car)
             Object.assign(car.motion, {

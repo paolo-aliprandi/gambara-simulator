@@ -1,6 +1,13 @@
 import type * as THREE from "three";
-import { createPerson, randomLook, say, type Person } from "./actors";
-import { angleDelta } from "./driving";
+import {
+  createPerson,
+  randomLook,
+  say,
+  tumble,
+  type Fall,
+  type Person,
+} from "./actors";
+import { angleDelta, direction } from "./driving";
 import type { Point } from "./geo";
 import type { Navigation } from "./navigation";
 import { elevation } from "./terrain";
@@ -27,6 +34,7 @@ type Guest = {
   wait: number;
   stays: boolean;
   fixed: boolean;
+  fall: Fall | null;
 };
 const SHOW = 170,
   HIDE = 210;
@@ -71,6 +79,26 @@ export class Crowd {
     private nav: Navigation,
     private gatherings: Gathering[],
   ) {}
+  /** Told about everybody the player knocks over. */
+  onKnock: () => void = () => {};
+  private knock(guest: Guest, velocity: Point) {
+    guest.fall = { age: 0, velocity };
+    guest.target = null;
+    say(guest.person.group, pick(["Ahia!", "Ohi ohi!", "Aiuto!"]));
+    this.onKnock();
+  }
+  /** An explosion at p. */
+  blast(p: Point) {
+    for (const guest of [...this.present.values()].flat()) {
+      const d = gap(guest.position, p);
+      if (d > 6 || guest.fall) continue;
+      const force = 9 * (1 - d / 8);
+      this.knock(guest, [
+        ((guest.position[0] - p[0]) / (d || 1)) * force,
+        ((guest.position[1] - p[1]) / (d || 1)) * force,
+      ]);
+    }
+  }
   get people(): Point[] {
     return [...this.present.values()].flat().map((g) => g.position);
   }
@@ -86,11 +114,12 @@ export class Crowd {
       wait: 1 + Math.random() * 8,
       stays,
       fixed,
+      fall: null,
     } satisfies Guest;
   }
   private gather(g: Gathering): Guest[] {
     const guests = (g.fixed ?? []).map(({ p, heading }) =>
-      this.guest(p, heading, true, true),
+      this.guest([...p], heading, true, true),
     );
     const taken: Point[] = [];
     const goal = guests.length + g.size;
@@ -107,7 +136,7 @@ export class Crowd {
         const q: Point =
           n === 1 ? p : [p[0] + Math.sin(a) * 0.45, p[1] + Math.cos(a) * 0.45];
         if (this.nav.isFree(q, 0.2))
-          guests.push(this.guest(q, a + Math.PI, n > 1));
+          guests.push(this.guest([...q], a + Math.PI, n > 1));
       }
     }
     return guests;
@@ -122,6 +151,7 @@ export class Crowd {
     player: Point,
     grounded: boolean,
     vehicles: readonly Vehicle[],
+    driven: Vehicle | null = null,
   ) {
     this.quiet -= dt;
     for (const g of this.gatherings) {
@@ -131,7 +161,7 @@ export class Crowd {
       else if (!guests && away < SHOW && g.open())
         this.present.set(g, (guests = this.gather(g)));
       if (!this.present.has(g) || !guests) continue;
-      for (const guest of guests) this.live(guest, g, dt, vehicles);
+      for (const guest of guests) this.live(guest, g, dt, vehicles, driven);
       if (!grounded || this.quiet > 0 || away > 60) continue;
       const near = guests.filter((x) => gap(x.position, player) < 3.5);
       if (!near.length) continue;
@@ -144,7 +174,27 @@ export class Crowd {
     g: Gathering,
     dt: number,
     vehicles: readonly Vehicle[],
+    driven: Vehicle | null,
   ) {
+    if (guest.fall) {
+      if (
+        tumble(guest.person, guest.fall, guest.position, dt, (p) =>
+          this.nav.isFree(p, 0.3),
+        )
+      )
+        guest.fall = null;
+      return;
+    }
+    const speed = driven?.motion.speed ?? 0;
+    if (
+      driven &&
+      Math.abs(speed) > 3 &&
+      gap(driven.position, guest.position) < 5 &&
+      driven.distance(guest.position) < 0.3
+    ) {
+      const [hx, hz] = direction(driven.motion.heading);
+      return this.knock(guest, [hx * speed * 0.8, hz * speed * 0.8]);
+    }
     const before = guest.position;
     let [x, z] = before;
     guest.wait -= dt;

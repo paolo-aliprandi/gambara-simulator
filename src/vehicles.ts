@@ -9,8 +9,10 @@ import {
   type VehicleKind,
   type VehicleSpec,
 } from "./driving";
-import type { Point } from "./geo";
+import { noise, type Point } from "./geo";
 import { MeshBuilder, type V3 } from "./mesh";
+import { Prop } from "./monuments";
+import type { Layers } from "./buildings";
 import { elevation } from "./terrain";
 
 const GLASS = "#3d5560",
@@ -110,6 +112,8 @@ function buildBody(
     ])
       b.box(0.5, 0.3, 0.45, x, 0.66, z, "#b98a4d");
     lights(lamp, 1.2, l, 0.6);
+  } else if (kind === "cannone") {
+    gun(new Prop({ plain: b } as Layers, [0, 0], 0), color);
   } else {
     // Chassis, bonnet and grille.
     b.box(0.5, 0.42, 3, 0, 0.5, 0.15, DARK);
@@ -168,12 +172,43 @@ function buildBody(
   }
   return [b, lamp];
 }
+/** Muzzle of the cannon, in full size. */
+const MUZZLE: V3 = [0, 1.72, 3.3];
+function gun(m: Prop, color: string) {
+  const dark = "#48534f",
+    y = 0.62;
+  for (const k of [-1, 1]) {
+    // Split trail.
+    m.bar([k * 0.25, y, -0.1], [k * 0.7, 0.2, -2.1], 0.12, 0.09, color, 6);
+    m.box(k * 0.7, 0.08, -2.15, 0.4, 0.3, 0.12, color);
+    const shield: [number, number][] = [
+      [0.16, 0.45],
+      [0.7, 0.45],
+      [0.62, 1.6],
+      [0.16, 1.7],
+    ];
+    m.slab(
+      k > 0
+        ? shield
+        : shield.map(([x, h]): [number, number] => [-x, h]).reverse(),
+      0.28,
+      0.34,
+      color,
+    );
+  }
+  m.bar([-0.85, y, 0], [0.85, y, 0], 0.09, 0.09, color, 8);
+  m.box(0, y, -0.25, 0.42, 0.45, 0.9, color);
+  m.bar([0, 1.05, -0.9], MUZZLE, 0.16, 0.08, color, 10);
+  m.bar([0, 1.67, 2.95], MUZZLE, 0.13, 0.13, color, 10);
+  m.bar([0, 0.88, -0.3], [0, 1.18, 1.3], 0.1, 0.1, dark, 8);
+}
 function wheelLayout(kind: VehicleKind) {
   const { width: w, wheelbase } = FULL_SIZE[kind];
   const pair = (z: number, r: number, t: number, x = w / 2 - t / 2 + 0.03) =>
     [-1, 1].map((s) => ({ x: s * x, z, r, t }));
   if (kind === "ape")
     return [{ x: 0, z: 1.05, r: 0.24, t: 0.14 }, ...pair(-0.7, 0.26, 0.15)];
+  if (kind === "cannone") return pair(0, 0.62, 0.2);
   if (kind === "trattore")
     return [...pair(1.3, 0.46, 0.3, 0.68), ...pair(-0.9, 0.8, 0.46, 0.82)];
   const r = kind === "furgone" ? 0.38 : 0.32;
@@ -286,14 +321,25 @@ const tractorWheel = (() => {
   return b.build();
 })();
 
+const burnt = new THREE.MeshLambertMaterial({
+  vertexColors: true,
+  color: "#57504a",
+});
 export class Vehicle {
   readonly group = new THREE.Group();
   readonly spec: VehicleSpec;
   readonly motion: Motion;
   /** Momentum given to a stationary vehicle by a collision. */
   push: Point = [0, 0];
+  /** Kick of the last shot, in metres. */
+  recoil = 0;
   private wheels: { mesh: THREE.Mesh; radius: number; front: boolean }[] = [];
   private spin = 0;
+  private shell: THREE.Mesh;
+  /** From 0, intact, to 1, a wreck. */
+  damage = 0;
+  /** Seconds before a wreck blows up. */
+  fuse = 7;
   private body: THREE.Group = new THREE.Group();
 
   constructor(
@@ -317,6 +363,7 @@ export class Vehicle {
       bodies.set(`${key}|lamp`, lamp.build());
     }
     const shell = new THREE.Mesh(bodies.get(key), paint);
+    this.shell = shell;
     shell.castShadow = shell.receiveShadow = true;
     this.body.add(
       shell,
@@ -341,6 +388,46 @@ export class Vehicle {
   static setLamps(on: boolean) {
     lampMaterial.color.set(on ? "#ffffff" : "#c8c8c8");
   }
+  get wrecked() {
+    return this.damage >= 1;
+  }
+  /** Frees the bodywork, which is its own only once dented. */
+  dispose() {
+    if (this.damage) this.shell.geometry.dispose();
+  }
+  /** Dents the bodywork around p. The cannon is too sturdy for that. */
+  hurt(p: Point, amount: number) {
+    if (this.kind === "cannone" || this.wrecked || amount <= 0) return;
+    if (!this.damage) this.shell.geometry = this.shell.geometry.clone();
+    this.damage = Math.min(1, this.damage + amount);
+    const [right, forward] = this.local(p);
+    const { width, length } = this.spec;
+    const x = THREE.MathUtils.clamp(-right, -width / 2, width / 2) / SCALE,
+      z = THREE.MathUtils.clamp(forward, -length / 2, length / 2) / SCALE;
+    const vertices = this.shell.geometry.getAttribute("position");
+    const reach = 0.9 + amount * 1.6;
+    for (let i = 0; i < vertices.count; i++) {
+      const [vx, vy, vz] = [
+        vertices.getX(i),
+        vertices.getY(i),
+        vertices.getZ(i),
+      ];
+      const near = 1 - Math.hypot(vx - x, vz - z) / reach;
+      if (near <= 0) continue;
+      const dent =
+        near * Math.min(0.6, amount * 1.3) * (0.5 + noise(vx * 9, vz * 9 + vy));
+      const away = Math.hypot(vx, vz) || 1;
+      vertices.setXYZ(
+        i,
+        vx - (vx / away) * dent,
+        vy - dent * 0.25 * Math.min(1, vy),
+        vz - (vz / away) * dent,
+      );
+    }
+    vertices.needsUpdate = true;
+    this.shell.geometry.computeVertexNormals();
+    if (this.wrecked) this.shell.material = burnt;
+  }
   get position() {
     return this.motion.position;
   }
@@ -350,6 +437,11 @@ export class Vehicle {
     const x = p[0] - this.position[0],
       z = p[1] - this.position[1];
     return [-dz * x + dx * z, dx * x + dz * z];
+  }
+  /** Where the shots come out, for the cannon. */
+  muzzle(): V3 {
+    const p = this.world(0, MUZZLE[2] * SCALE);
+    return [p[0], this.group.position.y + MUZZLE[1] * SCALE, p[1]];
   }
   /** Distance from p to the bodywork, 0 inside. */
   distance(p: Point): number {
@@ -394,6 +486,8 @@ export class Vehicle {
       0,
       "YXZ",
     );
+    this.recoil *= Math.exp(-6 * dt);
+    this.body.position.z = -this.recoil / SCALE;
     this.spin += m.speed * dt;
     this.body.rotation.z =
       -m.steer * Math.min(1, Math.abs(m.speed) / 16) * 0.05;

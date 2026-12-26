@@ -109,6 +109,15 @@ function porchRise(p: Point): number {
   return PORCH.rise * Math.max(0, 1 - beyond / (PORCH.steps - 0.35));
 }
 
+/** Low stone platform of the cannon in Via Marconi. */
+export const CANNON: Point = [232.7, 364.7];
+const platformRise = (p: Point) =>
+  0.37 *
+  Math.min(
+    1,
+    Math.max(0, (2.6 - Math.hypot(p[0] - CANNON[0], p[1] - CANNON[1])) / 0.4),
+  );
+
 let grid: (Omit<Terrain, "deltas"> & { rows: number; cm: Int16Array }) | null =
   null;
 
@@ -165,7 +174,7 @@ export function banked(p: Point): boolean {
 export function elevation(p: Point): number {
   const height = surveyed(p);
   if (!grid || p[0] < 435 || p[0] > 520 || p[1] < -5 || p[1] > 50)
-    return height + (grid ? porchRise(p) : 0);
+    return height + (grid ? porchRise(p) + platformRise(p) : 0);
   const rise = terrace() - height;
   if (rise <= 0) return height;
   for (const s of STAIRS) {

@@ -10,7 +10,6 @@ type At = (p: Point) => Layers;
 type Outline = [x: number, y: number][];
 const STONE = "#e9e4d6",
   BRICK = "#b9795a",
-  IRON = "#5f6d69",
   BRONZE = "#4d4a40";
 
 /** Something standing at `origin`: x to its left, y up, z out of its front. */
@@ -323,93 +322,6 @@ function shrine(p: Point, at: At, nav: Navigation) {
   nav.addObstacle(spot, 1);
 }
 
-function cannon(at: At, nav: Navigation) {
-  const p: Point = [242, 374];
-  const m = new Prop(at(p), p, Math.PI - 0.35);
-  m.box(0, 0, 0, 4.4, 0.45, 5.4, BRICK, 0, "brick");
-  m.box(0, 0.45, 0, 4.6, 0.12, 5.6, STONE);
-  const y = 0.57;
-  for (const k of [-1, 1]) {
-    m.bar(
-      [k * 0.72, y + 0.62, 0],
-      [k * 0.86, y + 0.62, 0],
-      0.62,
-      0.62,
-      IRON,
-      16,
-    );
-    m.bar(
-      [k * 0.7, y + 0.62, 0],
-      [k * 0.9, y + 0.62, 0],
-      0.2,
-      0.2,
-      "#48534f",
-      8,
-    );
-    // Split trail.
-    m.bar(
-      [k * 0.25, y + 0.6, -0.1],
-      [k * 0.7, y + 0.12, -2.3],
-      0.12,
-      0.09,
-      IRON,
-      6,
-    );
-    m.box(k * 0.7, y, -2.35, 0.4, 0.3, 0.12, IRON);
-    m.slab(
-      k < 0
-        ? [
-            [-0.68, y + 0.45],
-            [-0.16, y + 0.45],
-            [-0.16, y + 1.6],
-            [-0.6, y + 1.5],
-          ]
-        : [
-            [0.16, y + 0.45],
-            [0.68, y + 0.45],
-            [0.6, y + 1.5],
-            [0.16, y + 1.6],
-          ],
-      0.28,
-      0.34,
-      IRON,
-    );
-  }
-  m.bar([-0.85, y + 0.62, 0], [0.85, y + 0.62, 0], 0.09, 0.09, IRON, 8);
-  m.box(0, y + 0.6, -0.25, 0.42, 0.4, 0.9, IRON);
-  m.bar([0, y + 1.02, -0.9], [0, y + 1.5, 2.5], 0.16, 0.08, IRON, 10);
-  m.bar([0, y + 1.45, 2.2], [0, y + 1.5, 2.55], 0.12, 0.12, IRON, 10);
-  m.bar([0, y + 0.85, -0.3], [0, y + 1.1, 1.3], 0.1, 0.1, "#48534f", 8);
-  nav.addObstacle(p, 2.6);
-  // Column, flag and benches of the little memorial park around it.
-  const around: [number, number, (q: Prop) => void][] = [
-    [
-      236.5,
-      372.5,
-      (q) => {
-        q.box(0, 0, 0, 1.1, 0.4, 1.1, STONE);
-        q.bar([0, 0.4, 0], [0, 2.2, 0], 0.27, 0.22, "#f3f0e6");
-        q.box(0, 2.2, 0, 0.6, 0.18, 0.6, STONE);
-        q.ball(0, 2.62, 0, 0.24, BRONZE);
-      },
-    ],
-    [246, 379, (q) => q.flag(0, 0, 8)],
-    [
-      239.5,
-      379.5,
-      (q) => {
-        q.box(0, 0.4, 0, 1.8, 0.12, 0.5, STONE);
-        for (const k of [-0.7, 0.7]) q.box(k, 0, 0, 0.2, 0.4, 0.45, STONE);
-      },
-    ],
-  ];
-  for (const [x, z, draw] of around) {
-    if (!nav.isFree([x, z], 0.5)) continue;
-    draw(new Prop(at([x, z]), [x, z], Math.PI));
-    nav.addObstacle([x, z], 0.5);
-  }
-}
-
 function fallen(at: At, nav: Navigation) {
   const p: Point = [531, 22];
   const m = new Prop(at(p), p, Math.PI);
@@ -518,6 +430,68 @@ function mills(at: At, nav: Navigation) {
   nav.addObstacle(p, 2);
 }
 
+/** Brick bell tower of Santi Pietro e Paolo, with its clocks and spire. */
+function bellTower(at: At) {
+  const middle: Point = [492.57, 22.62],
+    heading = 0.183,
+    half = 2.63,
+    top = 23.3;
+  const layers = at(middle);
+  const m = new Prop(layers, middle, heading);
+  m.box(0, -1, 0, half * 2, top + 1, half * 2, BRICK, 0, "brick");
+  m.box(0, 13.2, 0, half * 2 + 0.24, 0.3, half * 2 + 0.24, BRICK);
+  m.box(0, top - 0.7, 0, half * 2 + 0.3, 0.35, half * 2 + 0.3, BRICK);
+  m.box(0, top - 0.35, 0, half * 2 + 0.7, 0.4, half * 2 + 0.7, STONE);
+  m.box(0, top, 0, 3.7, 0.9, 3.7, BRICK, 0, "brick");
+  m.box(0, top + 0.9, 0, 3.7, 9, 3.7, "#a9694c", 1.8, "brick");
+  m.ball(0, top + 10, 0, 0.22, STONE);
+  m.bar([0, top + 10, 0], [0, top + 11.3, 0], 0.04, 0.03, "#3c4042", 5);
+  /** Round-headed opening `w` wide and `h` tall. */
+  const round = (x: number, y: number, w: number, h: number): Outline => [
+    [x - w / 2, y],
+    [x + w / 2, y],
+    ...Array.from({ length: 9 }, (_, i): [number, number] => [
+      x + (Math.cos((i * Math.PI) / 8) * w) / 2,
+      y + h - w / 2 + (Math.sin((i * Math.PI) / 8) * w) / 2,
+    ]),
+  ];
+  for (let i = 0; i < 4; i++) {
+    const side = new Prop(layers, middle, heading + (i * Math.PI) / 2);
+    const front = half + 0.02;
+    side.slab(round(0, 18.1, 3.3, 3.9), front, front + 0.1, "#95583f");
+    for (const x of [-0.72, 0.72])
+      side.slab(round(x, 18.1, 1.15, 2.7), front, front + 0.14, "#2a2420");
+    side.slab(round(0, 21, 0.5, 0.5), front, front + 0.14, "#2a2420");
+    side.box(0, 17.8, front, 3.6, 0.3, 0.4, STONE);
+    side.box(0, 14.3, front, 2.6, 2.6, 0.16, "#f4f1e8");
+    for (let k = 0; k < 12; k++) {
+      const [s, c] = [Math.sin((k * Math.PI) / 6), Math.cos((k * Math.PI) / 6)];
+      side.box(s, 15.5 + c, front + 0.09, 0.13, 0.2, 0.04, "#2b2b2b");
+    }
+    // Ten past ten.
+    const z = front + 0.12;
+    side.bar([0, 15.6, z], [-0.5, 15.92, z], 0.05, 0.03, "#2b2b2b", 5);
+    side.bar([0, 15.6, z], [0.76, 16.05, z], 0.04, 0.02, "#2b2b2b", 5);
+    for (const y of [4.5, 9]) side.box(0, y, front, 0.35, 1.1, 0.05, "#2a2420");
+    for (const x of [-1, 0, 1])
+      side.bar(
+        [x * half, top, half + 0.1],
+        [x * half, top + 0.9, half + 0.1],
+        0.03,
+        0.03,
+        "#3c4042",
+        5,
+      );
+    side.bar(
+      [-half, top + 0.9, half + 0.1],
+      [half, top + 0.9, half + 0.1],
+      0.03,
+      0.03,
+      "#3c4042",
+      5,
+    );
+  }
+}
 /** Brick gateway into Corvione, between two round turrets. */
 function corvione(at: At) {
   const p: Point = [2787.9, -1806.45];
@@ -716,11 +690,11 @@ export const SHRINES: Point[] = [
 export function addMonuments(at: At, nav: Navigation, signs: Signs) {
   castle(at);
   raffaele(at, nav, signs);
-  cannon(at, nav);
   fallen(at, nav);
   fante(at, nav);
   bersaglieri(at, nav);
   mills(at, nav);
   corvione(at);
+  bellTower(at);
   for (const p of SHRINES) shrine(p, at, nav);
 }

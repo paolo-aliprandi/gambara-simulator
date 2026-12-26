@@ -49,7 +49,7 @@ export const KINDS: Record<string, Kind> = {
 /** Names and positions as shown on public maps, checked by hand. */
 const LIST: [name: string, x: number, z: number, type: string][] = [
   ["Castello di Gambara", 622, -104, "monument"],
-  ["Cannone di Via Marconi", 238, 371, "monument"],
+  ["Cannone di Via Marconi", 232.7, 364.7, "monument"],
   ["Monumento ai Caduti, Piazza IV Novembre", 531, 22, "monument"],
   ["Monumento al Fante", 93, 370, "monument"],
   ["Monumento ai Bersaglieri", -135, -226, "monument"],
@@ -120,7 +120,8 @@ const LIST: [name: string, x: number, z: number, type: string][] = [
   ["Lavanderia Armanetti", 351, 115, "shop"],
   ["Mercatino dell'usato", -276, -294, "shop"],
   ["Printio", 827, 334, "shop"],
-  ["Cafè Noir", -40, 2, "bar"],
+  ["Bar Vittoria", -34, 0, "bar"],
+  ["Circolo ARCI Antonio Cavalli", 57, 166, "bar"],
   ["Bar Caffè", 511, -7, "bar"],
   ["Mirò", 261, 637, "bar"],
   ["Jeroboam", 240, 603, "bar"],
@@ -153,6 +154,8 @@ export const MODELLED = new Set([
   "Depuratore",
   "Isola ecologica",
   "Elite by Barby",
+  "Bar Vittoria",
+  "Circolo ARCI Antonio Cavalli",
 ]);
 /** Still on OpenStreetMap, no longer in town. */
 const CLOSED = new Set(["Farmacia Insieme"]);

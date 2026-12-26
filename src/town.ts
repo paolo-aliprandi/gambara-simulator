@@ -1,3 +1,4 @@
+import { addBars } from "./bars";
 import { addMadonnina } from "./madonnina";
 import { Wall, type Taken } from "./buildings";
 import type { VehicleKind } from "./driving";
@@ -56,7 +57,7 @@ const mid = (a: Point, b: Point): Point => [
 ];
 
 /** Row of round arches on columns, open on both sides. */
-function arches(
+export function arches(
   at: At,
   nav: Navigation,
   [a, b]: [Point, Point],
@@ -1210,6 +1211,7 @@ export function addTown(
   lorenzetti(at, nav, signs);
   oratorio(at, nav, signs);
   barby(at, nav, signs);
+  addBars(at, nav, signs);
   carabinieri(at, nav, signs, paving);
   fanteCrossing(data, at, nav);
   viaMazzini(at, nav);
