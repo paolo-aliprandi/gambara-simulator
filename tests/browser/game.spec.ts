@@ -279,3 +279,15 @@ test("missing local data shows an actionable error", async ({ page }) => {
     "Il paese non si è caricato.",
   );
 });
+
+test("the sign of a bus stop says when the next bus comes", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  const hint = page.locator("#hint");
+  await place(page, [573.5, 9.5], 0);
+  await expect(hint).toContainText(/Bus per (Mantova|Brescia) · tra circa \d+/);
+  await place(page, [500, 60], 0);
+  await expect(hint).not.toContainText("Bus");
+  expect(errors).toEqual([]);
+});

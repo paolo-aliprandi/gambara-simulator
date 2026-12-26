@@ -17,6 +17,7 @@ import { Police } from "./police";
 import { pathLength, RoadGraph } from "./roads";
 import { CANNON, elevation, loadTerrain } from "./terrain";
 import { PARKED } from "./town";
+import { arrival, stopNear } from "./bus";
 import { STATION, Traffic } from "./traffic";
 import { groupOf, START, withPlaces } from "./places";
 import type { WorldData } from "./types";
@@ -903,6 +904,15 @@ async function boot() {
   }
   function hint(): string {
     if (paused) return "";
+    return [timetable(), action()].filter(Boolean).join("\n");
+  }
+  /** When the next bus comes, for those who read the sign of the stop. */
+  function timetable(): string {
+    const stop = flying ? null : stopNear(position);
+    const bus = stop && traffic.nextBus(stop.p);
+    return bus ? arrival(bus.to, bus.seconds) : "";
+  }
+  function action(): string {
     if (flying) return height > 0.2 ? "" : "Spazio · Decolla    F · Scendi";
     if (car?.kind === "cannone") return "Spazio · Spara    Mouse · Mira";
     if (car) return goal || delivered ? "" : "T · Fai una consegna e guadagna";

@@ -14,7 +14,7 @@ import {
   SCALE,
   type VehicleKind,
 } from "./driving";
-import { busLines, type Line } from "./bus";
+import { busLines, DWELL, type Line } from "./bus";
 import { nearestOnLine, noise, type Point } from "./geo";
 import type { Navigation } from "./navigation";
 import type { Edge, RoadGraph } from "./roads";
@@ -54,6 +54,9 @@ const CARS = 18,
 /** Way out of the carabinieri station, on Via Lamarmora. */
 export const STATION: Point = [-141, 215];
 const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** Seconds between a bus and the next, the other way. */
+const BUS_EVERY = 110;
 
 type Follower = {
   edge: Edge;
@@ -127,6 +130,8 @@ export class Traffic {
   /** Until the next bus is due. */
   private busClock = 20;
   private lines: Line[];
+  /** The line of the next bus: the two take turns. */
+  private due = 0;
 
   constructor(
     private scene: THREE.Scene,
@@ -361,12 +366,7 @@ export class Traffic {
   /** Sends a bus through, from out of sight, if its line passes near p. */
   private bus(p: Point) {
     if (this.drivers.some((d) => d.line)) return;
-    const line = pick(
-      this.lines.flatMap((line) => {
-        const start = line.approach(p, 320);
-        return start ? [{ line, ...start }] : [];
-      }),
-    );
+    const line = this.departure(p);
     if (!line) return;
     const edge = line.line.edges[line.leg];
     const q = lane(edge, line.t, edge.width / 4);
@@ -391,7 +391,49 @@ export class Traffic {
       bold: 0,
       halted: 0,
     });
-    this.busClock = 80 + Math.random() * 70;
+    this.busClock = BUS_EVERY;
+    this.due = (this.lines.indexOf(line.line) + 1) % this.lines.length;
+  }
+  /** Line of the next bus and where it comes into play, for somebody at p. */
+  private departure(p: Point) {
+    for (let i = 0; i < this.lines.length; i++) {
+      const line = this.lines[(this.due + i) % this.lines.length];
+      const start = line.approach(p, 320);
+      if (start) return { line, ...start };
+    }
+    return null;
+  }
+  /** Next bus calling at the stop at p: where to and in how many seconds. */
+  nextBus(p: Point): { to: string; seconds: number } | null {
+    const line = this.lines.find((l) => l.calls.some((c) => c.p === p));
+    const call = line?.calls.find((c) => c.p === p);
+    if (!line || !call) return null;
+    const pace = (e: Edge) => cruise(e, this.nav.inTown(e.a)) * 0.85;
+    const bus = this.drivers.find((d) => d.line);
+    if (bus?.line === line && bus.leg !== undefined) {
+      const along = line.starts[bus.leg] + bus.t;
+      // Still at the stop, just past the point where it halted.
+      if (bus.halted > 0 && Math.abs(along - call.along) < 1)
+        return { to: line.to, seconds: 0 };
+      if (along < call.along)
+        return {
+          to: line.to,
+          seconds: Math.max(
+            1,
+            line.travel(along, call.along, pace) + Math.max(0, bus.halted),
+          ),
+        };
+    }
+    const start = line.approach(p, 320);
+    if (!start) return null;
+    const turns = this.departure(p)?.line === line ? 0 : 1;
+    return {
+      to: line.to,
+      seconds:
+        Math.max(0, this.busClock) +
+        turns * BUS_EVERY +
+        line.travel(line.starts[start.leg] + start.t, call.along, pace),
+    };
   }
   private choose(edge: Edge) {
     return this.graph.next(edge, (e) => e.traffic, Math.random);
@@ -559,7 +601,7 @@ export class Traffic {
       // Close enough: the doors open, and it moves on past the stop.
       if (call && left < 0.6) {
         this.advance(d, left + 0.05);
-        d.halted = 4.5;
+        d.halted = DWELL;
       }
     }
     let blocked = false;

@@ -7,6 +7,9 @@ import { trimmed, type At } from "./street";
 export const MADONNINA: Point = [-44.7, 194];
 /** Towards the junction. */
 const HEADING = 1.08;
+/** Corner of Parco Breda, by the crossroads of the Villaggio. */
+export const CHAPEL: Point = [708.1, 155.4];
+const CHAPEL_HEADING = 0.2;
 /** Orange speed camera, at the way into Piazza Avis. */
 export const SPEED_CAMERA: Point = [-41, 179.7];
 
@@ -28,6 +31,76 @@ const HEDGES: Point[][] = [
     [-52, 189.4],
   ],
 ];
+
+const MANTLE = "#3f74b5",
+  SKIN = "#e8bd9c";
+/** Small open chapel at the end of Parco Breda, looking at the crossroads. */
+function chapel(at: At, nav: Navigation) {
+  const m = new Prop(at(CHAPEL), CHAPEL, CHAPEL_HEADING);
+  const [half, back, front] = [1.4, -1.5, 1.5];
+  m.box(0, -0.1, 0.15, 3.2, 0.25, 3.7, "#cfc8b8");
+  for (const k of [-1, 1])
+    m.box(k * (half - 0.1), 0.15, 0, 0.2, 2.35, front - back, PLASTER);
+  m.box(0, 0.15, back + 0.1, half * 2, 2.35, 0.2, PLASTER);
+  m.box(0, 0.15, back + 0.22, half * 2 - 0.4, 2.35, 0.04, "#e6cf98");
+  m.arch(half, 0.85, 1.5, 2.5, front - 0.2, front, PLASTER);
+  for (const [z0, z1] of [
+    [back, back + 0.2],
+    [front - 0.2, front],
+  ])
+    m.slab(
+      [
+        [-half, 2.5],
+        [half, 2.5],
+        [0, 3.4],
+      ],
+      z0,
+      z1,
+      PLASTER,
+    );
+  for (const k of [-1, 1]) {
+    const roof: [number, number][] = [
+      [k * 1.75, 2.28],
+      [0, 3.4],
+      [0, 3.55],
+      [k * 1.75, 2.43],
+    ];
+    m.slab(k < 0 ? roof : roof.reverse(), back - 0.2, front + 0.3, "#a4573a");
+  }
+  m.box(0, 3.5, front, 0.07, 0.62, 0.07, "#4a4a48");
+  m.box(0, 3.86, front, 0.36, 0.07, 0.07, "#4a4a48");
+  // Altar with the statue, and flowers at her feet.
+  m.box(0, 0.15, -0.8, 1.5, 0.65, 0.75, "#e3dccb");
+  m.box(0, 0.8, -0.8, 1.6, 0.07, 0.85, WHITE);
+  // Robe, open mantle and veil, joined hands and a gold crown.
+  m.bar([0, 0.87, -0.8], [0, 1.75, -0.8], 0.25, 0.15, WHITE, 10);
+  m.bar([0, 0.88, -0.92], [0, 1.86, -0.9], 0.31, 0.17, MANTLE, 10);
+  m.ball(0, 1.92, -0.86, 0.17, MANTLE);
+  m.ball(0, 1.9, -0.76, 0.12, SKIN);
+  for (const k of [-1, 1])
+    m.bar(
+      [k * 0.2, 1.62, -0.82],
+      [k * 0.02, 1.52, -0.6],
+      0.07,
+      0.05,
+      MANTLE,
+      6,
+    );
+  m.bar([0, 1.47, -0.59], [0, 1.66, -0.6], 0.05, 0.02, SKIN, 6);
+  m.bar([0, 2.05, -0.84], [0, 2.12, -0.84], 0.09, 0.12, "#d9b24a", 8);
+  for (const [i, x] of [-0.6, -0.4, 0.4, 0.6].entries())
+    m.ball(x, 0.95, -0.6, 0.11, FLOWERS[i]);
+  for (const k of [-1, 1]) {
+    m.bar([k * 1.15, 0, 1.95], [k * 1.15, 0.35, 1.95], 0.14, 0.2, "#b0694a", 8);
+    m.ball(k * 1.15, 0.48, 1.95, 0.22, "#55793b");
+    m.ball(k * 1.15, 0.63, 1.98, 0.13, FLOWERS[0]);
+    nav.addObstacle(m.spot(k * 1.15, 1.95), 0.2);
+    nav.addWall(m.spot(k * half, back), m.spot(k * half, front));
+    nav.addWall(m.spot(k * half, front), m.spot(k * 0.85, front));
+  }
+  nav.addWall(m.spot(-half, back), m.spot(half, back));
+  nav.addWall(m.spot(-half, -0.4), m.spot(half, -0.4));
+}
 
 function sanctuary(at: At, nav: Navigation) {
   const m = new Prop(at(MADONNINA), MADONNINA, HEADING);
@@ -103,6 +176,7 @@ function speedCamera(at: At, nav: Navigation) {
 
 export function addMadonnina(at: At, nav: Navigation) {
   sanctuary(at, nav);
+  chapel(at, nav);
   for (const line of HEDGES)
     for (let i = 1; i < line.length; i++)
       trimmed(at, nav, line[i - 1], line[i], 0.8);

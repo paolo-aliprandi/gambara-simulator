@@ -59,6 +59,7 @@ const LIST: [name: string, x: number, z: number, type: string][] = [
   ["Santella di Via Tovini", -403, 33, "shrine"],
   ["Santella della SP72", 529, 973, "shrine"],
   ["Santella della Madonnina", -44.7, 194, "shrine"],
+  ["Madonnina del Parco Breda", 709.3, 160.4, "shrine"],
   ["Fermata bus Farmacia", 575.4, 8, "monument"],
   ["Fermata bus Piazza XXV Aprile", 143.6, -86.3, "monument"],
   ["Cimitero", -307, -606, "monument"],

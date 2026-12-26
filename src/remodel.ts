@@ -103,6 +103,10 @@ const REDRAWN = new Set([
   "f3359",
   "f7344",
   "f8052",
+  // Madonnina del Parco Breda: a chapel in the open, see madonnina.ts
+  "v3692",
+  "f3840",
+  "f8059",
   // Oratorio Femminile
   "f5746",
   "f6049",
@@ -291,6 +295,22 @@ export function remodel(data: WorldData) {
             [2785.1, -1843.7],
             [2771, -1843.2],
             [2771, -1836.6],
+          ],
+        ],
+      ],
+    },
+    {
+      id: "madonnina-breda",
+      kind: "surface",
+      tags: { surface: "pavement", tint: "#cdc2ad" },
+      polygons: [
+        [
+          [
+            [706.6, 157.3],
+            [709.7, 156.7],
+            [710.4, 160.1],
+            [707.4, 161],
+            [706.6, 157.3],
           ],
         ],
       ],

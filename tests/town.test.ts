@@ -18,7 +18,7 @@ import { START, withPlaces } from "../src/places";
 import { planShops } from "../src/shops";
 import { SEEN } from "../src/colours";
 import { inBoundary } from "../src/geo";
-import { MADONNINA, SPEED_CAMERA } from "../src/madonnina";
+import { CHAPEL, MADONNINA, SPEED_CAMERA } from "../src/madonnina";
 import { SAPLINGS } from "../src/remodel";
 import { RoadGraph } from "../src/roads";
 import { roundabouts } from "../src/roundabouts";
@@ -27,7 +27,7 @@ import { CAFFE, LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
 import { JUNCTION, light, roadAlong, STOP } from "../src/signals";
 import { STATION, Traffic } from "../src/traffic";
-import { busLines } from "../src/bus";
+import { arrival, busLines, stopNear } from "../src/bus";
 import { BREDA, HEDGES } from "../src/parks";
 import { elevation, loadTerrain } from "../src/terrain";
 import type { WorldData } from "../src/types";
@@ -440,6 +440,53 @@ test("the Madonnina is a shrine in its garden, with a speed camera nearby", () =
   assert.ok(nav.isFree(SPEED_CAMERA, 0.4));
   assert.ok(nav.roadClearance(SPEED_CAMERA) > 0.2);
   assert.ok(data.places.some((p) => p.name === "Santella della Madonnina"));
+});
+
+test("a chapel with the Madonna stands in the open at the corner of Parco Breda", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  for (const id of ["v3692", "f3840", "f8059"])
+    assert.ok(!data.features.some((f) => f.id === id), id);
+  assert.equal(nav.heightAt(CHAPEL), 0, "no house in its place");
+  assert.ok(data.places.some((p) => p.name === "Madonnina del Parco Breda"));
+  // From the crossroads up to the chapel, with no fence in between.
+  const [x, z] = nav.move([715, 162], -6, -2);
+  assert.ok(Math.hypot(x - 709, z - 160) < 0.1, `stopped at ${x}, ${z}`);
+});
+
+test("the sign of a stop tells when the bus really comes", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const graph = new RoadGraph(data.features),
+    nav = new Navigation(data);
+  assert.equal(stopNear([350, 60]), null);
+  for (const { name, p } of STOPS) {
+    assert.equal(stopNear([p[0] + 1, p[1]])?.p, p);
+    const traffic = new Traffic(new Scene(), graph, nav);
+    Object.assign(traffic, { quiet: Infinity });
+    const told: number[] = [];
+    let came = 0;
+    for (let i = 0; i < 400 * 20 && !came; i++) {
+      traffic.update(1 / 20, { position: p, speed: 0 } as never, 0);
+      const bus = traffic.nextBus(p);
+      assert.ok(bus, `${name}: always announced`);
+      told.push(bus.seconds);
+      if (bus.seconds === 0) came = i / 20;
+    }
+    assert.ok(came, `${name}: a bus came`);
+    const off = told.map((s, i) => Math.abs(i / 20 + s - came));
+    assert.ok(Math.max(...off) < 25, `${name}: ${Math.max(...off)} s off`);
+    const there = traffic.drivers.find((d) => d.line)!.vehicle.position;
+    assert.ok(Math.hypot(there[0] - p[0], there[1] - p[1]) < 14, name);
+  }
+  assert.equal(
+    arrival("Brescia", 72),
+    "Bus per Brescia · tra circa 1 min 15 s",
+  );
+  assert.equal(arrival("Brescia", 60), "Bus per Brescia · tra circa 1 min");
+  assert.equal(arrival("Brescia", 3), "Bus per Brescia · in arrivo");
+  assert.equal(arrival("Brescia", 0), "Bus per Brescia · in fermata");
 });
 
 test("bus stops are off the carriageway, at the pharmacy and in the square", () => {

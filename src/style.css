@@ -139,6 +139,7 @@ button.primary:focus-visible {
 }
 .hint {
   position: absolute;
+  white-space: pre-line;
   left: 20px;
   top: 20px;
   max-width: 330px;

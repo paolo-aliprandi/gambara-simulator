@@ -2,6 +2,12 @@ import { nearestOnLine, type Point } from "./geo";
 import type { Edge, RoadGraph } from "./roads";
 import { STOPS } from "./stops";
 
+/** Seconds with the doors open. */
+export const DWELL = 4.5;
+/** Seconds lost slowing down for a stop and moving off again. */
+const BRAKING = 4;
+/** How close to the sign the timetable can be read. */
+const READABLE = 5;
 const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** Via Brescia and Via Mantova, well outside the town. */
 const ENDS: [Point, Point] = [
@@ -13,9 +19,13 @@ const ENDS: [Point, Point] = [
 export class Line {
   /** Distance from the start of the line to that of each edge. */
   readonly starts: number[] = [];
-  readonly calls: { name: string; along: number }[] = [];
+  readonly calls: { name: string; p: Point; along: number }[] = [];
 
-  constructor(readonly edges: Edge[]) {
+  constructor(
+    readonly edges: Edge[],
+    /** Where it is bound for. */
+    readonly to: string,
+  ) {
     let total = 0;
     for (const e of edges) {
       this.starts.push(total);
@@ -29,9 +39,20 @@ export class Line {
       // Only the stops on the side of the doors.
       const right = e.dir[0] * (p[1] - e.a[1]) - e.dir[1] * (p[0] - e.a[0]) > 0;
       if (right && distance < 14)
-        this.calls.push({ name, along: this.starts[i] + gap(e.a, point) });
+        this.calls.push({ name, p, along: this.starts[i] + gap(e.a, point) });
     }
     this.calls.sort((a, b) => a.along - b.along);
+  }
+  /** Seconds a bus takes between two points of the line, traffic aside. */
+  travel(from: number, to: number, pace: (e: Edge) => number): number {
+    let seconds = 0;
+    for (const [i, e] of this.edges.entries()) {
+      const start = Math.max(from, this.starts[i]);
+      const end = Math.min(to, this.starts[i] + e.length);
+      if (end > start) seconds += (end - start) / pace(e);
+    }
+    const calls = this.calls.filter((c) => c.along > from && c.along < to - 1);
+    return seconds + calls.length * (DWELL + BRAKING);
   }
   /** Where the line comes within reach of p, unless it starts close by. */
   approach(p: Point, reach: number): { leg: number; t: number } | null {
@@ -47,16 +68,32 @@ export class Line {
 export function busLines(graph: RoadGraph): Line[] {
   const id = (p: Point) =>
     graph.nodes.findIndex((n) => n[0] === p[0] && n[1] === p[1]);
-  return [ENDS, [...ENDS].reverse() as [Point, Point]].flatMap(([a, b]) => {
+  return [
+    { ends: ENDS, to: "Mantova" },
+    { ends: [...ENDS].reverse(), to: "Brescia" },
+  ].flatMap(({ ends: [a, b], to }) => {
     const ids = graph
       .route(a, b)
       .map(id)
       .filter((n, i, all) => n >= 0 && n !== all[i - 1]);
     const edges = ids
       .slice(1)
-      .map((to, i) => graph.out[ids[i]].find((e) => e.to === to && e.traffic));
+      .map((n, i) => graph.out[ids[i]].find((e) => e.to === n && e.traffic));
     return edges.length && edges.every((e) => e !== undefined)
-      ? [new Line(edges)]
+      ? [new Line(edges, to)]
       : [];
   });
+}
+
+/** The stop whose sign can be read from p. */
+export const stopNear = (p: Point) =>
+  STOPS.find((s) => gap(s.p, p) < READABLE) ?? null;
+
+export function arrival(to: string, seconds: number): string {
+  if (seconds <= 0) return `Bus per ${to} · in fermata`;
+  if (seconds < 8) return `Bus per ${to} · in arrivo`;
+  const rounded = Math.ceil(seconds / 5) * 5;
+  const [m, s] = [Math.floor(rounded / 60), rounded % 60];
+  const time = [m && `${m} min`, s && `${s} s`].filter(Boolean).join(" ");
+  return `Bus per ${to} · tra circa ${time}`;
 }
