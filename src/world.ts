@@ -21,13 +21,8 @@ import { addMonuments, RAFFAELE } from "./monuments";
 import { KINDS, START } from "./places";
 import { ARCI_LIMES, SAPLINGS, TALL_LIMES } from "./remodel";
 import { addRoundabouts, roundAt } from "./roundabouts";
-import {
-  addServices,
-  COMPANY_DOORS,
-  CORNERS,
-  inFountain,
-  PLATFORM,
-} from "./services";
+import { addServices, COMPANY_DOORS, CORNERS, PLATFORM } from "./services";
+import { inFountain } from "./parks";
 import { addShops, planShops, Signs } from "./shops";
 import { addLandmarks, gardenWall, landmarkStyle } from "./landmarks";
 import { MeshBuilder, textSprite } from "./mesh";

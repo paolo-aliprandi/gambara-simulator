@@ -112,6 +112,36 @@ function buildBody(
     ])
       b.box(0.5, 0.3, 0.45, x, 0.66, z, "#b98a4d");
     lights(lamp, 1.2, l, 0.6);
+  } else if (kind === "autobus") {
+    b.box(w, 1.05, l, 0, 0.36, 0, color, 0.03);
+    b.box(w - 0.06, 1.15, l - 0.06, 0, 1.41, 0, GLASS, 0.06);
+    b.box(w - 0.1, 0.34, l - 0.1, 0, 2.56, 0, color, 0.08);
+    b.box(1.5, 0.22, 2.6, 0, 2.9, -1.2, "#e8ebec", 0.08);
+    b.box(w + 0.02, 0.18, l + 0.06, 0, 0.34, 0, DARK);
+    for (const x of [-1, 1]) {
+      b.box(0.03, 0.14, l - 0.3, (x * w) / 2, 1.12, 0, "#eef1f2");
+      for (let k = 0; k < 7; k++)
+        b.box(
+          0.05,
+          1.16,
+          0.12,
+          x * (w / 2 - 0.05),
+          1.41,
+          -4.6 + k * 1.5,
+          color,
+        );
+      b.box(0.1, 0.42, 0.2, x * (w / 2 + 0.16), 1.75, l / 2 + 0.05, DARK);
+    }
+    // Doors, on the side of the pavement.
+    for (const z of [4.3, -0.6]) {
+      b.box(0.05, 2.02, 1.15, -w / 2, 0.5, z, DARK);
+      for (const k of [-1, 1])
+        b.box(0.03, 1.8, 0.48, -w / 2 - 0.03, 0.62, z + k * 0.27, "#7f98a1");
+    }
+    b.box(1.7, 0.3, 0.06, 0, 2.57, l / 2 - 0.02, DARK);
+    lamp.box(1.3, 0.14, 0.03, 0, 2.65, l / 2 + 0.02, "#ffb52e");
+    lights(lamp, w, l, 0.68);
+    plate(0.46);
   } else if (kind === "cannone") {
     gun(new Prop({ plain: b } as Layers, [0, 0], 0), color);
   } else {
@@ -211,7 +241,7 @@ function wheelLayout(kind: VehicleKind) {
   if (kind === "cannone") return pair(0, 0.62, 0.2);
   if (kind === "trattore")
     return [...pair(1.3, 0.46, 0.3, 0.68), ...pair(-0.9, 0.8, 0.46, 0.82)];
-  const r = kind === "furgone" ? 0.38 : 0.32;
+  const r = { furgone: 0.38, autobus: 0.48 }[kind as string] ?? 0.32;
   return [...pair(wheelbase / 2, r, 0.22), ...pair(-wheelbase / 2, r, 0.22)];
 }
 const wheelGeometry = (() => {

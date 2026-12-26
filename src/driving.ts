@@ -16,7 +16,13 @@ export type VehicleSpec = {
   offRoad: boolean;
 };
 export type VehicleKind =
-  "utilitaria" | "berlina" | "furgone" | "ape" | "trattore" | "cannone";
+  | "utilitaria"
+  | "berlina"
+  | "furgone"
+  | "ape"
+  | "trattore"
+  | "cannone"
+  | "autobus";
 export const FULL_SIZE: Record<VehicleKind, VehicleSpec> = {
   utilitaria: {
     name: "Utilitaria",
@@ -72,6 +78,15 @@ export const FULL_SIZE: Record<VehicleKind, VehicleSpec> = {
     acceleration: 5,
     offRoad: true,
   },
+  autobus: {
+    name: "Autobus",
+    length: 10.4,
+    width: 2.4,
+    wheelbase: 5.2,
+    maxSpeed: 24,
+    acceleration: 3.5,
+    offRoad: false,
+  },
 };
 export const SPECS = Object.fromEntries(
   Object.entries(FULL_SIZE).map(([kind, spec]) => [
@@ -102,7 +117,11 @@ export const angleDelta = (from: number, to: number) =>
 export function bodyPoints(p: Point, heading: number, length: number): Point[] {
   const [dx, dz] = direction(heading);
   const reach = length / 2 - 0.8 * SCALE;
-  return [-reach, 0, reach].map((o) => [p[0] + dx * o, p[1] + dz * o]);
+  const gaps = Math.max(2, Math.ceil(reach));
+  return Array.from({ length: gaps + 1 }, (_, i): Point => {
+    const o = reach * ((2 * i) / gaps - 1);
+    return [p[0] + dx * o, p[1] + dz * o];
+  });
 }
 
 /** Advances the vehicle and returns the impact speed, or 0 without a crash. */

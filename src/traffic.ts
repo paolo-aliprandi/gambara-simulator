@@ -7,7 +7,14 @@ import {
   type Fall,
   type Person,
 } from "./actors";
-import { angleDelta, direction, SCALE, type VehicleKind } from "./driving";
+import {
+  angleDelta,
+  bodyPoints,
+  direction,
+  SCALE,
+  type VehicleKind,
+} from "./driving";
+import { busLines, type Line } from "./bus";
 import { nearestOnLine, noise, type Point } from "./geo";
 import type { Navigation } from "./navigation";
 import type { Edge, RoadGraph } from "./roads";
@@ -41,13 +48,21 @@ const GREETINGS = [
   "Fà mia 'l bambo!",
   "Ndom a bìer giü bianchì!",
 ];
+const BUS = "#1f5fae";
 const CARS = 18,
   PEOPLE = 22;
 /** Way out of the carabinieri station, on Via Lamarmora. */
 export const STATION: Point = [-141, 215];
 const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-type Follower = { edge: Edge; next: Edge | null; t: number };
+type Follower = {
+  edge: Edge;
+  next: Edge | null;
+  t: number;
+  /** Fixed way to go, for the buses, and how far along it they are. */
+  line?: Line;
+  leg?: number;
+};
 type Driver = Follower & {
   vehicle: Vehicle;
   speed: number;
@@ -109,12 +124,16 @@ export class Traffic {
   private lastGreeting = -1;
   /** Until the next patrol leaves the station. */
   private patrolClock = 12;
+  /** Until the next bus is due. */
+  private busClock = 20;
+  private lines: Line[];
 
   constructor(
     private scene: THREE.Scene,
     private graph: RoadGraph,
     private nav: Navigation,
   ) {
+    this.lines = busLines(graph);
     this.signal = graph.nodes.findIndex((p) => gap(p, JUNCTION) < 1);
     // Deterministic parked vehicles: half on the pavement, never in the lane.
     let since = 0;
@@ -202,7 +221,11 @@ export class Traffic {
     walker.position = p;
     say(
       walker.person.group,
-      driver.patrol ? "Alt! Carabinieri!" : "Ehi! La mia macchina!",
+      driver.patrol
+        ? "Alt! Carabinieri!"
+        : driver.line
+          ? "Ehi! E i passeggeri?"
+          : "Ehi! La mia macchina!",
     );
   }
   private addWalker(edge: Edge, t: number, side: number): Walker {
@@ -242,7 +265,7 @@ export class Traffic {
           test(e)
         );
       });
-    const cars = this.drivers.filter((d) => !d.patrol).length;
+    const cars = this.drivers.filter((d) => !d.patrol && !d.line).length;
     if (cars < CARS) {
       const options = candidates(
         35,
@@ -335,6 +358,41 @@ export class Traffic {
     });
     this.patrolClock = 60 + Math.random() * 60;
   }
+  /** Sends a bus through, from out of sight, if its line passes near p. */
+  private bus(p: Point) {
+    if (this.drivers.some((d) => d.line)) return;
+    const line = pick(
+      this.lines.flatMap((line) => {
+        const start = line.approach(p, 320);
+        return start ? [{ line, ...start }] : [];
+      }),
+    );
+    if (!line) return;
+    const edge = line.line.edges[line.leg];
+    const q = lane(edge, line.t, edge.width / 4);
+    // Parked cars leave the lane free.
+    if (this.drivers.some((d) => gap(d.vehicle.position, q) < 14)) return;
+    const vehicle = new Vehicle(
+      "autobus",
+      BUS,
+      q,
+      Math.atan2(edge.dir[0], edge.dir[1]),
+    );
+    this.add(vehicle);
+    this.drivers.push({
+      vehicle,
+      edge,
+      t: line.t,
+      line: line.line,
+      leg: line.leg,
+      next: line.line.edges[line.leg + 1] ?? null,
+      speed: 8,
+      stuck: 0,
+      bold: 0,
+      halted: 0,
+    });
+    this.busClock = 80 + Math.random() * 70;
+  }
   private choose(edge: Edge) {
     return this.graph.next(edge, (e) => e.traffic, Math.random);
   }
@@ -345,7 +403,8 @@ export class Traffic {
       if (!next) return false;
       f.t -= f.edge.length;
       f.edge = next;
-      f.next = this.choose(next);
+      if (f.line && f.leg !== undefined) f.leg++;
+      f.next = f.line?.edges[(f.leg ?? 0) + 1] ?? this.choose(next);
     }
     return true;
   }
@@ -362,6 +421,11 @@ export class Traffic {
     }
     this.patrolClock -= dt;
     if (this.patrolClock < 0 && gap(p, STATION) < 330) this.patrol();
+    this.busClock -= dt;
+    if (this.busClock < 0) {
+      this.busClock = 3;
+      this.bus(p);
+    }
     this.quiet -= dt;
     for (const driver of [...this.drivers]) this.drive(driver, dt, player);
     for (const walker of [...this.walkers]) this.walk(walker, dt, player);
@@ -391,14 +455,9 @@ export class Traffic {
       v.position[1] + v.push[1] * dt,
     ];
     const blocked =
-      [-1, 0, 1].some((k) => {
-        const [dx, dz] = direction(v.motion.heading),
-          o = k * (v.spec.length / 2 - 0.8 * SCALE);
-        return !this.nav.isFree(
-          [next[0] + dx * o, next[1] + dz * o],
-          0.8 * SCALE,
-        );
-      }) ||
+      bodyPoints(next, v.motion.heading, v.spec.length).some(
+        (q) => !this.nav.isFree(q, 0.8 * SCALE),
+      ) ||
       this.vehicles.some(
         (other) =>
           other !== v && other.hits(next, v.motion.heading, v.spec.length),
@@ -491,6 +550,17 @@ export class Traffic {
         room > -1.5 &&
         (shown === "red" || (shown === "yellow" && room > d.speed ** 2 / 14));
       if (waiting) target = Math.min(target, Math.max(0, room * 0.9));
+    }
+    if (d.line && d.leg !== undefined) {
+      const along = (d.line.starts[d.leg] ?? Infinity) + d.t;
+      const call = d.line.calls.find((c) => c.along > along);
+      const left = call ? call.along - along : Infinity;
+      target = Math.min(target, 1 + left * 0.55);
+      // Close enough: the doors open, and it moves on past the stop.
+      if (call && left < 0.6) {
+        this.advance(d, left + 0.05);
+        d.halted = 4.5;
+      }
     }
     let blocked = false;
     const reach = 3.2 + d.speed * 1.1;

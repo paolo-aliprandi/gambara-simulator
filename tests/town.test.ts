@@ -26,6 +26,8 @@ import { LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
 import { JUNCTION, light, roadAlong, STOP } from "../src/signals";
 import { STATION, Traffic } from "../src/traffic";
+import { busLines } from "../src/bus";
+import { BREDA, HEDGES } from "../src/parks";
 import { elevation, loadTerrain } from "../src/terrain";
 import type { WorldData } from "../src/types";
 
@@ -335,6 +337,75 @@ test("a patrol leaves the station now and then, one at a time", () => {
   assert.ok(run(60, [STATION[0], STATION[1] + 12]) > 80, "goes on its rounds");
   traffic.reset();
   assert.equal(patrols().length, 0);
+});
+
+test("a blue bus passes now and then, calling at the stops on its side", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const graph = new RoadGraph(data.features);
+  const lines = busLines(graph);
+  assert.equal(lines.length, 2, "one line each way");
+  for (const { calls } of lines)
+    assert.deepEqual(
+      calls.map((c) => c.name).sort(),
+      ["FARMACIA", "PIAZZA XXV APRILE"],
+      "every stop is served from the right side",
+    );
+  const traffic = new Traffic(new Scene(), graph, new Navigation(data));
+  Object.assign(traffic, { quiet: Infinity });
+  const buses = () => traffic.drivers.filter((d) => d.line);
+  const stood = new Set<string>();
+  let trips = 0,
+    before = 0;
+  // Watched from between the two stops.
+  for (let i = 0; i < 400 * 20; i++) {
+    traffic.update(1 / 20, { position: [350, 60], speed: 0 } as never, 0);
+    const now = buses();
+    assert.ok(now.length <= 1);
+    if (now.length > before) trips++;
+    before = now.length;
+    for (const d of now) {
+      const near = STOPS.find(
+        ({ p }) =>
+          Math.hypot(
+            d.vehicle.position[0] - p[0],
+            d.vehicle.position[1] - p[1],
+          ) < 14,
+      );
+      if (near && d.halted > 0 && d.speed === 0) stood.add(near.name);
+    }
+  }
+  assert.ok(trips >= 2, `${trips} trips`);
+  assert.equal(stood.size, 2, [...stood].join());
+  traffic.reset();
+  assert.equal(buses().length, 0);
+});
+
+test("Parco Breda has its fountain and hedges, open at the paths", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  const names = data.places.map((p) => p.name);
+  assert.ok(names.includes("Parco Breda"));
+  assert.ok(names.includes("Fontana del Parco Avis"));
+  assert.ok(!names.some((n) => n.includes("Spolt")));
+  assert.ok(nav.isFree(BREDA, 5), "nothing else where the basin is");
+  assert.ok(
+    data.trees.every((p) => Math.hypot(p[0] - BREDA[0], p[1] - BREDA[1]) > 6),
+  );
+  const paths = data.features.filter((f) => f.tags.highway === "footway");
+  for (const [a, b] of HEDGES) {
+    assert.ok(nav.roadClearance(a) > 0.3 && nav.roadClearance(b) > 0.3);
+    for (let k = 0; k <= 40; k++) {
+      const p: Point = [
+        a[0] + ((b[0] - a[0]) * k) / 40,
+        a[1] + ((b[1] - a[1]) * k) / 40,
+      ];
+      for (const f of paths)
+        for (const line of f.lines!)
+          assert.ok(nearestOnLine(p, line).distance > 1, `path free at ${p}`);
+    }
+  }
 });
 
 test("portico and small trees are where people expect them", () => {

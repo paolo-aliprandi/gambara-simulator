@@ -12,15 +12,13 @@ import { roundAt } from "./roundabouts";
 import { remodel } from "./remodel";
 import { facing, outward, type At } from "./street";
 import { addBridges } from "./bridges";
+import { addParks, inFountain } from "./parks";
 import { addTown } from "./town";
 
 /** Surveyed fences that are knee-high in reality. */
 const LOW_WALLS = new Set(["f7646", "f7593", "f3763"]);
 /** The two paved areas of Piazza IV Novembre, and the road beside them. */
 export const PLATFORM = new Set(["w136", "w328"]);
-const SPOLT: Point = [-163.3, 184.2];
-export const inFountain = (p: Point) =>
-  Math.hypot(p[0] - SPOLT[0], p[1] - SPOLT[1]) < 6;
 
 /** Corrects the survey where the town looks different today. */
 export function retouch(data: WorldData) {
@@ -705,86 +703,6 @@ function hedge(a: Point, b: Point, at: At, nav: Navigation) {
   nav.addWall(a, b);
 }
 
-/** Paved round with the stone fountain in the park of the Spolt. */
-function fountain(
-  at: At,
-  nav: Navigation,
-  paving: { asphalt: MeshBuilder },
-  scene: THREE.Scene,
-) {
-  const circle = (r: number): Point[] =>
-    Array.from({ length: 33 }, (_, i): Point => {
-      const a = ((i % 32) / 32) * Math.PI * 2;
-      return [SPOLT[0] + Math.sin(a) * r, SPOLT[1] + Math.cos(a) * r];
-    });
-  const rings: [number, string][] = [
-    [5.5, "#cfc3ad"],
-    [5.2, "#e6d6bd"],
-    [4, "#dcb9a0"],
-    [3.6, "#e6d6bd"],
-  ];
-  for (const [r, color] of rings) paving.asphalt.cap([circle(r)], 0, color);
-  const lift = elevation(SPOLT);
-  const m = new Prop(at(SPOLT, lift), SPOLT, 0.3);
-  const n = 20;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const p: Point = [
-      SPOLT[0] + Math.sin(a) * 2.35,
-      SPOLT[1] + Math.cos(a) * 2.35,
-    ];
-    new Prop(at(p, lift), p, a).box(
-      0,
-      -0.1,
-      0,
-      0.86,
-      0.6,
-      0.4,
-      i % 2 ? "#b5b1a6" : "#aaa69b",
-      0.03,
-    );
-  }
-  m.bar([0, 0, 0], [0, 0.32, 0], 2.2, 2.2, "#6fa5b0", 20);
-  // Rough grey blocks, leaning together.
-  m.box(0, 0.2, 0, 1.3, 0.6, 1.1, "#8f8d86", 0.12);
-  m.box(-0.25, 0.7, 0, 0.55, 1.9, 0.6, "#9c9a93", 0.1);
-  m.box(0.33, 0.7, 0.1, 0.45, 1.35, 0.5, "#86847d", 0.08);
-  m.box(-0.05, 2.45, 0, 0.95, 0.28, 0.6, "#a5a39b", 0.06);
-  nav.addObstacle(SPOLT, 2.6);
-
-  const COUNT = 60;
-  const drops = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.07, 0.14, 0.07),
-    new THREE.MeshBasicMaterial({
-      color: "#dff1f5",
-      transparent: true,
-      opacity: 0.8,
-    }),
-    COUNT,
-  );
-  drops.userData.lively = true;
-  drops.frustumCulled = false;
-  scene.add(drops);
-  const matrix = new THREE.Matrix4();
-  return (seconds: number, viewer: Point) => {
-    drops.visible =
-      Math.hypot(viewer[0] - SPOLT[0], viewer[1] - SPOLT[1]) < 160;
-    if (!drops.visible) return;
-    for (let i = 0; i < COUNT; i++) {
-      const a = ((i % 10) / 10) * Math.PI * 2;
-      const k = (seconds * 0.9 + i / COUNT + (i % 10) * 0.13) % 1;
-      const r = 0.25 + k * 1.55;
-      matrix.setPosition(
-        SPOLT[0] + Math.sin(a) * r,
-        lift + 2.7 + k * 1.5 - k * k * 3.85,
-        SPOLT[1] + Math.cos(a) * r,
-      );
-      drops.setMatrixAt(i, matrix);
-    }
-    drops.instanceMatrix.needsUpdate = true;
-  };
-}
-
 /** Low stone walls keep the square of the memorial off the two roads. */
 export const LEDGES: [Point, Point][] = [
   [
@@ -1063,5 +981,5 @@ export function addServices(
         paving.marks.ribbon([p, q], 0.12, "#efede5", false);
     }
   }
-  return fountain(at, nav, paving, scene);
+  return addParks(at, nav, paving, scene);
 }
