@@ -1,0 +1,33 @@
+import type { MultiPolygon, Point } from "./geo";
+import type { Terrain } from "./terrain";
+export type Feature = {
+  id: string;
+  kind:
+    "building" | "road" | "surface" | "wall" | "water" | "land" | "waterway";
+  tags: Record<string, string>;
+  polygons?: MultiPolygon;
+  lines?: Point[][];
+  /** Surveyed carriageway width per line segment; 0 where unknown. */
+  widths?: number[][];
+};
+export type WorldData = {
+  boundary: MultiPolygon;
+  bounds: [number, number, number, number];
+  areaKm2: number;
+  features: Feature[];
+  terrain?: Terrain;
+  trees: Point[];
+  lamps: Point[];
+  pylons: Point[];
+  places: { name: string; point: Point; type: string }[];
+  metadata: {
+    fetchedAt: string;
+    osmTimestamp: string;
+    relation: number;
+    source: string;
+    attribution: string;
+    license: string;
+    counts: Record<string, number>;
+    regional: { attribution: string; license: string; changes: string };
+  };
+};

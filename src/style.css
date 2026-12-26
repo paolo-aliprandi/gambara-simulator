@@ -1,0 +1,406 @@
+:root {
+  color-scheme: dark;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --ink: #1d2420;
+  --paper: #fff8e6;
+  --gold: #f3c53c;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--paper);
+}
+#app {
+  position: fixed;
+  inset: 0;
+}
+#world {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+#world.pixel {
+  image-rendering: pixelated;
+}
+button,
+select {
+  font: inherit;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--paper);
+  background: rgba(29, 36, 32, 0.82);
+  border: 2px solid rgba(255, 248, 230, 0.35);
+  border-radius: 4px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--paper);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button[aria-pressed="true"],
+button.primary {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--ink);
+}
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+button.primary:focus-visible {
+  outline-color: var(--paper);
+}
+#world:focus-visible {
+  outline: none;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.75);
+}
+.hud p {
+  margin: 0;
+}
+#radar {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  width: 250px;
+  height: 162px;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+}
+.status {
+  position: absolute;
+  right: 22px;
+  top: 16px;
+  text-align: right;
+}
+#money {
+  display: block;
+  font-size: 34px;
+  font-weight: 800;
+  color: #a5dc86;
+  font-variant-numeric: tabular-nums;
+}
+#clock {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.where {
+  position: absolute;
+  right: 22px;
+  bottom: 44px;
+  text-align: right;
+}
+#speed {
+  display: block;
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+#place {
+  font-size: 21px;
+}
+.objective {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 640px);
+  text-align: center;
+  font-size: 20px;
+  font-weight: 600;
+}
+.objective b {
+  color: var(--gold);
+}
+.hint {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  max-width: 330px;
+  padding: 10px 14px;
+  background: rgba(29, 36, 32, 0.82);
+  border-radius: 4px;
+  text-shadow: none;
+}
+.hint:empty {
+  display: none;
+}
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 17%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--gold);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.toast.visible {
+  opacity: 1;
+}
+.attribution,
+.map-credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 3px 9px;
+  font-size: 12px;
+  color: var(--paper);
+  background: rgba(29, 36, 32, 0.75);
+}
+.quick {
+  position: absolute;
+  right: 22px;
+  top: 96px;
+  display: flex;
+  gap: 8px;
+}
+.quick button {
+  font-size: 14px;
+  padding: 0 11px;
+}
+.locked .quick {
+  display: none;
+}
+.touch {
+  display: none;
+}
+
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 24px;
+  background: var(--ink);
+}
+.loading[hidden] {
+  display: none;
+}
+.loading h2 {
+  margin: 0;
+  font-size: clamp(38px, 9vw, 72px);
+}
+
+dialog {
+  color: var(--paper);
+  border: 0;
+}
+dialog::backdrop {
+  background: rgba(16, 22, 19, 0.2);
+}
+.menu {
+  margin: 0;
+  height: 100dvh;
+  max-height: none;
+  width: min(430px, 100%);
+  max-width: none;
+  padding: clamp(20px, 5vh, 52px) 34px 30px;
+  background: rgba(29, 36, 32, 0.93);
+  overflow-y: auto;
+}
+.menu h1 {
+  margin: 0 0 26px;
+  font-size: 62px;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+.menu h1 small {
+  display: block;
+  font-size: 32px;
+  color: var(--gold);
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+#play {
+  width: 100%;
+  min-height: 54px;
+  font-size: 22px;
+}
+.toggles {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 10px 0 24px;
+}
+.toggles button {
+  padding: 0 6px;
+}
+.keys {
+  margin: 0 0 20px;
+}
+.keys div {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 248, 230, 0.14);
+}
+.keys dt {
+  font-weight: 700;
+}
+.keys dd {
+  margin: 0;
+}
+.menu details {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.menu summary {
+  cursor: pointer;
+}
+#data-info {
+  overflow-wrap: anywhere;
+}
+
+.map-dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  background: #39453c;
+  overflow: hidden;
+}
+#map {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+.map-bar {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  max-width: calc(100% - 32px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  background: var(--ink);
+  border-radius: 6px;
+}
+.map-bar select {
+  max-width: 240px;
+}
+
+@media (pointer: coarse), (max-width: 760px) {
+  #radar {
+    left: 12px;
+    top: 12px;
+    bottom: auto;
+    width: 142px;
+    height: 92px;
+  }
+  .status {
+    top: 8px;
+    right: 12px;
+  }
+  #money {
+    font-size: 24px;
+  }
+  #clock {
+    font-size: 17px;
+  }
+  .quick {
+    top: 74px;
+    right: 12px;
+    gap: 5px;
+  }
+  .quick button {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .hint {
+    left: 50%;
+    top: 128px;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 90%;
+  }
+  .objective {
+    bottom: 222px;
+    font-size: 16px;
+    width: 92%;
+    max-width: 92%;
+  }
+  .where {
+    right: 12px;
+    bottom: 176px;
+    left: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  #speed {
+    font-size: 22px;
+  }
+  #place {
+    font-size: 15px;
+    margin-left: auto;
+  }
+  .toast {
+    font-size: 21px;
+    top: 26%;
+  }
+  .touch {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 32px;
+    pointer-events: none;
+  }
+  .touch div {
+    display: grid;
+    grid-template-columns: repeat(2, 64px);
+    gap: 8px;
+  }
+  body:not(.flying) .touch .fly {
+    display: none;
+  }
+  .touch button {
+    pointer-events: auto;
+    height: 60px;
+    padding: 0;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .menu {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition: none;
+  }
+}

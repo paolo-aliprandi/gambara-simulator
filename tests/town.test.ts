@@ -1,0 +1,407 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { STOPS } from "../src/stops";
+import { Scene } from "three";
+import { readFileSync } from "node:fs";
+import { wings } from "../src/buildings";
+import {
+  nearestOnLine,
+  pointInPolygon,
+  signedArea,
+  type Point,
+} from "../src/geo";
+import { Navigation } from "../src/navigation";
+import { MeshBuilder } from "../src/mesh";
+import { landmarkStyle } from "../src/landmarks";
+import { SHRINES } from "../src/monuments";
+import { START, withPlaces } from "../src/places";
+import { planShops } from "../src/shops";
+import { SEEN } from "../src/colours";
+import { inBoundary } from "../src/geo";
+import { MADONNINA, SPEED_CAMERA } from "../src/madonnina";
+import { SAPLINGS } from "../src/remodel";
+import { RoadGraph } from "../src/roads";
+import { roundabouts } from "../src/roundabouts";
+import { LEDGES, retouch } from "../src/services";
+import { JUNCTION, light, roadAlong, STOP } from "../src/signals";
+import { STATION, Traffic } from "../src/traffic";
+import { elevation, loadTerrain } from "../src/terrain";
+import type { WorldData } from "../src/types";
+
+const box = (x: number, z: number, w: number, d: number): Point[] => [
+  [x, z],
+  [x + w, z],
+  [x + w, z + d],
+  [x, z + d],
+  [x, z],
+];
+const world = (features: object[]) =>
+  ({
+    boundary: [[box(0, 0, 200, 200)]],
+    features: features.map((f, i) => ({ id: `t${i}`, tags: {}, ...f })),
+  }) as unknown as WorldData;
+
+test("surveyed walls stop movement and porticoes let it through", () => {
+  const fence: Point[] = [
+    [50, 20],
+    [50, 80],
+  ];
+  const cross = (features: object[]) =>
+    new Navigation(world(features)).move([40, 50], 20, 0)[0];
+  assert.ok(cross([{ kind: "wall", lines: [fence] }]) < 50);
+  const portico = { kind: "building", polygons: [[box(45, 45, 5, 10)]] };
+  assert.ok(cross([portico]) < 45);
+  assert.equal(
+    cross([{ ...portico, tags: { open: "yes" } }]).toFixed(3),
+    "60.000",
+  );
+});
+
+test("measured road widths win over the class default, which fills unknowns", () => {
+  const road = (width: number) =>
+    new Navigation(
+      world([
+        {
+          kind: "road",
+          tags: { highway: "residential" },
+          lines: [
+            [
+              [20, 50],
+              [80, 50],
+            ],
+          ],
+          widths: [[width]],
+        },
+      ]),
+    ).roadClearance([50, 60]);
+  assert.equal(road(12), 4);
+  assert.ok(road(0) > 4 && road(0) < 10);
+});
+
+test("an L-shaped house is split into wings that keep its whole area", () => {
+  const house: Point[] = [
+    [0, 0],
+    [20, 0],
+    [20, 8],
+    [8, 8],
+    [8, 20],
+    [0, 20],
+    [0, 0],
+  ];
+  const parts = wings(house);
+  assert.equal(parts.length, 2);
+  const total = parts.reduce((sum, p) => sum + Math.abs(signedArea(p)), 0);
+  assert.ok(Math.abs(total - 256) < 1e-6);
+});
+
+const gambara = (): WorldData => {
+  const data = JSON.parse(readFileSync("public/data/world.json", "utf8"));
+  data.places = withPlaces(data.places);
+  retouch(data);
+  return data;
+};
+
+test("draping ends on slivers and on the step of the churchyard", () => {
+  loadTerrain(gambara().terrain);
+  const b = new MeshBuilder();
+  b.drape = elevation;
+  b.tri([440, 0, -5], [520, 0, 40], [480, 0, 17.5], "#fff");
+  assert.ok(b.empty);
+  b.cap(
+    [
+      [
+        [440, -5],
+        [520, -5],
+        [520, 40],
+        [440, 40],
+        [440, -5],
+      ],
+    ],
+    0,
+    "#fff",
+  );
+  const count = b.build().attributes.position.count / 3;
+  assert.ok(count > 50 && count < 60000, `${count}`);
+  assert.ok(elevation([480, 6]) - elevation([480, 0]) > 1);
+  loadTerrain(undefined);
+});
+
+test("start, monuments, shops and colours sit on the surveyed town", () => {
+  const data = gambara();
+  const nav = new Navigation(data);
+  assert.ok(nav.isFree(START.point));
+  assert.match(nav.street(START.point), /Marconi/);
+  for (const p of [...data.places.map((p) => p.point), ...SHRINES])
+    assert.ok(inBoundary(p, data.boundary), `${p}`);
+  assert.equal(
+    new Set(data.places.map((p) => p.name)).size,
+    data.places.length,
+  );
+  for (const [x, z] of SEEN) assert.ok(nav.heightAt([x, z]), `${x},${z}`);
+  const castle = data.features.find(
+    (f) => f.kind === "building" && landmarkStyle(f)?.as === "house",
+  );
+  assert.ok(castle);
+  const fronts = planShops(data, nav);
+  const names = fronts.map((f) => f.place.name);
+  for (const name of ["Forneria Donelli", "JCN Informatica", "Officina Cigala"])
+    assert.ok(names.includes(name), name);
+  // The cannon's square is open towards Via Fiume.
+  assert.ok(nav.move([232, 365], -6, 0)[0] < 226.5);
+});
+
+test("the square is level, the steps climb and the moat keeps people out", () => {
+  const data = JSON.parse(
+    readFileSync("public/data/world.json", "utf8"),
+  ) as WorldData;
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  // Piazza Venticinque Aprile, across and along.
+  const square: Point[] = [
+    [136, -85],
+    [125, -100],
+    [111, -115],
+    [113, -95],
+  ];
+  for (const a of square)
+    for (const b of square) {
+      if (a === b) continue;
+      const rise = Math.abs(elevation(a) - elevation(b));
+      assert.ok(
+        rise / Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.03,
+        `${a} ${b}`,
+      );
+    }
+  const walk = (from: Point, to: Point) => {
+    let p = from;
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    for (let d = 0; d < l; d += 0.1)
+      p = nav.move(
+        p,
+        ((to[0] - from[0]) / l) * 0.1,
+        ((to[1] - from[1]) / l) * 0.1,
+        0.32,
+      );
+    return Math.hypot(p[0] - to[0], p[1] - to[1]);
+  };
+  assert.ok(walk([446, 22], [457, 20]) < 0.5, "front steps");
+  assert.ok(walk([-356, -589], [-307, -606]) < 0.5, "cemetery porch");
+  // From the lanes outside the castle, over the moat and into its grounds.
+  const crossings: [Point, Point][] = [
+    [
+      [666, -113],
+      [666, -132],
+    ],
+    [
+      [690, -113],
+      [690, -132],
+    ],
+    [
+      [729, -150],
+      [710, -150],
+    ],
+  ];
+  for (const [lane, garden] of crossings) {
+    assert.ok(nav.isFree(lane) && nav.isFree(garden), "both banks are open");
+    assert.ok(walk(lane, garden) > 9, `moat from ${lane}`);
+    assert.ok(walk(garden, lane) > 9, `moat from ${garden}`);
+  }
+});
+
+test("roundabouts, supermarkets and the memorial square match the town", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  const rounds = roundabouts(data.features);
+  assert.equal(rounds.length, 10);
+  for (const r of rounds)
+    for (const p of r.outline(0))
+      assert.ok(nav.isFree(p, 1), `ring of ${r.centre} at ${p}`);
+
+  const type = (name: string) => data.places.find((p) => p.name === name)?.type;
+  assert.equal(type("Farmacia Insieme"), undefined);
+  assert.equal(type("Conad"), "supermarket");
+  assert.equal(type("Supermercati Peroni"), "supermarket");
+  assert.equal(type("Esso"), "fuel");
+  assert.equal(type("Tamoil"), "fuel");
+
+  for (const [a, b] of LEDGES) nav.addWall(a, b);
+  const walk = (from: Point, to: Point) => {
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    let p = from;
+    for (let d = 0; d < l; d += 0.1)
+      p = nav.move(
+        p,
+        ((to[0] - from[0]) / l) * 0.1,
+        ((to[1] - from[1]) / l) * 0.1,
+        0.32,
+      );
+    return Math.hypot(p[0] - to[0], p[1] - to[1]);
+  };
+  assert.ok(walk([524, 4], [521, 16]) > 4, "wall towards the main road");
+  assert.ok(walk([540, 34], [525, 30]) > 4, "wall towards the school");
+  assert.ok(walk([540, 17], [520, 11.5]) < 0.5, "ramp");
+  assert.ok(walk([519, 50], [519, 30]) < 0.5, "southern side");
+});
+
+test("the companies stand on their own buildings", () => {
+  const data = gambara();
+  for (const [name, id] of [
+    ["Aliprandi Beverage, sede amministrativa", "v3327"],
+    ["Aliprandi Beverage, sede logistica", "v2601"],
+    ["Z. Ebano Arredamenti", "v349"],
+    ["Luca's Moda", "v2027"],
+  ]) {
+    const place = data.places.find((p) => p.name === name)!;
+    const near = data.features
+      .filter((f) => f.kind === "building")
+      .map((f) => ({
+        id: f.id,
+        d: nearestOnLine(place.point, f.polygons![0][0]).distance,
+      }))
+      .sort((a, b) => a.d - b.d)[0];
+    assert.equal(near.id, id, name);
+    assert.ok(near.d < 12, `${name}: ${near.d} m`);
+  }
+});
+
+test("traffic waits at the red light and moves on with the green", () => {
+  for (let t = 0; t < 80; t += 0.5)
+    assert.ok([light("main", t), light("cross", t)].includes("red"), `${t}`);
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const graph = new RoadGraph(data.features);
+  const traffic = new Traffic(new Scene(), graph, new Navigation(data));
+  // Greetings are drawn on a canvas.
+  Object.assign(traffic, { quiet: Infinity });
+  const signal = graph.nodes.findIndex(
+    (p) => Math.hypot(p[0] - JUNCTION[0], p[1] - JUNCTION[1]) < 1,
+  );
+  type Driver = {
+    edge: (typeof graph.edges)[number];
+    t: number;
+    speed: number;
+  };
+  const drivers = (traffic as unknown as { drivers: Driver[] }).drivers;
+  const before = new Map<Driver, number>();
+  let waited = 0,
+    crossed = 0;
+  for (let i = 0; i < 6000; i++) {
+    traffic.seconds = i / 20;
+    traffic.update(1 / 20, { position: [-160, -20], speed: 0 } as never, 200);
+    for (const d of drivers) {
+      const room =
+        d.edge.to === signal ? d.edge.length - d.t - STOP : -Infinity;
+      const last = before.get(d) ?? -Infinity;
+      const shown = light(roadAlong(d.edge.dir), traffic.seconds);
+      if (last > 0 && room <= 0 && room > -5) {
+        assert.notEqual(shown, "red", `through the red at ${i / 20} s`);
+        crossed++;
+      }
+      if (shown === "red" && room > 0 && room < 8 && d.speed < 0.2) waited++;
+      before.set(d, room);
+    }
+  }
+  assert.ok(waited > 20, `${waited} waiting`);
+  assert.ok(crossed > 5, `${crossed} crossing`);
+});
+
+test("a patrol leaves the station now and then, one at a time", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const graph = new RoadGraph(data.features);
+  const traffic = new Traffic(new Scene(), graph, new Navigation(data));
+  Object.assign(traffic, { quiet: Infinity });
+  const patrols = () => traffic.drivers.filter((d) => d.patrol);
+  const run = (seconds: number, position: Point) => {
+    let farthest = 0;
+    for (let i = 0; i < seconds * 20; i++) {
+      traffic.update(1 / 20, { position, speed: 0 } as never, 0);
+      assert.ok(patrols().length <= 1);
+      for (const d of patrols())
+        farthest = Math.max(
+          farthest,
+          Math.hypot(
+            d.vehicle.position[0] - STATION[0],
+            d.vehicle.position[1] - STATION[1],
+          ),
+        );
+    }
+    return farthest;
+  };
+  run(20, [900, 0]);
+  assert.equal(patrols().length, 0, "nobody there to see it");
+  assert.ok(run(60, [STATION[0], STATION[1] + 12]) > 80, "goes on its rounds");
+  traffic.reset();
+  assert.equal(patrols().length, 0);
+});
+
+test("portico and small trees are where people expect them", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  // Under the arches of Palazzo Lorenzetti, from the courtyard.
+  for (const p of [
+    [366, 30],
+    [366, 26.4],
+    [376, 26.4],
+    // Through the brick arches, on the side of the town hall.
+    [368, 58],
+    [368, 56],
+    [368, 54.5],
+  ] as Point[])
+    assert.ok(nav.isFree(p, 0.35), `portico at ${p}`);
+  const green = data.features.find((f) => f.id === "w34")!.polygons![0];
+  for (const p of SAPLINGS) assert.ok(pointInPolygon(p, green), `${p}`);
+  const names = data.places.map((p) => p.name);
+  assert.ok(names.includes("Asilo Margherita"));
+  assert.ok(names.includes("Oratorio Femminile e Asilo San Giuseppe"));
+});
+
+test("the Madonnina is a shrine in its garden, with a speed camera nearby", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  assert.ok(!data.features.some((f) => f.id === "v1211"));
+  assert.equal(nav.heightAt(MADONNINA), 0);
+  assert.ok(nav.isFree(SPEED_CAMERA, 0.4));
+  assert.ok(nav.roadClearance(SPEED_CAMERA) > 0.2);
+  assert.ok(data.places.some((p) => p.name === "Santella della Madonnina"));
+});
+
+test("bus stops are off the carriageway, at the pharmacy and in the square", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  for (const { name, p } of STOPS) {
+    assert.ok(nav.isFree(p, 0.5), `${name} is not inside a building`);
+    assert.ok(nav.roadClearance(p) > 0.2, `${name} at ${p} is off the road`);
+  }
+  const names = data.places.map((p) => p.name);
+  assert.ok(names.includes("Fermata bus Farmacia"));
+  assert.ok(names.includes("Fermata bus Piazza XXV Aprile"));
+});
+
+test("no wall stands between Elettrauto Ghidelli and the road", () => {
+  const nav = new Navigation(gambara());
+  for (const x of [-108.7, -95.7])
+    assert.ok(nav.move([x, 215], 0, 4)[1] > 218, `gate at ${x}`);
+});
+
+test("NBA Batterie are factories, and the recycling centre can be entered", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  for (const id of ["v391", "v2597", "v2429"])
+    assert.equal(
+      data.features.find((f) => f.id === id)?.tags.building,
+      "industrial",
+      id,
+    );
+  for (const p of [
+    [1185, 341],
+    [1200, 352],
+  ] as Point[])
+    assert.ok(nav.isFree(p, 0.5), `recycling centre at ${p}`);
+  assert.ok(nav.heightAt([1014, 435]) > 0, "nobody walks on the tank");
+});

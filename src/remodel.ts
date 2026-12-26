@@ -1,0 +1,262 @@
+import { pointInRing, type Point } from "./geo";
+import type { Feature, WorldData } from "./types";
+
+/** Traffic islands of Via Marconi and Via Montello: the largest is paved. */
+export const FANTE_ISLAND: Point[] = [
+  [78, 364.1],
+  [78, 362.8],
+  [79.3, 361],
+  [82.2, 359.7],
+  [83.6, 359.6],
+  [85, 360],
+  [88, 362.5],
+  [92.1, 366.1],
+  [103.8, 376.3],
+  [107.2, 379.2],
+  [109.9, 380.4],
+  [112.9, 380.8],
+  [115.8, 380.1],
+  [118.6, 378.6],
+  [119.4, 378.3],
+  [119.7, 379.4],
+  [116.5, 380.5],
+  [111.2, 381.7],
+  [108.1, 382],
+  [103.7, 382],
+  [98.1, 381.1],
+  [94.3, 380.1],
+  [91.5, 379],
+  [88.9, 377.6],
+  [85.6, 374.5],
+  [79.4, 366.4],
+  [78, 364.1],
+];
+export const FANTE: Point = [90, 371];
+
+const GREEN = "#8a9f58",
+  CONCRETE = "#cbc8bf";
+/** Surfaces that look different from what the survey says they are. */
+const PAVING: Record<string, Feature["tags"]> = {
+  // Piazza XXV Aprile: asphalt, with green between the road and the car park.
+  d528: { surface: "asphalt" },
+  w34: { surface: "island", tint: GREEN },
+  d527: { surface: "island", tint: GREEN },
+  // Bridge of Via Mantova, and the one for bicycles beside it.
+  w268: { surface: "pavement", tint: CONCRETE },
+  w289: { surface: "pavement", tint: CONCRETE },
+  w278: { surface: "pavement", tint: "#a9785c" },
+};
+/** Yard of the recycling centre, and what is under cover there. */
+export const RECYCLING: Point[] = [
+  [1174.5, 344.6],
+  [1209.9, 387.1],
+  [1240.1, 360.2],
+  [1209, 322.9],
+  [1194.8, 322.9],
+  [1177.8, 333.2],
+  [1174.5, 344.6],
+];
+export const RECYCLING_ROOFS: Point[][] = [
+  [
+    [1197.7, 341.3],
+    [1211.4, 353.1],
+    [1201, 363.8],
+    [1189.7, 352.3],
+  ],
+  [
+    [1209.2, 337.5],
+    [1229.7, 361],
+    [1225.6, 365.4],
+    [1204.8, 341.9],
+  ],
+  [
+    [1219.3, 365.4],
+    [1222.3, 371.4],
+    [1210.6, 382.4],
+    [1207, 377.7],
+  ],
+];
+/** Walls and fences drawn again by hand, or no longer there. */
+const REDRAWN = new Set([
+  // Asilo Margherita
+  "f3217",
+  "f7214",
+  "f1393",
+  "f3704",
+  // Elite by Barby
+  "f1092",
+  "f7995",
+  "f7367",
+  "f575",
+  // Carabinieri
+  "f3622",
+  "f7385",
+  "f5156",
+  "f4899",
+  // Santella della Madonnina: not a house, and hedges rather than fences
+  "v1211",
+  "f3456",
+  "f785",
+  "f3359",
+  "f7344",
+  "f8052",
+  // Oratorio Femminile
+  "f5746",
+  "f6049",
+  "f6186",
+  // In front of Elettrauto Ghidelli, whose gates open onto the road
+  "f7992",
+  // Recycling centre
+  "f1576",
+  "f6479",
+  "f3256",
+  "f5631",
+  "f1901",
+  // Via Mazzini 17 and 19
+  "f1821",
+  "f2437",
+]);
+/** Surveyed with another use, or measured to the wrong part of the roof. */
+const BUILDINGS: Record<string, Record<string, string>> = {
+  v2078: { height: "7" },
+  // Oratorio Femminile, and the shed beside it
+  v1498: { height: "8.1" },
+  v1878: { height: "2.9", building: "annex" },
+  // NBA Batterie
+  v391: { height: "7", building: "industrial" },
+  v2597: { building: "industrial" },
+  v860: { building: "industrial" },
+  v1557: { building: "industrial" },
+  v2404: { building: "industrial" },
+};
+/** Two lanes wide in the survey, but only for people on foot. */
+export const FOOTBRIDGES = ["way/933894143", "way/957456032"];
+
+const between = (a: Point, b: Point, n: number): Point[] =>
+  Array.from({ length: n }, (_, i) => [
+    a[0] + ((b[0] - a[0]) * i) / (n - 1),
+    a[1] + ((b[1] - a[1]) * i) / (n - 1),
+  ]);
+/** Young trees in the narrow green of Piazza XXV Aprile, by the road. */
+export const SAPLINGS: Point[] = [
+  [128, -93.95],
+  [122, -98.4],
+  [116, -102.7],
+  [110, -107.2],
+  [104, -111.7],
+  [98, -116.2],
+];
+const LIMES: Point[] = [
+  // Garden of Asilo Margherita
+  ...between([222.5, 147.2], [237, 147], 4),
+  ...between([247.5, 147], [264, 147.2], 5),
+  [224, 142],
+  [261, 142],
+  // West of the rest home
+  ...between([188, 142], [188, 118], 4),
+  ...between([195, 131], [195, 118], 3),
+];
+
+/** Brings the survey up to date with streets seen today. */
+export function remodel(data: WorldData) {
+  data.features = data.features.filter((f) => !REDRAWN.has(f.id));
+  const find = (id: string) => data.features.find((f) => f.id === id);
+  for (const [id, tags] of Object.entries(PAVING))
+    Object.assign(find(id)?.tags ?? {}, tags);
+  for (const id of FOOTBRIDGES) {
+    const f = find(id);
+    if (!f) continue;
+    f.tags.highway = "footway";
+    f.widths = f.lines?.map((line) => line.slice(1).map(() => 2));
+  }
+  // The deck reaches both banks, where the survey stops it over the water.
+  const bank: Point = [665.4, -1.7];
+  find("way/957456031")?.lines?.[0].splice(-1, 1, bank);
+  find("way/957456032")?.lines?.[0].splice(0, 1, bank);
+  for (const [id, tags] of Object.entries(BUILDINGS))
+    Object.assign(find(id)?.tags ?? {}, tags);
+
+  data.features.push(
+    {
+      id: "fante",
+      kind: "surface",
+      tags: { surface: "pavement", tint: "#b8604a" },
+      polygons: [[FANTE_ISLAND]],
+    },
+    {
+      id: "lorenzetti",
+      kind: "surface",
+      tags: { surface: "parking" },
+      polygons: [
+        [
+          [
+            [359.4, 28.2],
+            [364.1, 28.2],
+            [364.2, 24],
+            [379.6, 24.4],
+            [379.4, 28.9],
+            [376, 53.2],
+            [373.6, 54.6],
+            [359.2, 53.5],
+            [359.4, 28.2],
+          ],
+        ],
+      ],
+    },
+    {
+      id: "madonnina",
+      kind: "surface",
+      tags: { surface: "pavement", tint: "#cdc2ad" },
+      polygons: [
+        [
+          [
+            [-41, 189],
+            [-35.6, 198.4],
+            [-38.6, 201.6],
+            [-47.6, 199.8],
+            [-46.6, 194.6],
+            [-44, 190.4],
+            [-41, 189],
+          ],
+        ],
+      ],
+    },
+  );
+
+  const roof = (id: string, height: string, ring: Point[]): Feature => ({
+    id,
+    kind: "building",
+    tags: { building: "industrial", height, open: "yes", roof: "#c9c8c0" },
+    polygons: [[[...ring, ring[0]]]],
+  });
+  data.features.push(
+    {
+      ...roof("lorenzetti-portico", "5", [
+        [362.5, 54.3],
+        [373.8, 54.7],
+        [373.6, 58],
+        [362.4, 57.6],
+      ]),
+      tags: { building: "annex", height: "5", open: "yes" },
+    },
+    {
+      id: "isola-ecologica",
+      kind: "surface",
+      tags: { surface: "parking" },
+      polygons: [[RECYCLING]],
+    },
+    ...RECYCLING_ROOFS.map((ring, i) =>
+      roof(`isola-ecologica-${i}`, i ? "3.4" : "4", ring),
+    ),
+  );
+
+  const islands = [
+    RECYCLING,
+    FANTE_ISLAND,
+    ...(find("d45")?.polygons?.[0].slice(1) ?? []),
+  ];
+  data.trees = data.trees.filter(
+    (p) => !islands.some((ring) => pointInRing(p, ring)),
+  );
+  data.trees.push(...LIMES, ...SAPLINGS);
+}

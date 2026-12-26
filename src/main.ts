@@ -1,0 +1,1216 @@
+import * as THREE from "three";
+import "./style.css";
+import { createBicycle, createPerson } from "./actors";
+import { Sound } from "./audio";
+import { feast, gameClock, isMarketDay, isMassTime } from "./calendar";
+import { Crowd, spotsAround, type Gathering } from "./crowd";
+import { angleDelta, bodyPoints, direction, drive } from "./driving";
+import { fly, Helicopter } from "./helicopter";
+import { createMarket, SQUARE } from "./market";
+import { inBoundary, nearestOnLine, type Point } from "./geo";
+import { MapPainter, type View } from "./map";
+import { Navigation } from "./navigation";
+import { pathLength, RoadGraph } from "./roads";
+import { elevation, loadTerrain } from "./terrain";
+import { PARKED } from "./town";
+import { Traffic } from "./traffic";
+import { groupOf, START, withPlaces } from "./places";
+import type { WorldData } from "./types";
+import { Vehicle } from "./vehicles";
+import { retouch } from "./services";
+import { type Light, createWorld } from "./world";
+
+function element<T extends HTMLElement>(id: string): T {
+  const result = document.getElementById(id);
+  if (!result) throw new Error(`Missing UI element: ${id}`);
+  return result as T;
+}
+function context(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Mappa non disponibile.");
+  return ctx;
+}
+const canvas = element<HTMLCanvasElement>("world");
+const toast = element("toast");
+let toastTimer: ReturnType<typeof setTimeout>;
+function notify(text: string) {
+  toast.textContent = text;
+  toast.classList.add("visible");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("visible"), 2800);
+}
+const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const metres = (m: number) =>
+  m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+/** Where people meet around mass: x, z, reach in metres, how many. */
+const CHURCHYARDS: [number, number, number, number][] = [
+  [454, 20, 9, 24],
+  [518, 20, 10, 16],
+  [262, 9, 8, 10],
+  [2796, -1813, 9, 10],
+  [2740, -1834, 9, 10],
+  [2430, -1912, 9, 8],
+];
+const MASS_LINES = [
+  "Bune feste!",
+  "Se vedom dopo mesa",
+  "L'è lunga la predica incö",
+  "Aluro, ndom al bar?",
+  "Töcc a mesa, incö!",
+];
+const MARKET_LINES = [
+  "Quant el völ al chilo?",
+  "Töta roba buna, siori!",
+  "L'è massa car!",
+  "Aluro? El ciapa o no?",
+  "Du euro, ön afare!",
+  "Va a fat binidi!",
+];
+
+type Place = { name: string; point: Point; group?: string };
+type Delivery = { reward: number; bonus: number; timeLeft: number };
+type Goal = Place & { delivery: Delivery | null };
+
+async function boot() {
+  const response = await fetch(`${import.meta.env.BASE_URL}data/world.json`);
+  if (!response.ok)
+    throw new Error("Dati OSM non disponibili. Esegui npm run data.");
+  const data: WorldData = await response.json();
+  data.places = withPlaces(data.places);
+  retouch(data);
+  loadTerrain(data.terrain);
+  if (
+    data.metadata.relation !== 44490 ||
+    !data.boundary.length ||
+    !data.features.length
+  )
+    throw new Error("Estratto comunale non valido.");
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    stencil: true,
+    powerPreference: "high-performance",
+  });
+  renderer.shadowMap.enabled = true;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.25, 4500);
+  const nav = new Navigation(data);
+  const graph = new RoadGraph(data.features);
+  const world = createWorld(data, scene, nav);
+  const traffic = new Traffic(scene, graph, nav);
+  const market = createMarket(scene, nav);
+  const clock = gameClock(location.search);
+  let mass = false;
+  /** Time played, which the traffic light follows. */
+  let clockTime = 0;
+  const crowd = new Crowd(scene, nav, [
+    {
+      centre: SQUARE.centre,
+      spots: market.shoppers,
+      size: 34,
+      fixed: market.vendors,
+      open: () => market.open,
+      lines: () => MARKET_LINES,
+    },
+    ...CHURCHYARDS.map(([x, z, radius, size]): Gathering => ({
+      centre: [x, z],
+      spots: spotsAround(nav, [x, z], radius),
+      size,
+      open: () => mass,
+      lines: () => MASS_LINES,
+    })),
+  ]);
+  const heli = new Helicopter(
+    { position: SQUARE.pad, heading: Math.PI / 2 },
+    elevation(SQUARE.pad),
+  );
+  scene.add(heli.group);
+  const painter = new MapPainter(data);
+  const sound = new Sound();
+
+  const places: Place[] = data.places
+    .filter((p) => !["telephone", "atm"].includes(p.type))
+    .flatMap((p) => {
+      const point = nav.safeDestination(p.point);
+      return point ? [{ name: p.name, point, group: groupOf(p.type) }] : [];
+    });
+  // Player state. While driving, position mirrors the vehicle.
+  let position: Point = nav.isFree(START.point)
+    ? [...START.point]
+    : (nav.safeDestination(START.point) ?? places[0].point);
+  let heading = START.heading;
+  let pace = 0;
+  let height = 0;
+  let lift = 0;
+  let car: Vehicle | null = null;
+  let flying = false;
+  let cycling = false;
+  let camYaw = START.heading;
+  let camPitch = 0.17;
+  let camDistance = 4;
+  let lookIdle = 9;
+  let started = false;
+  let paused = true;
+  let pixel = false;
+  let light: Light = "day";
+  let fog = false;
+  let muted = false;
+  let money = 0;
+  let delivered = 0;
+  let distance = 0;
+  let frames = 0;
+  let crashes = 0;
+  let goal: Goal | null = null;
+  let route: Point[] = [];
+
+  const avatar = createPerson({
+    shirt: "#c4533c",
+    trousers: "#3f5068",
+    skin: "#eec39a",
+    hair: "#4a3424",
+    hat: "#3f5a45",
+  });
+  const bicycle = createBicycle();
+  bicycle.group.visible = false;
+  avatar.group.add(bicycle.group);
+  scene.add(avatar.group);
+
+  function parkNear(p: Point): Vehicle | null {
+    const edges = graph.edges
+      .filter((e) => e.traffic && e.length > 5)
+      .map((e) => ({ e, near: nearestOnLine(p, [e.a, e.b]) }))
+      .filter(({ near }) => near.distance < 60)
+      .sort((a, b) => a.near.distance - b.near.distance);
+    for (const { e, near } of edges)
+      for (const along of [6, -6, 10, -10, 15, -15, 20]) {
+        const o = e.width / 2 - 0.2;
+        const spot: Point = [
+          near.point[0] + e.dir[0] * along - e.dir[1] * o,
+          near.point[1] + e.dir[1] * along + e.dir[0] * o,
+        ];
+        // In plain sight, with the road rather than a wall ahead.
+        const open = [4, 8, 12, 16, 20, 24].every((d) => {
+          const q: Point = [spot[0] + e.dir[0] * d, spot[1] + e.dir[1] * d];
+          return nav.isFree(q, 1) && nav.roadClearance(q) < 0.5;
+        });
+        const seen = [0.2, 0.4, 0.6, 0.8].every((k) =>
+          nav.isFree(
+            [p[0] + (spot[0] - p[0]) * k, p[1] + (spot[1] - p[1]) * k],
+            0.3,
+          ),
+        );
+        if (!open || !seen) continue;
+        const vehicle = traffic.park(
+          "utilitaria",
+          "#c0392b",
+          spot,
+          Math.atan2(e.dir[0], e.dir[1]),
+        );
+        if (vehicle) return vehicle;
+      }
+    return null;
+  }
+  for (const spot of PARKED) traffic.park(...spot);
+  let mine = parkNear(position);
+
+  const beacon = new THREE.Group();
+  const column = new THREE.Mesh(
+    new THREE.CylinderGeometry(3, 3, 5, 20, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: "#f3c53c",
+      transparent: true,
+      opacity: 0.35,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  column.position.y = 2.5;
+  const gem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(1.1),
+    new THREE.MeshBasicMaterial({ color: "#f3c53c" }),
+  );
+  beacon.add(column, gem);
+  beacon.visible = false;
+  scene.add(beacon);
+
+  function setGoal(next: Goal | null, path?: Point[]) {
+    goal = next;
+    route = next ? (path ?? graph.route(position, next.point)) : [];
+    beacon.visible = !!next;
+    if (next)
+      beacon.position.set(next.point[0], elevation(next.point), next.point[1]);
+    element<HTMLButtonElement>("travel").disabled = !next || !!next.delivery;
+    element<HTMLButtonElement>("clear").disabled = !next;
+    updateHud();
+  }
+  function toggleDelivery() {
+    if (goal?.delivery) {
+      setGoal(null);
+      notify("Consegna annullata");
+      return;
+    }
+    const options = places.filter((p) => gap(p.point, position) > 250);
+    const place = options[Math.floor(Math.random() * options.length)];
+    if (!place) return;
+    const path = graph.route(position, place.point);
+    const length = pathLength(path);
+    const reward = Math.round(10 + length * 0.02);
+    setGoal(
+      {
+        ...place,
+        delivery: {
+          reward,
+          bonus: Math.round(reward / 2),
+          timeLeft: Math.round(25 + length / 9),
+        },
+      },
+      path,
+    );
+    notify("Nuova consegna!");
+  }
+  function updateRoute() {
+    if (!goal) return;
+    let best = Infinity;
+    let index = 0;
+    for (let i = 1; i < route.length; i++) {
+      const d = nearestOnLine(position, [route[i - 1], route[i]]).distance;
+      if (d < best) {
+        best = d;
+        index = i;
+      }
+    }
+    route =
+      best > 30
+        ? graph.route(position, goal.point)
+        : [position, ...route.slice(index)];
+  }
+  function reachGoal() {
+    if (
+      !goal ||
+      (flying && height > 1) ||
+      gap(position, goal.point) > 7 ||
+      Math.abs(car?.motion.speed ?? 0) > 5
+    )
+      return;
+    if (goal.delivery) {
+      const { reward, bonus, timeLeft } = goal.delivery;
+      const pay = reward + (timeLeft > 0 ? bonus : 0);
+      money += pay;
+      delivered++;
+      sound.success();
+      notify(`Consegnato! +€ ${pay}`);
+    } else notify(goal.name);
+    setGoal(null);
+  }
+
+  function freeFor(vehicle: Vehicle) {
+    // Vehicles already overlapping are ignored so that nobody gets locked in.
+    const m = vehicle.motion;
+    const { length, width } = vehicle.spec;
+    const others = traffic.vehicles.filter(
+      (v) =>
+        v !== vehicle &&
+        gap(v.position, m.position) < 14 &&
+        !v.hits(m.position, m.heading, length),
+    );
+    const besideHeli = bodyPoints(m.position, m.heading, length).some(
+      (q) => heli.distance(q) <= width / 2,
+    );
+    return (p: Point, h: number) =>
+      bodyPoints(p, h, length).every(
+        (q) =>
+          nav.isFree(q, width / 2) &&
+          (besideHeli || heli.distance(q) > width / 2),
+      ) && !others.some((v) => v.hits(p, h, length));
+  }
+  const REACH = 2.2;
+  function reachable(): Vehicle | null {
+    let best: Vehicle | null = null;
+    let limit = REACH;
+    for (const v of traffic.vehicles) {
+      const d = v.distance(position);
+      if (d < limit) {
+        limit = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+  const heliNear = () =>
+    heli.distance(position) <
+    Math.min(REACH, reachable()?.distance(position) ?? REACH);
+  /** What the skids can rest on: ground, roofs, or the top of an obstacle. */
+  function landing(p: Point): number {
+    if (!inBoundary(p, data.boundary)) return Infinity;
+    const ground = elevation(p);
+    const around: Point[] = [
+      p,
+      [p[0] + 1.5, p[1]],
+      [p[0] - 1.5, p[1]],
+      [p[0], p[1] + 1.5],
+      [p[0], p[1] - 1.5],
+    ];
+    const roof = Math.max(...around.map((q) => nav.heightAt(q)));
+    if (roof) return ground + roof;
+    const busy =
+      !nav.isFree(p, 1) ||
+      traffic.vehicles.some((v) => gap(v.position, p) < 6 && v.distance(p) < 1);
+    return busy ? ground + 2.4 : ground;
+  }
+  function setFlying(on: boolean) {
+    flying = on;
+    document.body.classList.toggle("flying", on);
+    camPitch = on ? 0.24 : 0.17;
+    pace = lift = 0;
+    lookIdle = 9;
+  }
+  function board() {
+    if (cycling) toggleBike();
+    setFlying(true);
+    position = [...heli.flight.position];
+    notify("Spazio sali · Shift scendi");
+  }
+  function alight() {
+    const { flight } = heli;
+    if (flight.y > landing(flight.position) + 0.1)
+      return notify("Atterra per scendere");
+    const [dx, dz] = direction(flight.heading);
+    const spot = [
+      [1.3, 0.6],
+      [-1.3, 0.6],
+      [1.3, -1],
+      [-1.3, -1],
+      [0, 2.2],
+    ]
+      .map(([side, ahead]): Point => [
+        flight.position[0] + dz * side + dx * ahead,
+        flight.position[1] - dx * side + dz * ahead,
+      ])
+      .find(
+        (p) =>
+          Math.abs(elevation(p) - flight.y) < 0.6 &&
+          nav.isFree(p) &&
+          traffic.vehicles.every((v) => v.distance(p) > 0.4),
+      );
+    if (!spot) return notify("Qui non si può scendere");
+    setFlying(false);
+    height = 0;
+    heading = flight.heading;
+    position = spot;
+  }
+  function leaveCar(vehicle: Vehicle) {
+    vehicle.motion.speed = 0;
+    vehicle.motion.steer = 0;
+    vehicle.sync(0);
+    heading = vehicle.motion.heading;
+    mine = vehicle;
+    car = null;
+    pace = 0;
+    camPitch = 0.17;
+  }
+  function enterOrExit() {
+    if (flying) alight();
+    else if (!car && heliNear()) board();
+    else if (car) {
+      const vehicle = car;
+      if (Math.abs(vehicle.motion.speed) > 5)
+        return notify("Rallenta per scendere");
+      const side = vehicle.spec.width / 2 + 0.6;
+      const end = vehicle.spec.length / 2 + 0.7;
+      const spots: Point[] = [
+        [-side, 0],
+        [side, 0],
+        [-side, -1],
+        [side, -1],
+        [0, -end],
+        [0, end],
+      ];
+      const spot = spots
+        .map(([r, f]) => vehicle.world(r, f))
+        .find(
+          (p) =>
+            nav.isFree(p) &&
+            traffic.vehicles.every((v) => v === vehicle || v.distance(p) > 0.4),
+        );
+      if (!spot) return notify("Qui non c'è spazio per scendere");
+      leaveCar(vehicle);
+      position = spot;
+    } else {
+      const vehicle = reachable();
+      if (!vehicle) return notify("Nessun veicolo vicino");
+      if (cycling) toggleBike();
+      traffic.claim(vehicle);
+      vehicle.push = [0, 0];
+      vehicle.motion.travel = vehicle.motion.heading;
+      car = vehicle;
+      position = [...vehicle.position];
+      height = lift = 0;
+      camPitch = 0.2;
+      notify(vehicle.spec.name);
+    }
+    lookIdle = 9;
+    updateHud();
+  }
+  function toggleBike() {
+    if (car || flying) return;
+    cycling = !cycling;
+    bicycle.group.visible = cycling;
+  }
+  function teleport(p: Point) {
+    // The car waits where it was; arriving on foot always fits.
+    if (car) leaveCar(car);
+    if (flying) {
+      setFlying(false);
+      heli.reset(elevation(heli.home.position));
+    }
+    position = [...p];
+    pace = height = lift = 0;
+    traffic.reset();
+    updateHud();
+  }
+
+  // Input
+  const keys = new Set<string>();
+  const menu = element<HTMLDialogElement>("menu");
+  const mapDialog = element<HTMLDialogElement>("map-dialog");
+  const down = (...codes: string[]) => Number(codes.some((c) => keys.has(c)));
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  async function lockPointer() {
+    if (coarse || document.pointerLockElement) return;
+    try {
+      await canvas.requestPointerLock();
+    } catch {
+      // Refused right after Esc or without a gesture: dragging still works.
+    }
+  }
+  function halt() {
+    paused = true;
+    keys.clear();
+    sound.setEngine(null);
+  }
+  function resume() {
+    if (menu.open || mapDialog.open) return;
+    paused = false;
+    started = true;
+    canvas.focus({ preventScroll: true });
+  }
+  function openMenu() {
+    if (menu.open || mapDialog.open) return;
+    halt();
+    if (document.pointerLockElement) document.exitPointerLock();
+    element("play").textContent = started ? "Riprendi" : "Gioca";
+    menu.showModal();
+  }
+  element("play").onclick = () => {
+    sound.start();
+    menu.close();
+    void lockPointer();
+  };
+  menu.addEventListener("close", resume);
+  mapDialog.addEventListener("close", resume);
+  const actions: Record<string, () => void> = {
+    KeyF: enterOrExit,
+    KeyB: toggleBike,
+    KeyT: toggleDelivery,
+    KeyM: () => openMap(),
+    Escape: openMenu,
+    KeyH: () => sound.horn(),
+    Space: () => {
+      if (!car && !flying && !cycling && height === 0) lift = 3.8;
+    },
+  };
+  const gameKeys = new Set([
+    "KeyW",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+    "KeyQ",
+    "KeyE",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "ShiftLeft",
+    "ShiftRight",
+    "Space",
+  ]);
+  window.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (
+      mapDialog.open &&
+      event.code === "KeyM" &&
+      !(event.target instanceof HTMLSelectElement)
+    ) {
+      event.preventDefault();
+      mapDialog.close();
+      return;
+    }
+    if (paused) return;
+    // Space must keep working on a keyboard-focused button.
+    if (event.code === "Space" && event.target instanceof HTMLButtonElement)
+      return;
+    if (gameKeys.has(event.code) || actions[event.code]) event.preventDefault();
+    if (gameKeys.has(event.code)) keys.add(event.code);
+    if (!event.repeat) actions[event.code]?.();
+  });
+  window.addEventListener("keyup", (event) => keys.delete(event.code));
+  window.addEventListener("blur", () => keys.clear());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && started) openMenu();
+  });
+  document.addEventListener("pointerlockchange", () => {
+    const locked = document.pointerLockElement === canvas;
+    document.body.classList.toggle("locked", locked);
+    // The browser consumes Esc to release the mouse, so treat it as pause.
+    if (!locked && !paused) openMenu();
+  });
+  function look(dx: number, dy: number) {
+    if (paused) return;
+    camYaw -= dx * 0.0026;
+    camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.002, -0.3, 1.2);
+    lookIdle = 0;
+  }
+  let dragging: { id: number; x: number; y: number } | null = null;
+  canvas.addEventListener("pointerdown", (event) => {
+    if (paused) return;
+    canvas.focus({ preventScroll: true });
+    canvas.setPointerCapture(event.pointerId);
+    dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    if (event.pointerType === "mouse") void lockPointer();
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (document.pointerLockElement === canvas)
+      return look(event.movementX, event.movementY);
+    if (dragging?.id !== event.pointerId) return;
+    look(
+      (event.clientX - dragging.x) * 1.6,
+      (event.clientY - dragging.y) * 1.6,
+    );
+    dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  for (const type of ["pointerup", "pointercancel"] as const)
+    canvas.addEventListener(type, () => {
+      dragging = null;
+    });
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-press]",
+  ))
+    button.onclick = () => {
+      if (!paused) actions[button.dataset.press!]();
+      if (!paused) canvas.focus({ preventScroll: true });
+    };
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-hold]",
+  )) {
+    const code = button.dataset.hold!;
+    button.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      if (!paused) keys.add(code);
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+      button.addEventListener(type, () => keys.delete(code));
+    button.addEventListener("contextmenu", (event) => event.preventDefault());
+  }
+
+  // Settings
+  function toggle(id: string, change: () => boolean) {
+    const button = element(id);
+    button.onclick = () =>
+      button.setAttribute("aria-pressed", String(change()));
+  }
+  function relight() {
+    world.setSky(light, fog);
+    Vehicle.setLamps(light !== "day" || fog);
+  }
+  for (const id of ["evening", "night"] as const)
+    element(id).onclick = () => {
+      light = light === id ? "day" : id;
+      for (const other of ["evening", "night"])
+        element(other).setAttribute("aria-pressed", String(light === other));
+      relight();
+    };
+  toggle("fog", () => {
+    fog = !fog;
+    relight();
+    return fog;
+  });
+  toggle("pixel", () => {
+    pixel = !pixel;
+    canvas.classList.toggle("pixel", pixel);
+    resize();
+    return pixel;
+  });
+  toggle("mute", () => {
+    muted = !muted;
+    sound.setMuted(muted);
+    return muted;
+  });
+  const { counts, fetchedAt } = data.metadata;
+  const fetched = new Date(fetchedAt).toLocaleDateString("it-IT");
+  element("data-info").textContent =
+    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json.`;
+
+  // Full map
+  const mapCanvas = element<HTMLCanvasElement>("map");
+  const mapContext = context(mapCanvas);
+  const destinations = element<HTMLSelectElement>("destinations");
+  for (const label of new Set(places.map((p) => p.group).sort())) {
+    const group = document.createElement("optgroup");
+    group.label = label ?? "Altro";
+    places
+      .map((p, i) => ({ p, i }))
+      .filter(({ p }) => p.group === label)
+      .sort((a, b) => a.p.name.localeCompare(b.p.name, "it"))
+      .forEach(({ p, i }) => group.append(new Option(p.name, String(i))));
+    destinations.append(group);
+  }
+  const view: View = { center: [0, 0], scale: 0.1, rotation: 0 };
+  const [minX, minZ, maxX, maxZ] = data.bounds;
+  const fitScale = () =>
+    Math.min(
+      mapCanvas.width / (maxX - minX),
+      mapCanvas.height / (maxZ - minZ),
+    ) * 0.88;
+  const facing = () =>
+    flying ? heli.flight.heading : (car?.motion.heading ?? heading);
+  const marks = () => ({
+    player: position,
+    heading: facing(),
+    route,
+    goal: goal?.point ?? null,
+    parked: car ? null : (mine?.position ?? null),
+    helicopter: flying ? null : heli.flight.position,
+  });
+  const drawMap = () => painter.draw(mapContext, view, marks(), true);
+  function sizeMap() {
+    const ratio = Math.min(devicePixelRatio, 2);
+    mapCanvas.width = Math.round(mapCanvas.clientWidth * ratio);
+    mapCanvas.height = Math.round(mapCanvas.clientHeight * ratio);
+  }
+  function openMap() {
+    if (menu.open || mapDialog.open) return;
+    halt();
+    mapDialog.showModal();
+    if (document.pointerLockElement) document.exitPointerLock();
+    sizeMap();
+    view.center = [(minX + maxX) / 2, (minZ + maxZ) / 2];
+    view.scale = fitScale();
+    destinations.value = "";
+    drawMap();
+  }
+  const mapPoint = (x: number, y: number): Point => [
+    view.center[0] + (x - mapCanvas.width / 2) / view.scale,
+    view.center[1] + (y - mapCanvas.height / 2) / view.scale,
+  ];
+  function zoomMap(
+    factor: number,
+    x = mapCanvas.width / 2,
+    y = mapCanvas.height / 2,
+  ) {
+    const before = mapPoint(x, y);
+    view.scale = THREE.MathUtils.clamp(view.scale * factor, fitScale(), 4);
+    const after = mapPoint(x, y);
+    view.center = [
+      view.center[0] + before[0] - after[0],
+      view.center[1] + before[1] - after[1],
+    ];
+    drawMap();
+  }
+  const mapEvent = (event: MouseEvent): Point => {
+    const rect = mapCanvas.getBoundingClientRect();
+    return [
+      ((event.clientX - rect.left) * mapCanvas.width) / rect.width,
+      ((event.clientY - rect.top) * mapCanvas.height) / rect.height,
+    ];
+  };
+  function choose(place: Place) {
+    // The toast would be hidden behind the map, so a delivery is simply kept.
+    if (goal?.delivery) return;
+    setGoal({ ...place, delivery: null });
+    drawMap();
+  }
+  let grab: { from: Point; moved: boolean } | null = null;
+  mapCanvas.addEventListener("pointerdown", (event) => {
+    mapCanvas.setPointerCapture(event.pointerId);
+    grab = { from: mapEvent(event), moved: false };
+  });
+  mapCanvas.addEventListener("pointermove", (event) => {
+    if (!grab) return;
+    const at = mapEvent(event);
+    if (!grab.moved && gap(at, grab.from) < 8) return;
+    view.center = [
+      view.center[0] - (at[0] - grab.from[0]) / view.scale,
+      view.center[1] - (at[1] - grab.from[1]) / view.scale,
+    ];
+    grab = { from: at, moved: true };
+    drawMap();
+  });
+  mapCanvas.addEventListener("pointercancel", () => {
+    grab = null;
+  });
+  mapCanvas.addEventListener("pointerup", (event) => {
+    const click = grab && !grab.moved;
+    grab = null;
+    if (!click) return;
+    const p = mapPoint(...mapEvent(event));
+    const point = inBoundary(p, data.boundary) ? nav.safeDestination(p) : null;
+    if (point) choose({ name: nav.street(point), point });
+  });
+  mapCanvas.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      zoomMap(Math.exp(-event.deltaY * 0.0015), ...mapEvent(event));
+    },
+    { passive: false },
+  );
+  destinations.onchange = () => {
+    const place = places[Number(destinations.value)];
+    if (destinations.value !== "" && place) choose(place);
+  };
+  element("zoom-in").onclick = () => zoomMap(1.6);
+  element("zoom-out").onclick = () => zoomMap(1 / 1.6);
+  element("clear").onclick = () => {
+    setGoal(null);
+    drawMap();
+  };
+  element("travel").onclick = () => {
+    if (!goal || goal.delivery) return;
+    const { point, name } = goal;
+    setGoal(null);
+    teleport(point);
+    mapDialog.close();
+    notify(name);
+    void lockPointer();
+  };
+  element("map-close").onclick = () => {
+    mapDialog.close();
+    void lockPointer();
+  };
+
+  // HUD
+  const radar = context(element<HTMLCanvasElement>("radar"));
+  function setText(id: string, text: string) {
+    const node = element(id);
+    if (node.textContent !== text) node.textContent = text;
+  }
+  function hint(): string {
+    if (paused) return "";
+    if (flying) return height > 0.2 ? "" : "Spazio · Decolla    F · Scendi";
+    if (car) return goal || delivered ? "" : "T · Fai una consegna e guadagna";
+    if (heliNear()) return "F · Sali: Elicottero";
+    const near = reachable();
+    return near ? `F · Sali: ${near.spec.name}` : "";
+  }
+  function updateHud() {
+    const delivery = goal?.delivery;
+    const left = Math.max(0, Math.ceil(delivery?.timeLeft ?? 0));
+    const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    setText("money", `€ ${money}`);
+    setText("place", nav.street(position));
+    setText(
+      "speed",
+      flying
+        ? `${Math.round(Math.abs(heli.flight.speed) * 3.6)} km/h · ${Math.round(height)} m`
+        : car
+          ? `${Math.round(Math.abs(car.motion.speed) * 3.6)} km/h`
+          : "",
+    );
+    setText("clock", delivery ? (left ? time : "Fuori tempo") : "");
+    setText("hint", hint());
+    const objective = element("objective");
+    objective.replaceChildren();
+    if (!goal) return;
+    const name = document.createElement("b");
+    name.textContent = goal.name;
+    objective.append(
+      delivery ? "Porta il pacco a " : "Vai a ",
+      name,
+      ` · ${metres(pathLength(route))}`,
+    );
+    if (delivery)
+      objective.append(
+        ` · € ${delivery.reward}${left ? ` + ${delivery.bonus}` : ""}`,
+      );
+  }
+  function resize() {
+    const { clientWidth: w, clientHeight: h } = canvas;
+    renderer.setPixelRatio(pixel ? 0.28 : Math.min(devicePixelRatio, 1.5));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(1, h);
+    camera.updateProjectionMatrix();
+    if (mapDialog.open) {
+      sizeMap();
+      view.scale = Math.max(view.scale, fitScale());
+      drawMap();
+    }
+  }
+
+  // Simulation
+  function moveOnFoot(dt: number) {
+    const forward = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
+    const right = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
+    const sprint = down("ShiftLeft", "ShiftRight");
+    const moving = forward !== 0 || right !== 0;
+    const top = cycling ? (sprint ? 10 : 6.5) : sprint ? 6.5 : 3.4;
+    pace +=
+      ((moving ? top : 0) - pace) * (1 - Math.exp(-(cycling ? 2.2 : 10) * dt));
+    if (moving) {
+      const wanted = camYaw + Math.atan2(-right, forward);
+      heading +=
+        angleDelta(heading, wanted) * (1 - Math.exp(-(cycling ? 4 : 12) * dt));
+      if (lookIdle > 1.5) {
+        const delta = angleDelta(camYaw, heading);
+        camYaw += delta * dt * 1.4 * (0.5 + Math.cos(delta) / 2);
+      }
+    }
+    const before = position;
+    if (pace > 0.05) {
+      const [dx, dz] = direction(heading);
+      position = nav.move(position, dx * pace * dt, dz * pace * dt, 0.32);
+    }
+    const beside = heli.distance(position);
+    if (beside < 0.3 && beside <= heli.distance(before)) position = before;
+    for (const v of traffic.vehicles) {
+      if (gap(v.position, position) > 5 || v.distance(position) >= 0.3)
+        continue;
+      const [r, f] = v.local(position);
+      const w = v.spec.width / 2 + 0.31;
+      const l = v.spec.length / 2 + 0.31;
+      const out =
+        w - Math.abs(r) < l - Math.abs(f)
+          ? v.world(Math.sign(r || 1) * w, f)
+          : v.world(r, Math.sign(f || 1) * l);
+      position = nav.isFree(out, 0.32) ? out : before;
+    }
+    const step = gap(before, position);
+    distance += step;
+    lift -= 13 * dt;
+    height = Math.max(0, height + lift * dt);
+    if (height === 0) lift = 0;
+    avatar.group.position.set(
+      position[0],
+      elevation(position) + height,
+      position[1],
+    );
+    avatar.group.rotation.y = heading;
+    avatar.animate(dt, dt ? step / dt : 0, cycling);
+  }
+  function moveCar(vehicle: Vehicle, dt: number) {
+    const m = vehicle.motion;
+    const before = m.position;
+    const impact = drive(
+      m,
+      vehicle.spec,
+      {
+        throttle: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
+        steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
+        handbrake: !!down("Space"),
+      },
+      nav.paved(m.position),
+      dt,
+      freeFor(vehicle),
+    );
+    if (impact > 3) {
+      crashes++;
+      sound.thud();
+      const [dx, dz] = direction(m.travel);
+      const ahead: Point = [m.position[0] + dx * 0.8, m.position[1] + dz * 0.8];
+      const other = traffic.vehicles.find(
+        (v) => v !== vehicle && v.hits(ahead, m.heading, vehicle.spec.length),
+      );
+      if (other) traffic.bump(other, [dx * impact, dz * impact]);
+    }
+    position = [...m.position];
+    distance += gap(before, position);
+    vehicle.sync(dt);
+    if (lookIdle > 1.2 && Math.abs(m.speed) > 1)
+      camYaw += angleDelta(camYaw, m.heading) * (1 - Math.exp(-2.8 * dt));
+  }
+  function pilot(dt: number) {
+    const { flight } = heli;
+    const before = flight.position;
+    const impact = fly(
+      flight,
+      {
+        throttle: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
+        steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
+        lift: down("Space") - down("ShiftLeft", "ShiftRight"),
+      },
+      dt,
+      landing,
+    );
+    if (impact > 3) {
+      crashes++;
+      sound.thud();
+    }
+    position = [...flight.position];
+    height = flight.y - elevation(position);
+    distance += gap(before, position);
+    if (lookIdle > 1.2)
+      camYaw += angleDelta(camYaw, flight.heading) * (1 - Math.exp(-2.8 * dt));
+  }
+  /** Opens the market and the churches on the days and at the hours due. */
+  function updateCalendar() {
+    const now = clock();
+    const news: string[] = [];
+    if (market.open !== isMarketDay(now)) {
+      market.open = !market.open;
+      if (market.open) news.push("oggi c'è il mercato in Piazza Avis");
+      if (!car && !flying && !nav.isFree(position, 0.32))
+        position = nav.safeDestination(position) ?? position;
+    }
+    if (mass !== isMassTime(now)) {
+      mass = !mass;
+      if (mass) news.push("gente in chiesa per la messa");
+    }
+    if (news.length) {
+      const text = [feast(now), ...news].filter(Boolean).join(" · ");
+      notify(text[0].toUpperCase() + text.slice(1));
+    }
+  }
+  const pivot = new THREE.Vector3();
+  function updateCamera(dt: number, instant = false) {
+    const speed = Math.abs(
+      flying ? heli.flight.speed : (car?.motion.speed ?? 0),
+    );
+    const wanted = flying
+      ? 9.5 + speed * 0.05
+      : car
+        ? car.spec.length + 1.9 + speed * 0.03
+        : cycling
+          ? 3.3
+          : 2.75;
+    pivot.set(
+      position[0],
+      elevation(position) +
+        (flying ? 1.8 + height : (car ? 1.2 : 1.15) + height * 0.6),
+      position[1],
+    );
+    const [dx, dz] = direction(camYaw);
+    const flat = Math.cos(camPitch);
+    const rise = Math.sin(camPitch);
+    // Pull in when a building, or the ground, is in the way.
+    let clear = wanted;
+    for (let d = 0.4; d <= wanted + 0.4; d += 0.2) {
+      const y = pivot.y + rise * d;
+      const q: Point = [pivot.x - dx * flat * d, pivot.z - dz * flat * d];
+      const ground = elevation(q);
+      const roof = nav.heightAt(q) && nav.heightAt(q) + ground;
+      if (y < ground + 0.25 || (roof && roof + 0.6 > y)) {
+        clear = Math.max(0.5, d - 0.5);
+        break;
+      }
+    }
+    camDistance =
+      instant || clear < camDistance
+        ? clear
+        : camDistance + (clear - camDistance) * (1 - Math.exp(-4 * dt));
+    camera.position.set(
+      pivot.x - dx * flat * camDistance,
+      pivot.y + rise * camDistance,
+      pivot.z - dz * flat * camDistance,
+    );
+    camera.lookAt(pivot);
+    avatar.group.visible = !car && !flying && camDistance > 0.65;
+    const fov = 60 + (reducedMotion.matches ? 0 : Math.min(16, speed * 0.45));
+    if (Math.abs(camera.fov - fov) > 0.05) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  let previous = performance.now();
+  let hudClock = 0;
+  let radarClock = 0;
+  let routeClock = 0;
+  function frame(now: number) {
+    const dt = Math.max(0, Math.min((now - previous) / 1000, 0.05));
+    previous = now;
+    if (!paused) {
+      lookIdle += dt;
+      const turn = down("KeyQ") - down("KeyE");
+      if (turn) {
+        camYaw += turn * dt * 2;
+        lookIdle = 0;
+      }
+      if (flying) pilot(dt);
+      else if (car) moveCar(car, dt);
+      else moveOnFoot(dt);
+      if (!flying) heli.flight.rotor = Math.max(0, heli.flight.rotor - dt / 4);
+      heli.sync(dt);
+      const { flight } = heli;
+      traffic.obstacle =
+        flight.y < elevation(flight.position) + 2 ? flight.position : null;
+      clockTime += dt;
+      traffic.seconds = clockTime;
+      traffic.update(
+        dt,
+        {
+          vehicle: car,
+          position,
+          speed: car?.motion.speed ?? pace,
+          airborne: flying,
+        },
+        camYaw,
+      );
+      crowd.update(dt, position, !car && !flying, traffic.vehicles);
+      if (flying) sound.setRotor(flight.rotor);
+      else sound.setEngine(car ? car.motion.speed : null);
+      if (goal?.delivery) goal.delivery.timeLeft -= dt;
+      reachGoal();
+      routeClock += dt;
+      if (routeClock > 0.5) {
+        routeClock = 0;
+        updateRoute();
+      }
+    } else if (!started && !reducedMotion.matches) camYaw += dt * 0.06;
+    gem.rotation.y += dt * 2;
+    gem.position.y = 7 + Math.sin(now * 0.002) * 0.4;
+    updateCamera(dt);
+    world.update(position, clockTime);
+    if (now - hudClock > 150) {
+      hudClock = now;
+      if (!paused) updateCalendar();
+      updateHud();
+    }
+    if (now - radarClock > 60) {
+      radarClock = now;
+      const speed = Math.abs(car?.motion.speed ?? 0);
+      const scale = flying
+        ? 0.9 - Math.min(0.55, height * 0.006)
+        : 1.5 - Math.min(0.7, speed * 0.022);
+      painter.draw(
+        radar,
+        { center: position, scale, rotation: camYaw - Math.PI },
+        marks(),
+      );
+    }
+    renderer.render(scene, camera);
+    frames++;
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener("resize", resize);
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    halt();
+    notify("Grafica interrotta. Ricarica la pagina per ripartire.");
+  });
+  resize();
+  avatar.group.position.set(position[0], elevation(position), position[1]);
+  avatar.group.rotation.y = heading;
+  updateCamera(0, true);
+  traffic.update(0, { vehicle: null, position, speed: 0 }, camYaw);
+  updateHud();
+  updateCalendar();
+  element("loading").hidden = true;
+  openMenu();
+
+  // Read-only telemetry for browser acceptance checks.
+  Object.defineProperty(window, "__gambara", {
+    get: () => ({
+      position: [...position],
+      heading: facing(),
+      camYaw,
+      camDistance,
+      height,
+      vehicle: car?.kind ?? null,
+      speed: car?.motion.speed ?? pace,
+      flying,
+      helicopter: [...heli.flight.position],
+      market: market.open,
+      mass,
+      crowd: crowd.people,
+      cycling,
+      paused,
+      pixel,
+      light,
+      fog,
+      distance,
+      frames,
+      money,
+      delivered,
+      crashes,
+      goal: goal && {
+        name: goal.name,
+        point: goal.point,
+        delivery: !!goal.delivery,
+      },
+      routeLength: pathLength(route),
+      cars: traffic.drivers.map((d) => ({
+        position: [...d.vehicle.position],
+        speed: d.speed,
+      })),
+      people: traffic.walkers.map((w) => [...w.position]),
+      parked: traffic.vehicles.length - traffic.drivers.length,
+      trees: world.treeCount,
+      mine: mine && {
+        position: [...mine.position],
+        heading: mine.motion.heading,
+      },
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      insideBoundary: inBoundary(position, data.boundary),
+      elevation: elevation(position),
+      clearOfBuildings: nav.heightAt(position) === 0,
+    }),
+  });
+  if (import.meta.env.DEV)
+    Object.assign(window, {
+      __gambaraDev: {
+        place(p: Point, h: number) {
+          if (car)
+            Object.assign(car.motion, {
+              position: [...p],
+              heading: h,
+              travel: h,
+              speed: 0,
+            });
+          position = [...p];
+          heading = camYaw = h;
+          traffic.reset();
+        },
+        /** Pose in the right-hand lane of the drivable road closest to p. */
+        lane(p: Point, highway?: string) {
+          const near = (e: (typeof graph.edges)[number]) =>
+            nearestOnLine(p, [e.a, e.b]);
+          const e = graph.edges
+            .filter(
+              (e) =>
+                e.traffic &&
+                e.length > 25 &&
+                (!highway || e.highway === highway),
+            )
+            .sort((a, b) => near(a).distance - near(b).distance)[0];
+          const o = e.width / 4;
+          return {
+            point: [
+              e.a[0] + e.dir[0] * 4 - e.dir[1] * o,
+              e.a[1] + e.dir[1] * 4 + e.dir[0] * o,
+            ],
+            heading: Math.atan2(e.dir[0], e.dir[1]),
+          };
+        },
+        look(yaw: number, pitch: number) {
+          camYaw = yaw;
+          camPitch = pitch;
+          lookIdle = -1e9;
+        },
+      },
+    });
+  requestAnimationFrame(frame);
+}
+
+boot().catch((error: unknown) => {
+  console.error(error);
+  element("loading-text").textContent =
+    error instanceof Error
+      ? `${error.message} Se il browser non supporta WebGL, prova Edge o Chrome con accelerazione grafica.`
+      : "Impossibile avviare il mondo.";
+  element("loading").querySelector("h2")!.textContent =
+    "Il paese non si è caricato.";
+});

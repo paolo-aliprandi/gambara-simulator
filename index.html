@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#26302b" />
+    <meta
+      name="description"
+      content="Gira in terza persona per tutto il comune di Gambara, ricostruito in low-poly dai rilievi di Regione Lombardia e da OpenStreetMap."
+    />
+    <link rel="icon" href="data:," />
+    <title>Gambara Simulator</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas
+        id="world"
+        tabindex="0"
+        aria-label="Gambara in 3D, vista in terza persona. WASD o frecce per muoverti, F per salire e scendere dai veicoli, M per la mappa, Esc per il menu."
+      ></canvas>
+      <section class="hud" aria-label="Stato del gioco">
+        <canvas
+          id="radar"
+          width="400"
+          height="260"
+          role="img"
+          aria-label="Radar con strade e percorso"
+        ></canvas>
+        <div class="status">
+          <strong id="money">€ 0</strong>
+          <span id="clock"></span>
+        </div>
+        <div class="where">
+          <span id="speed"></span>
+          <strong id="place"></strong>
+        </div>
+        <p id="objective" class="objective"></p>
+        <p id="hint" class="hint"></p>
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      </section>
+      <a
+        class="attribution"
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noreferrer"
+        >© OpenStreetMap contributors · Regione Lombardia</a
+      >
+      <div class="quick">
+        <button data-press="KeyT">Consegna</button>
+        <button data-press="KeyM">Mappa</button>
+        <button data-press="Escape">Menu</button>
+      </div>
+      <div class="touch" aria-label="Comandi touch">
+        <div>
+          <button class="fly" data-hold="ShiftLeft">Giù</button>
+          <button class="fly" data-hold="Space">Su</button>
+          <button data-hold="KeyA" aria-label="Sinistra">◀</button>
+          <button data-hold="KeyD" aria-label="Destra">▶</button>
+        </div>
+        <div>
+          <button data-press="KeyF" aria-label="Sali o scendi">F</button>
+          <button data-press="KeyB">Bici</button>
+          <button data-hold="KeyS" aria-label="Indietro">▼</button>
+          <button data-hold="KeyW" aria-label="Avanti">▲</button>
+        </div>
+      </div>
+      <div id="loading" class="loading">
+        <h2>Gambara</h2>
+        <p id="loading-text">Costruisco strade, case e campagna…</p>
+      </div>
+
+      <dialog id="menu" class="menu" aria-labelledby="title">
+        <h1 id="title">Gambara <small>Simulator</small></h1>
+        <button id="play" class="primary" autofocus>Gioca</button>
+        <div class="toggles">
+          <button id="evening" aria-pressed="false">Tramonto</button>
+          <button id="night" aria-pressed="false">Notte</button>
+          <button id="fog" aria-pressed="false">Nebbia</button>
+          <button id="pixel" aria-pressed="false">Pixel</button>
+          <button id="mute" aria-pressed="false">Muto</button>
+        </div>
+        <dl class="keys">
+          <div>
+            <dt>W A S D</dt>
+            <dd>muoviti, guida</dd>
+          </div>
+          <div>
+            <dt>Mouse / Q E</dt>
+            <dd>guardati intorno</dd>
+          </div>
+          <div>
+            <dt>F</dt>
+            <dd>sali e scendi</dd>
+          </div>
+          <div>
+            <dt>Shift</dt>
+            <dd>corri, scendi in elicottero</dd>
+          </div>
+          <div>
+            <dt>Spazio</dt>
+            <dd>salta, freno a mano, sali in elicottero</dd>
+          </div>
+          <div>
+            <dt>B</dt>
+            <dd>bicicletta</dd>
+          </div>
+          <div>
+            <dt>H</dt>
+            <dd>clacson</dd>
+          </div>
+          <div>
+            <dt>T</dt>
+            <dd>consegna</dd>
+          </div>
+          <div>
+            <dt>M</dt>
+            <dd>mappa</dd>
+          </div>
+          <div>
+            <dt>Esc</dt>
+            <dd>menu</dd>
+          </div>
+        </dl>
+        <details>
+          <summary>Dati e licenza</summary>
+          <p>
+            Edifici, altezze, strade, muri, alberi, lampioni e rilievo del
+            terreno vengono dal Database Topografico e dall'ortofoto di Regione
+            Lombardia; nomi e rete stradale da OpenStreetMap. Chiese, castello,
+            monumenti e santelle sono modellati a occhio, come i colori di un
+            centinaio di facciate lungo le vie principali. Le altre facciate,
+            porte, finestre, traffico e montagne sullo sfondo sono inventati; la
+            posizione delle insegne è approssimativa. Il sabato c'è il mercato
+            in Piazza Avis, con le bancarelle dove le mostra l'ortofoto; di
+            domenica e nei giorni festivi c'è gente davanti alle chiese dalle
+            9:30, dalle 11:00 e dalle 18:30, per un'ora. Per provare un altro
+            giorno aggiungi all'indirizzo <code>?data=2026-12-25T09:45</code>.
+            Persone e veicoli sono un terzo più piccoli del vero.
+          </p>
+          <p id="data-info"></p>
+          <p>
+            © OpenStreetMap contributors,
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+              >ODbL</a
+            >. Regione Lombardia, Database Topografico e Ortofoto AGEA 2024,
+            <a
+              href="https://creativecommons.org/licenses/by/4.0/deed.it"
+              target="_blank"
+              rel="noreferrer"
+              >CC BY 4.0</a
+            >; dati ritagliati, semplificati e convertiti in 3D.
+          </p>
+        </details>
+      </dialog>
+
+      <dialog id="map-dialog" class="map-dialog" aria-label="Mappa del comune">
+        <canvas
+          id="map"
+          tabindex="0"
+          role="img"
+          aria-label="Mappa di tutto il comune. Clicca per impostare una destinazione; rotella per lo zoom. In alternativa usa il menu Destinazione."
+        ></canvas>
+        <div class="map-bar">
+          <label for="destinations">Destinazione</label>
+          <select id="destinations">
+            <option value="">Scegli un luogo…</option>
+          </select>
+          <button id="travel" disabled>Vai subito</button>
+          <button id="clear" disabled>Togli</button>
+          <button id="zoom-in" aria-label="Ingrandisci">+</button>
+          <button id="zoom-out" aria-label="Riduci">−</button>
+          <button id="map-close" class="primary">Chiudi</button>
+        </div>
+        <span class="map-credit"
+          >© OpenStreetMap contributors (ODbL) · Regione Lombardia (CC BY
+          4.0)</span
+        >
+      </dialog>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

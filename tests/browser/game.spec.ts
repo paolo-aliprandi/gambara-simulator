@@ -1,0 +1,252 @@
+import { expect, test, type Page } from "@playwright/test";
+
+type Point = [number, number];
+type State = {
+  position: Point;
+  heading: number;
+  camYaw: number;
+  vehicle: string | null;
+  speed: number;
+  height: number;
+  flying: boolean;
+  helicopter: Point;
+  market: boolean;
+  mass: boolean;
+  crowd: Point[];
+  cycling: boolean;
+  paused: boolean;
+  pixel: boolean;
+  light: string;
+  fog: boolean;
+  distance: number;
+  frames: number;
+  crashes: number;
+  money: number;
+  delivered: number;
+  goal: { name: string; point: Point; delivery: boolean } | null;
+  routeLength: number;
+  cars: { position: Point }[];
+  mine: { position: Point; heading: number };
+  insideBoundary: boolean;
+  clearOfBuildings: boolean;
+};
+type Dev = {
+  place(p: Point, heading: number): void;
+  lane(p: Point): { point: Point; heading: number };
+};
+const state = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __gambara: State }).__gambara);
+const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const place = (page: Page, p: Point, heading: number) =>
+  page.evaluate(
+    ([p, h]) =>
+      (window as unknown as { __gambaraDev: Dev }).__gambaraDev.place(p, h),
+    [p, heading] as const,
+  );
+async function start(page: Page, address = "/") {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto(address);
+  await expect(page.locator("#loading")).toBeHidden({ timeout: 30000 });
+  await page.locator("#play").click();
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  return errors;
+}
+async function hold(page: Page, key: string, ms: number) {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(ms);
+  await page.keyboard.up(key);
+}
+async function enterCar(page: Page) {
+  const { position, heading } = (await state(page)).mine;
+  await place(
+    page,
+    [
+      position[0] + Math.cos(heading) * 1.6,
+      position[1] - Math.sin(heading) * 1.6,
+    ],
+    heading,
+  );
+  await expect(page.locator("#hint")).toContainText("Sali");
+  await page.keyboard.press("f");
+  expect((await state(page)).vehicle).toBe("utilitaria");
+}
+
+test("walk, look around, cycle and pause", async ({ page }) => {
+  const errors = await start(page);
+  const before = await state(page);
+  await hold(page, "w", 900);
+  const walked = await state(page);
+  expect(gap(walked.position, before.position)).toBeGreaterThan(1.5);
+  await hold(page, "q", 400);
+  expect(Math.abs((await state(page)).camYaw - walked.camYaw)).toBeGreaterThan(
+    0.3,
+  );
+  await page.keyboard.press("b");
+  expect((await state(page)).cycling).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#menu")).toBeVisible();
+  const stopped = await state(page);
+  await hold(page, "w", 300);
+  expect((await state(page)).position).toEqual(stopped.position);
+  await page.locator("#evening").click();
+  await page.locator("#night").click();
+  await expect(page.locator("#night")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#evening")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await page.locator("#fog").click();
+  await page.locator("#pixel").click();
+  expect(await state(page)).toMatchObject({
+    light: "night",
+    fog: true,
+    pixel: true,
+  });
+  expect(errors).toEqual([]);
+});
+
+test("the first car drives off freely and lets the player out", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await enterCar(page);
+  const from = (await state(page)).position;
+  await hold(page, "w", 2000);
+  const driving = await state(page);
+  expect(gap(driving.position, from)).toBeGreaterThan(8);
+  expect(driving.crashes).toBe(0);
+  await page.keyboard.press("f");
+  await page.keyboard.down("Space");
+  await expect.poll(async () => (await state(page)).speed).toBe(0);
+  await page.keyboard.up("Space");
+  if ((await state(page)).vehicle) await page.keyboard.press("f");
+  expect(await state(page)).toMatchObject({
+    vehicle: null,
+    clearOfBuildings: true,
+    insideBoundary: true,
+  });
+  expect(errors).toEqual([]);
+});
+
+test("the helicopter flies from the market square and lands again", async ({
+  page,
+}) => {
+  const errors = await start(page, "/?data=2026-12-26T09:45");
+  const pad = (await state(page)).helicopter;
+  await place(page, [pad[0], pad[1] + 1.6], Math.PI);
+  await expect(page.locator("#hint")).toContainText("Elicottero");
+  expect(await state(page)).toMatchObject({ market: true, mass: true });
+  await expect
+    .poll(async () => (await state(page)).crowd.length)
+    .toBeGreaterThan(40);
+  await page.keyboard.press("f");
+  expect((await state(page)).flying).toBe(true);
+  await hold(page, "Space", 5000);
+  expect((await state(page)).height).toBeGreaterThan(12);
+  await page.screenshot({ path: "test-results/flight.png" });
+  await page.keyboard.press("f");
+  expect((await state(page)).flying).toBe(true);
+  await hold(page, "w", 800);
+  await page.waitForTimeout(2500);
+  expect(gap((await state(page)).position, pad)).toBeGreaterThan(4);
+  await page.keyboard.down("Shift");
+  await expect
+    .poll(async () => (await state(page)).height, { timeout: 15000 })
+    .toBeLessThan(0.05);
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("f");
+  expect(await state(page)).toMatchObject({
+    flying: false,
+    clearOfBuildings: true,
+  });
+  expect(errors).toEqual([]);
+});
+
+test("a working day has neither market nor mass", async ({ page }) => {
+  await start(page, "/?data=2026-12-23T11:15");
+  await place(page, [-90, 154], 0);
+  await page.waitForTimeout(500);
+  expect(await state(page)).toMatchObject({
+    market: false,
+    mass: false,
+    crowd: [],
+  });
+});
+
+test("traffic keeps flowing through the town", async ({ page }) => {
+  await start(page);
+  const before = (await state(page)).cars;
+  expect(before.length).toBeGreaterThan(5);
+  await page.waitForTimeout(8000);
+  const after = (await state(page)).cars;
+  const moved = after.filter((c) =>
+    before.every((b) => gap(b.position, c.position) > 3),
+  );
+  expect(moved.length).toBeGreaterThan(after.length / 2);
+});
+
+test("map destination, fast travel and a paid delivery", async ({ page }) => {
+  const errors = await start(page);
+  const from = (await state(page)).position;
+  await page.keyboard.press("m");
+  await page.selectOption("#destinations", { label: "Corvione" });
+  expect((await state(page)).routeLength).toBeGreaterThan(1500);
+  await page.locator("#travel").click();
+  await expect(page.locator("#map-dialog")).toBeHidden();
+  expect(gap((await state(page)).position, from)).toBeGreaterThan(1500);
+
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  await page.keyboard.press("t");
+  const job = (await state(page)).goal!;
+  expect(job.delivery).toBe(true);
+  await page.keyboard.press("m");
+  await expect(page.locator("#travel")).toBeDisabled();
+  await page.keyboard.press("m");
+  await expect(page.locator("#map-dialog")).toBeHidden();
+  await place(page, job.point, 0);
+  await expect.poll(async () => (await state(page)).delivered).toBe(1);
+  expect((await state(page)).money).toBeGreaterThan(10);
+  expect(errors).toEqual([]);
+});
+
+test.describe("mobile", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  test("touch controls fit the screen and move the player", async ({
+    page,
+  }) => {
+    await start(page);
+    const before = await state(page);
+    const button = page.locator('[data-hold="KeyW"]');
+    const box = (await button.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    expect((await state(page)).distance).toBeGreaterThan(before.distance + 1);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({ path: "test-results/mobile.png" });
+  });
+});
+
+test("missing local data shows an actionable error", async ({ page }) => {
+  await page.route("**/data/world.json", (route) =>
+    route.fulfill({ status: 503, body: "Unavailable" }),
+  );
+  await page.goto("/");
+  await expect(page.locator("#loading-text")).toContainText("npm run data");
+  await expect(page.locator("#loading h2")).toHaveText(
+    "Il paese non si è caricato.",
+  );
+});

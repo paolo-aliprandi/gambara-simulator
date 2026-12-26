@@ -1,0 +1,95 @@
+import type { Point } from "./geo";
+import { Prop } from "./monuments";
+import type { Navigation } from "./navigation";
+import type { Signs } from "./shops";
+import { facing, type At } from "./street";
+import { elevation } from "./terrain";
+
+type Stop = {
+  name: string;
+  p: Point;
+  /** Towards the road. */
+  heading: number;
+  shelter?: boolean;
+};
+/** Bus stops in the middle of the town, as on OpenStreetMap. */
+export const STOPS: Stop[] = [
+  { name: "FARMACIA", p: [575.4, 8], heading: -0.53, shelter: true },
+  { name: "FARMACIA", p: [563.4, 24.3], heading: Math.PI },
+  {
+    name: "PIAZZA XXV APRILE",
+    p: [143.6, -86.3],
+    heading: -0.61,
+    shelter: true,
+  },
+  { name: "PIAZZA XXV APRILE", p: [116.6, -91.8], heading: 2.5 },
+];
+const FRAME = "#3b4246",
+  GLASS = "#8fa5ad",
+  BLUE = "#1f5fae",
+  WHITE = "#ffffff";
+
+/** Blue sign with a bus on it, and the timetable below. */
+function pole(m: Prop, x: number, z: number) {
+  m.bar([x, 0, z], [x, 2.9, z], 0.04, 0.04, "#4f9ac0", 6);
+  for (const side of [-1, 1]) {
+    const box = (
+      u: number,
+      y: number,
+      w: number,
+      h: number,
+      color: string,
+      out: number,
+    ) => m.box(x + u, y, z + side * out, w, h, 0.03, color);
+    box(0, 2.15, 0.56, 0.75, BLUE, 0.05);
+    box(0, 2.42, 0.42, 0.3, WHITE, 0.07);
+    box(0, 2.54, 0.34, 0.12, BLUE, 0.09);
+    for (const wheel of [-0.12, 0.12])
+      box(wheel, 2.36, 0.09, 0.09, WHITE, 0.07);
+    box(0, 1.25, 0.34, 0.48, "#f3f1ea", 0.05);
+  }
+}
+
+function shelter(m: Prop, nav: Navigation) {
+  const [half, back, front] = [1.8, -0.65, 0.65];
+  m.box(0, 2.35, 0, 3.9, 0.12, 1.6, FRAME);
+  for (const x of [-half, half])
+    for (const z of [back, front]) m.box(x, 0, z, 0.08, 2.4, 0.08, FRAME);
+  // Panes, with the posts between them.
+  for (const x of [-1.2, 0, 1.2]) m.box(x, 0.3, back, 1.1, 1.8, 0.03, GLASS);
+  for (const x of [-0.6, 0.6]) m.box(x, 0, back, 0.06, 2.35, 0.06, FRAME);
+  m.box(-half, 0.3, 0, 0.03, 1.8, 1.15, GLASS);
+  m.box(0, 0.42, back + 0.3, 2.8, 0.06, 0.38, "#9b7448");
+  for (const x of [-1.1, 1.1]) m.box(x, 0, back + 0.3, 0.07, 0.42, 0.32, FRAME);
+  nav.addWall(m.spot(-half, back), m.spot(half, back));
+  nav.addWall(m.spot(-half, back), m.spot(-half, front));
+}
+
+export function addStops(at: At, nav: Navigation, signs: Signs) {
+  for (const { name, p, heading, shelter: roofed } of STOPS) {
+    const m = new Prop(at(p), p, heading, "detail");
+    if (!roofed) {
+      pole(m, 0, 0);
+      continue;
+    }
+    shelter(m, nav);
+    pole(m, 2.35, 0.3);
+    const board = facing(
+      m.spot(-1.8, 0.81),
+      m.spot(1.8, 0.81),
+      m.spot(0, 5),
+      at(p),
+    );
+    signs.add(
+      name,
+      board,
+      board.length / 2,
+      2.3,
+      3.4,
+      elevation(p),
+      BLUE,
+      0.03,
+      0.32,
+    );
+  }
+}

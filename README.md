@@ -1,0 +1,32 @@
+# Gambara Simulator
+
+Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, a piedi, in bici, in auto, in trattore o in elicottero.
+
+## Avvio
+
+```sh
+npm install
+npm run dev
+```
+
+Poi apri http://127.0.0.1:5173. I comandi sono elencati nel menu del gioco; dallo stesso menu si attivano tramonto, notte, nebbia e grafica a pixel.
+
+## Verifiche
+
+```sh
+npm run lint
+npm test
+npm run build
+npm run test:browser
+```
+
+I test nel browser usano Playwright; vedi `playwright.config.ts`.
+
+## Dati
+
+I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) servono anche gli estratti regionali in `data/`, che non sono inclusi per dimensione.
+
+- Mappa © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licenza [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Il database derivato in `public/data/` è distribuito con la stessa licenza.
+- Database topografico e altri dati territoriali di [Regione Lombardia](https://www.geoportale.regione.lombardia.it/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), rielaborati.
+
+Progetto amatoriale: edifici e insegne sono ricostruzioni semplificate. Nomi e marchi appartengono ai rispettivi proprietari.
