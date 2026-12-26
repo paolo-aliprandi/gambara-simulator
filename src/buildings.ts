@@ -10,6 +10,7 @@ import { MeshBuilder, oriented, type V2, type V3 } from "./mesh";
 import { buildingHeight, hash, type Navigation } from "./navigation";
 import { cellUv, SHUTTERS, type Cell } from "./textures";
 import type { Feature } from "./types";
+import { schoolWall, solarPanels, type School } from "./schools";
 
 export type Layer =
   "plain" | "plaster" | "brick" | "roof" | "opening" | "rail" | "detail";
@@ -32,6 +33,9 @@ export type Style = {
   skip?: boolean;
   /** Height of the vault of an open building with arches drawn elsewhere. */
   arcade?: number;
+  /** Roof without a slope. */
+  flat?: boolean;
+  school?: School;
 };
 /** Stretch of façade already taken by a shop front. */
 export type Taken = { p: Point; half: number };
@@ -605,7 +609,7 @@ export function addBuilding(
       landmark?.shutter ?? [0, 1, 1, 0, 3, 4, 2, 1][seed % 8] % SHUTTERS;
     const colors = { wall, roof, tiled, brick };
 
-    if (size < 34 && height > 12)
+    if (size < 34 && height > 12 && !landmark?.flat)
       hippedRoof(
         outer,
         height,
@@ -614,7 +618,7 @@ export function addBuilding(
         layers,
         colors,
       );
-    else if (polygon.length > 1) {
+    else if (polygon.length > 1 || landmark?.flat) {
       const holes = polygon.slice(1).map((r) => [...oriented(r)].reverse());
       for (const ring of [outer, ...holes])
         for (let i = 1; i < ring.length; i++) {
@@ -628,6 +632,7 @@ export function addBuilding(
             );
         }
       layers.plain.cap([outer, ...holes], height, roof);
+      if (landmark?.school?.solar) solarPanels(polygon, height, layers);
     } else {
       const outline = [...outer];
       const isOuter = (a: Point, b: Point) =>
@@ -696,6 +701,10 @@ export function addBuilding(
           industrial ? "#a5a297" : brick ? "#a39a89" : STONE,
         );
       if (landmark?.windows === "none") return;
+      if (landmark?.school) {
+        schoolWall(w, height, beside, landmark.school);
+        return;
+      }
       const [ox, oz] = landmark?.modelled ?? [0, 0];
       if (w.dir[1] * ox - w.dir[0] * oz > 0.7) return;
       const isFront = index === front && street[front] < 25;
@@ -726,7 +735,13 @@ export function addBuilding(
             w.slab([t - 0.04, t + 0.04, 0.1, height - 0.1], 0.09, "#75655a");
     });
 
-    if (!church && !industrial && kind !== "annex" && size > 45) {
+    if (
+      !church &&
+      !industrial &&
+      !landmark?.flat &&
+      kind !== "annex" &&
+      size > 45
+    ) {
       const count = size > 160 ? 2 : 1;
       for (let i = 0, tries = 0; i < count && tries < 8; tries++) {
         const xs = outer.map((p) => p[0]),

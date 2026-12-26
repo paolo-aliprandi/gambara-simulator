@@ -3,7 +3,7 @@ import test from "node:test";
 import { STOPS } from "../src/stops";
 import { Scene } from "three";
 import { readFileSync } from "node:fs";
-import { wings } from "../src/buildings";
+import { wings, type Layers } from "../src/buildings";
 import {
   nearestOnLine,
   pointInPolygon,
@@ -23,6 +23,7 @@ import { SAPLINGS } from "../src/remodel";
 import { RoadGraph } from "../src/roads";
 import { roundabouts } from "../src/roundabouts";
 import { LEDGES, retouch } from "../src/services";
+import { addSchools } from "../src/schools";
 import { JUNCTION, light, roadAlong, STOP } from "../src/signals";
 import { STATION, Traffic } from "../src/traffic";
 import { elevation, loadTerrain } from "../src/terrain";
@@ -404,4 +405,25 @@ test("NBA Batterie are factories, and the recycling centre can be entered", () =
   ] as Point[])
     assert.ok(nav.isFree(p, 0.5), `recycling centre at ${p}`);
   assert.ok(nav.heightAt([1014, 435]) > 0, "nobody walks on the tank");
+});
+
+test("the gates of Asilo Mettica are open, the railing beside them is not", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  const layers = Object.fromEntries(
+    ["plain", "plaster", "brick", "roof", "opening", "rail", "detail"].map(
+      (name) => [name, new MeshBuilder()],
+    ),
+  ) as Layers;
+  addSchools(() => layers, nav, { add() {} } as never);
+  const walk = (x: number) => {
+    let p: Point = [x, -1829];
+    for (let i = 0; i < 36; i++) p = nav.move(p, 0, -0.25);
+    return p[1];
+  };
+  assert.ok(walk(3144.5) < -1837, "main gate");
+  assert.ok(walk(3139.8) < -1837, "small gate");
+  assert.ok(walk(3125) > -1833, "railing");
+  assert.ok(nav.isFree([2776, -1840], 0.5), "way into Ostello Corvione");
 });

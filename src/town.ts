@@ -9,6 +9,7 @@ import { Prop } from "./monuments";
 import type { Navigation } from "./navigation";
 import { FANTE_ISLAND } from "./remodel";
 import { giveWay } from "./roundabouts";
+import { addSchools } from "./schools";
 import { glazing, level } from "./services";
 import type { Signs } from "./shops";
 import { addStops } from "./stops";
@@ -40,6 +41,8 @@ export const PARKED: [VehicleKind, string, Point, number][] = [
   ["utilitaria", "#f2f2ee", [362.6, 47], Math.PI / 2],
   ["utilitaria", "#f2f2ee", [362.6, 43.4], Math.PI / 2],
   ["berlina", "#eceeec", [362.6, 39.8], Math.PI / 2],
+  // School bus
+  ["furgone", "#e9b52a", [-262, 24], Math.PI / 2],
 ];
 
 const BRICKWORK = "#cf9c7c";
@@ -1208,6 +1211,7 @@ export function addTown(
   piazzaXXV(data, at, nav, paving);
   restHome(at, nav, signs);
   asilo(at, nav, signs);
+  addSchools(at, nav, signs);
   lorenzetti(at, nav, signs);
   oratorio(at, nav, signs);
   barby(at, nav, signs);

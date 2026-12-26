@@ -21,6 +21,42 @@ const SALMON = "#eab49a",
   PINK = "#e8b9aa",
   WHITE = "#f2ecdd";
 
+/** Scuola Media Allegri: concrete frame, white blinds and red panels. */
+const ALLEGRI: Style = {
+  wall: "#cfae7c",
+  brick: false,
+  roof: "#9b9a94",
+  flat: true,
+  school: {
+    frame: "#3f6b52",
+    band: "#a8322f",
+    fascia: "#77736a",
+    uprights: "#aaa79d",
+    blinds: "#eceae2",
+    blank: [
+      [-268, 52.1],
+      [-272.8, 106.6],
+    ],
+  },
+};
+/** Scuola Elementare Bagnaschi: low and yellow, with solar panels. */
+const BAGNASCHI: Style = {
+  wall: "#efdf9f",
+  brick: false,
+  roof: "#a9aaa6",
+  flat: true,
+  school: {
+    frame: "#8f3a3c",
+    band: "#e6d592",
+    fascia: "#c9c5b8",
+    blank: [
+      [-346.3, 158],
+      [-308.4, 173.4],
+    ],
+    solar: true,
+  },
+};
+
 /** Façade colours read by eye at street level; keyed by a point inside. */
 const STYLES: [Point, Style][] = [
   // Conad and Peroni, see services.ts
@@ -47,6 +83,14 @@ const STYLES: [Point, Style][] = [
   [[566, -4], { wall: "#bdac99", shutter: 1 }],
   [[82, -111], { wall: "#f2efe6", shutter: 1 }],
   [[70, -112], { wall: "#f2efe6", shutter: 1 }],
+  // Schools, see schools.ts
+  [[-268, 90], ALLEGRI],
+  [[-246, 80], ALLEGRI],
+  [[-237, 75], ALLEGRI],
+  [[-230.3, 70], ALLEGRI],
+  [[-315, 140], BAGNASCHI],
+  [[-308, 165], BAGNASCHI],
+  [[-325, 103], BAGNASCHI],
   // Sports hall
   [[-228, 145], { wall: "#ded6c4", trim: "#c4605a" }],
   // Rest home, nursery school, carabinieri, Elite by Barby; see town.ts
@@ -141,7 +185,19 @@ const STYLES: [Point, Style][] = [
   [[756, -190], { wall: PINK }],
   [[743, -189], { wall: PINK }],
   // White clock tower of Corvione
-  [[2789.5, -1815.2], { wall: "#ece6d8", windows: "none" }],
+  [[2789.5, -1815.2], { wall: "#ece6d8", windows: "none", flat: true }],
+  // Ostello Corvione, see schools.ts
+  [
+    [2791, -1825],
+    { wall: "#f1ede2", brick: false, shutter: 0, modelled: [-1, 0] },
+  ],
+  // Asilo Mettica, see schools.ts
+  [
+    [3143, -1855],
+    { wall: "#c9ac8d", brick: false, windows: "none", flat: true },
+  ],
+  [[3135, -1862.5], { wall: "#c9ac8d", brick: false }],
+  [[3150.5, -1863], { wall: "#c9ac8d", brick: false }],
   // Gateway of Corvione: turrets and side doors, see monuments.ts
   ...(
     [

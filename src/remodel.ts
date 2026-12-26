@@ -124,7 +124,27 @@ const REDRAWN = new Set([
   "f3328",
   // Terrace of Bar Vittoria, surveyed as a building
   "v2288",
+  // Railing of Asilo Mettica
+  "f4140",
+  "f5259",
 ]);
+/** Under cover at Ostello Corvione, where no tree can stand. */
+const OSTELLO_PORCH: Point[] = [
+  [2776, -1844],
+  [2788, -1844],
+  [2788, -1818],
+  [2782, -1818],
+  [2782, -1836],
+  [2776, -1836],
+  [2776, -1844],
+];
+const OSTELLO_GABLE: Point[] = [
+  [2777, -1836],
+  [2779, -1836],
+  [2779, -1844],
+  [2777, -1844],
+  [2777, -1836],
+];
 /** Surveyed with another use, or measured to the wrong part of the roof. */
 const BUILDINGS: Record<string, Record<string, string>> = {
   v2078: { height: "7" },
@@ -205,6 +225,10 @@ export function remodel(data: WorldData) {
   const bank: Point = [665.4, -1.7];
   find("way/957456031")?.lines?.[0].splice(-1, 1, bank);
   find("way/957456032")?.lines?.[0].splice(0, 1, bank);
+  // The gable of Ostello Corvione stands open, over the way in.
+  const ostello = find("v2918")?.polygons?.[0];
+  if (ostello)
+    ostello[0] = ostello[0].filter((p) => !pointInRing(p, OSTELLO_GABLE));
   for (const [id, tags] of Object.entries(BUILDINGS))
     Object.assign(find(id)?.tags ?? {}, tags);
 
@@ -251,6 +275,22 @@ export function remodel(data: WorldData) {
             [-20.93, -4.04],
             [-20.23, -0.31],
             [-44.55, 7.08],
+          ],
+        ],
+      ],
+    },
+    {
+      id: "ostello",
+      kind: "surface",
+      tags: { surface: "pavement", tint: "#c3a994" },
+      polygons: [
+        [
+          [
+            [2771, -1836.6],
+            [2786.4, -1836.9],
+            [2785.1, -1843.7],
+            [2771, -1843.2],
+            [2771, -1836.6],
           ],
         ],
       ],
@@ -306,6 +346,7 @@ export function remodel(data: WorldData) {
     RECYCLING,
     FANTE_ISLAND,
     CANNON_GARDEN,
+    OSTELLO_PORCH,
     ...(find("d45")?.polygons?.[0].slice(1) ?? []),
   ];
   data.trees = data.trees.filter(
