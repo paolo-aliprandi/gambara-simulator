@@ -15,6 +15,7 @@ import { Crowd, spotsAround, type Gathering } from "./crowd";
 import { angleDelta, bodyPoints, direction, drive } from "./driving";
 import { Damage, Effects } from "./damage";
 import { addDitches } from "./ditches";
+import { assemble } from "./fiesse";
 import { fly, Helicopter } from "./helicopter";
 import { CANNON_HEADING, Shots } from "./cannon";
 import { createMarket, SQUARE } from "./market";
@@ -27,10 +28,8 @@ import { CANNON, elevation, loadTerrain } from "./terrain";
 import { PARKED } from "./town";
 import { arrival, stopNear } from "./bus";
 import { STATION, Traffic } from "./traffic";
-import { groupOf, START, withPlaces } from "./places";
-import type { WorldData } from "./types";
+import { groupOf, START } from "./places";
 import { Vehicle } from "./vehicles";
-import { retouch } from "./services";
 import { type Light, createWorld } from "./world";
 
 function element<T extends HTMLElement>(id: string): T {
@@ -100,16 +99,14 @@ type Delivery = { reward: number; bonus: number; timeLeft: number };
 type Goal = Place & { delivery: Delivery | null };
 
 async function boot() {
-  const [response, ditches] = await Promise.all(
-    ["world", "ditches"].map((name) =>
+  const [response, neighbour, ditches] = await Promise.all(
+    ["world", "fiesse", "ditches"].map((name) =>
       fetch(`${import.meta.env.BASE_URL}data/${name}.json`),
     ),
   );
-  if (!response.ok || !ditches.ok)
+  if (!response.ok || !neighbour.ok || !ditches.ok)
     throw new Error("Dati OSM non disponibili. Esegui npm run data.");
-  const data: WorldData = await response.json();
-  data.places = withPlaces(data.places);
-  retouch(data);
+  const data = assemble(await response.json(), await neighbour.json());
   addDitches(data, await ditches.json());
   loadTerrain(data.terrain);
   if (
@@ -181,7 +178,9 @@ async function boot() {
     .filter((p) => !["telephone", "atm"].includes(p.type))
     .flatMap((p) => {
       const point = nav.safeDestination(p.point);
-      return point ? [{ name: p.name, point, group: groupOf(p.type) }] : [];
+      return point
+        ? [{ name: p.name, point, group: p.group ?? groupOf(p.type) }]
+        : [];
     });
   // Player state. While driving, position mirrors the vehicle.
   let position: Point = nav.isFree(START.point)
@@ -792,7 +791,7 @@ async function boot() {
   const { counts, fetchedAt } = data.metadata;
   const fetched = new Date(fetchedAt).toLocaleDateString("it-IT");
   element("data-info").textContent =
-    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json.`;
+    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json, e per Fiesse in data/fiesse.json, data/map-fiesse.osm.json e data/boundary-fiesse.osm.json.`;
 
   // Full map
   const mapCanvas = element<HTMLCanvasElement>("map");

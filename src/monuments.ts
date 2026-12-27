@@ -11,6 +11,7 @@ type Outline = [x: number, y: number][];
 const STONE = "#e9e4d6",
   BRICK = "#b9795a",
   BRONZE = "#4d4a40";
+export { BRONZE };
 
 /** Something standing at `origin`: x to its left, y up, z out of its front. */
 export class Prop {
@@ -272,7 +273,7 @@ function toRoad(p: Point, nav: Navigation) {
 }
 
 /** Roadside aedicule with the Madonna in a blue niche. */
-function shrine(p: Point, at: At, nav: Navigation) {
+export function shrine(p: Point, at: At, nav: Navigation) {
   const { heading } = toRoad(p, nav);
   let spot = p;
   const room = (q: Point) => nav.roadClearance(q) > 1.6 && nav.isFree(q, 1);

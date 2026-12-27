@@ -12,6 +12,8 @@ export type Feature = {
 };
 export type WorldData = {
   boundary: MultiPolygon;
+  /** Gambara alone, without its neighbour. */
+  home?: MultiPolygon;
   bounds: [number, number, number, number];
   areaKm2: number;
   features: Feature[];
@@ -19,7 +21,7 @@ export type WorldData = {
   trees: Point[];
   lamps: Point[];
   pylons: Point[];
-  places: { name: string; point: Point; type: string }[];
+  places: { name: string; point: Point; type: string; group?: string }[];
   metadata: {
     fetchedAt: string;
     osmTimestamp: string;

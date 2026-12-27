@@ -25,6 +25,7 @@ import { addRoundabouts, roundAt } from "./roundabouts";
 import { addServices, COMPANY_DOORS, CORNERS, PLATFORM } from "./services";
 import { inFountain } from "./parks";
 import { addShops, planShops, Signs } from "./shops";
+import { addFiesse } from "./fiesse";
 import { addLandmarks, gardenWall, landmarkStyle } from "./landmarks";
 import { MeshBuilder, textSprite } from "./mesh";
 import { hash, type Navigation } from "./navigation";
@@ -293,7 +294,7 @@ export function createWorld(
     marks = layer(tarmac, 9);
   const E = 12000;
   // Tiles near the municipality, so that no side strides across the relief.
-  const rim = [-E, ...Array.from({ length: 48 }, (_, i) => (i - 20) * 200), E];
+  const rim = [-E, ...Array.from({ length: 50 }, (_, i) => (i - 20) * 200), E];
   for (let i = 1; i < rim.length; i++)
     for (let j = 1; j < rim.length; j++)
       land.quad(
@@ -307,7 +308,7 @@ export function createWorld(
   // Steps are too sharp for its triangles, so it runs below them.
   ground.drape = (p) => surveyed(p) - 0.05;
   for (let x = -5000; x < 5600; x += 100)
-    for (let z = -4000; z < 5600; z += 100)
+    for (let z = -4000; z < 5900; z += 100)
       ground.quad(
         [x, 0, z + 100],
         [x + 100, 0, z + 100],
@@ -440,6 +441,7 @@ export function createWorld(
   const signs = new Signs();
   addShops(fronts, layersAt, elevation, signs);
   addMonuments(layersAt, nav, signs);
+  addFiesse(layersAt, nav, signs);
   addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);
   const paving = { asphalt: kerbs, marks };

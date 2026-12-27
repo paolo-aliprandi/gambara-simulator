@@ -12,7 +12,7 @@ type Stop = {
   heading: number;
   shelter?: boolean;
 };
-/** Bus stops in the middle of the town, as on OpenStreetMap. */
+/** Bus stops of Gambara and Fiesse, as on OpenStreetMap. */
 export const STOPS: Stop[] = [
   { name: "FARMACIA", p: [575.4, 8], heading: -0.53, shelter: true },
   { name: "FARMACIA", p: [563.4, 24.3], heading: Math.PI },
@@ -23,6 +23,13 @@ export const STOPS: Stop[] = [
     shelter: true,
   },
   { name: "PIAZZA XXV APRILE", p: [116.6, -91.8], heading: 2.5 },
+  // In Fiesse they are moved to the nearest kerb.
+  { name: "FIESSE CENTRO", p: [2183, 2582.7], heading: 2.46 },
+  { name: "VIA SAN ROCCO", p: [2332.4, 2341.7], heading: -2.02 },
+  { name: "VIA CADIMARCO", p: [2674.7, 2764.4], heading: 3.03 },
+  { name: "VIA ZANARDELLI", p: [2669.8, 2753.8], heading: -0.11 },
+  { name: "CADIMARCO", p: [4760.4, 2789.5], heading: -2.99 },
+  { name: "CADIMARCO CHIESA", p: [4883.6, 3114.4], heading: -1.46 },
 ];
 const FRAME = "#3b4246",
   GLASS = "#8fa5ad",

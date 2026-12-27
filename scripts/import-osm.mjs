@@ -1,15 +1,43 @@
 import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
 import osmtogeojson from "osmtogeojson";
 import clipping from "polygon-clipping";
-import { project, clipLine, inBoundary, signedArea } from "../src/geo.ts";
+import {
+  project,
+  clipLine,
+  inBoundary,
+  nearestOnLine,
+  signedArea,
+} from "../src/geo.ts";
 import { regional } from "./regional.mjs";
 
 const target = new URL("../public/data/", import.meta.url);
 await mkdir(target, { recursive: true });
-const boundaryUrl =
-  "https://www.openstreetmap.org/api/0.6/relation/44490/full.json";
-const mapUrl =
-  "https://www.openstreetmap.org/api/0.6/map.json?bbox=10.2618,45.2240,10.3621,45.2879";
+const readData = async (name) =>
+  JSON.parse(await readFile(new URL(name, target), "utf8"));
+const TOWNS = {
+  gambara: {
+    relation: 44490,
+    bbox: [10.2618, 45.224, 10.3621, 45.2879],
+    folder: "dbgt",
+    suffix: "",
+    output: "world.json",
+  },
+  // Its ids start with "fi-", so that those of Gambara never change.
+  fiesse: {
+    relation: 44469,
+    bbox: [10.3033, 45.2032, 10.3631, 45.2523],
+    folder: "dbgt-fiesse",
+    suffix: "-fiesse",
+    output: "fiesse.json",
+    prefix: "fi-",
+  },
+};
+const town = TOWNS[process.argv[2] ?? "gambara"];
+if (!town) throw new Error(`Choose one of: ${Object.keys(TOWNS).join(", ")}`);
+if (town.prefix) town.neighbour = await readData("world.json");
+const { relation, suffix } = town;
+const boundaryUrl = `https://www.openstreetmap.org/api/0.6/relation/${relation}/full.json`;
+const mapUrl = `https://www.openstreetmap.org/api/0.6/map.json?bbox=${town.bbox}`;
 
 async function acquire(name, url) {
   const path = new URL(name, target);
@@ -32,13 +60,13 @@ async function acquire(name, url) {
   return data;
 }
 
-const boundaryRaw = await acquire("boundary.osm.json", boundaryUrl);
-const raw = await acquire("map.osm.json", mapUrl);
+const boundaryRaw = await acquire(`boundary${suffix}.osm.json`, boundaryUrl);
+const raw = await acquire(`map${suffix}.osm.json`, mapUrl);
 const acquiredAt = (
-  await stat(new URL("map.osm.json", target))
+  await stat(new URL(`map${suffix}.osm.json`, target))
 ).mtime.toISOString();
 const boundaryFeature = osmtogeojson(boundaryRaw).features.find(
-  (f) => f.id === "relation/44490",
+  (f) => f.id === `relation/${relation}`,
 );
 if (
   !boundaryFeature ||
@@ -50,7 +78,11 @@ const projectPolygon = (polygon) =>
 const toPolygons = (g) =>
   (g.type === "Polygon" ? [g.coordinates] : g.coordinates).map(projectPolygon);
 const boundary = toPolygons(boundaryFeature.geometry);
-const points = boundary.flat(2);
+/** The playable area: with its neighbour, a town has no border between them. */
+const playable = town.neighbour
+  ? clipping.union(boundary, town.neighbour.boundary)
+  : boundary;
+const points = playable.flat(2);
 const bounds = [
   Math.min(...points.map((p) => p[0])),
   Math.min(...points.map((p) => p[1])),
@@ -153,10 +185,11 @@ if (
 const uniquePlaces = [...new Map(places.map((p) => [p.name, p])).values()].sort(
   (a, b) => a.name.localeCompare(b.name, "it"),
 );
-const survey = await regional(boundary, features, bounds);
+const survey = await regional(boundary, features, bounds, town);
+if (town.neighbour) joinRoads(survey.features, town.neighbour.features);
 for (const f of survey.features) delete f.box;
 const world = {
-  boundary,
+  boundary: playable,
   bounds,
   areaKm2,
   ...survey,
@@ -164,7 +197,7 @@ const world = {
   metadata: {
     fetchedAt: acquiredAt,
     osmTimestamp: raw.osm3s?.timestamp_osm_base || "",
-    relation: 44490,
+    relation,
     source: `${boundaryUrl} ; ${mapUrl}`,
     attribution: "© OpenStreetMap contributors",
     license: "https://opendatacommons.org/licenses/odbl/1-0/",
@@ -181,7 +214,7 @@ const world = {
     ),
   },
 };
-await writeFile(new URL("world.json", target), JSON.stringify(world));
+await writeFile(new URL(town.output, target), JSON.stringify(world));
 console.log(
   JSON.stringify(
     {
@@ -194,3 +227,44 @@ console.log(
     2,
   ),
 );
+
+/**
+ * Both towns cut their roads at the border and then moved them onto their own
+ * survey: the ends of the same road go back together.
+ */
+function joinRoads(features, others) {
+  const REACH = 8;
+  const ends = new Map();
+  for (const f of others)
+    if (f.kind === "road")
+      ends.set(
+        f.id,
+        f.lines.flatMap((line) => [line[0], line.at(-1)]),
+      );
+  const border = town.neighbour.boundary.flat();
+  const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let joined = 0;
+  const moves = new Map();
+  for (const f of features) {
+    if (f.kind !== "road") continue;
+    for (const line of f.lines)
+      for (const p of [line[0], line.at(-1)]) {
+        if (!border.some((ring) => nearestOnLine(p, ring).distance < REACH))
+          continue;
+        const near = (ends.get(f.id.slice(town.prefix.length)) ?? [])
+          .filter((q) => gap(p, q) < REACH)
+          .sort((a, b) => gap(p, a) - gap(p, b))[0];
+        if (near) moves.set(p.join(), near);
+      }
+  }
+  for (const f of features)
+    if (f.kind === "road")
+      f.lines = f.lines.map((line) =>
+        line.map((p) => {
+          const q = moves.get(p.join());
+          if (q) joined++;
+          return q ?? p;
+        }),
+      );
+  console.log(`Roads joined across the border: ${joined} ends`);
+}

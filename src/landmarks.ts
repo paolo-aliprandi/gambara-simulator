@@ -236,24 +236,36 @@ const STYLES: [Point, Style][] = [
     p,
     { wall: CREAM, skip: true },
   ]),
+  // Fiesse, see fiesse.ts: San Lorenzo with its bell tower, San Rocco
+  [[1986, 2438], { wall: "#ead9b2", skip: true }],
+  [[1984, 2420], { wall: "#ddd3bd" }],
+  [[1974.9, 2408.4], { wall: "#b98a6b", skip: true }],
+  [[2438, 2133], { wall: "#f1efe8", windows: "none" }],
+  [[2435, 2123], { wall: "#efe6cf", windows: "none" }],
   ...SEEN.map(([x, z, wall, shutter, brick = false]): [Point, Style] => [
     [x, z],
     // The castle is surveyed as a farm building.
     { wall, shutter, brick, as: brick && x > 600 ? "house" : undefined },
   ]),
 ];
+/** Blank walls for the burial chapels of Fiesse. */
+const TOMBS: Record<string, Style> = {
+  house: { wall: CREAM, as: "annex", brick: false, windows: "none" },
+  annex: { wall: CREAM, brick: false, windows: "none" },
+};
 export const landmarkStyle = (f: Feature) =>
   STYLES.find(([p]) =>
     f.polygons?.some((polygon) => pointInPolygon(p, polygon)),
-  )?.[1];
+  )?.[1] ?? (f.tags.cemetery ? TOMBS[f.tags.building] : undefined);
 
-function gable(
+export function gable(
   w: Wall,
   layers: Layers,
   [t0, t1, y, rise]: [number, number, number, number],
   out: number,
   color: string,
   curved = false,
+  trim = WHITE,
 ) {
   const steps = curved ? 10 : 2;
   const outline = Array.from(
@@ -290,7 +302,7 @@ function gable(
         w.at(a[0], o0, a[1] + d0),
         w.at(a[0], o1, a[1] + d1),
         w.at(b[0], o1, b[1] + d1),
-        WHITE,
+        trim,
       );
     strip(out + 0.25, out + 0.25, -0.3, 0.12);
     strip(out + 0.25, -0.4, 0.12, 0.12);
@@ -298,7 +310,7 @@ function gable(
 }
 
 type Bay = [cell: Cell, t: number, y: number, w: number, h: number];
-function front(
+export function front(
   w: Wall,
   o: {
     height: number;

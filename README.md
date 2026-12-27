@@ -1,6 +1,6 @@
 # Gambara Simulator
 
-Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, a piedi, in bici, in auto, in trattore o in elicottero.
+Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quello della vicina Fiesse, a piedi, in bici, in auto, in trattore o in elicottero.
 
 I danni restano fino al ricaricamento della pagina: muri e case si bucano, le auto si ammaccano e, una volta distrutte, esplodono. Chi esagera si ritrova i carabinieri alle calcagna. C'è anche un easter egg nella piazzetta di Via Marconi.
 
@@ -38,5 +38,7 @@ I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) s
 
 - Mappa © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licenza [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Il database derivato in `public/data/` è distribuito con la stessa licenza.
 - Database topografico e altri dati territoriali di [Regione Lombardia](https://www.geoportale.regione.lombardia.it/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), rielaborati.
+
+Fiesse e Cadimarco (`fiesse.json`) vengono importati a parte e uniti a Gambara all'avvio, in `src/fiesse.ts`. Chiese, municipio e monumento ai caduti sono modellati a mano su fotografie e descrizioni pubbliche.
 
 Progetto amatoriale: edifici e insegne sono ricostruzioni semplificate. Nomi e marchi appartengono ai rispettivi proprietari.

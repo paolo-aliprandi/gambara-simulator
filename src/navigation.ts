@@ -309,7 +309,7 @@ export class Navigation {
   }
   street(p: Point): string {
     let best = 45,
-      name = "Campagna di Gambara";
+      name = `Campagna di ${inBoundary(p, this.data.home ?? this.data.boundary) ? "Gambara" : "Fiesse"}`;
     for (const f of this.data.features) {
       if (f.kind !== "road" || !f.tags.name) continue;
       for (const line of f.lines ?? []) {

@@ -10,9 +10,15 @@ const BRAKING = 4;
 const READABLE = 5;
 const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** Via Brescia and Via Mantova, well outside the town. */
-const ENDS: [Point, Point] = [
+const GAMBARA: Point[] = [
   [-434, -739],
   [1506, 1],
+];
+/** From the road to Gambara, through the centre of Fiesse, past Cadimarco. */
+const FIESSE: Point[] = [
+  [2560, 1488],
+  [2187, 2578],
+  [4981, 3915],
 ];
 
 /** One direction of the bus service along the main road. */
@@ -69,11 +75,14 @@ export function busLines(graph: RoadGraph): Line[] {
   const id = (p: Point) =>
     graph.nodes.findIndex((n) => n[0] === p[0] && n[1] === p[1]);
   return [
-    { ends: ENDS, to: "Mantova" },
-    { ends: [...ENDS].reverse(), to: "Brescia" },
-  ].flatMap(({ ends: [a, b], to }) => {
-    const ids = graph
-      .route(a, b)
+    { through: GAMBARA, to: "Mantova" },
+    { through: [...GAMBARA].reverse(), to: "Brescia" },
+    { through: FIESSE, to: "Cadimarco" },
+    { through: [...FIESSE].reverse(), to: "Gambara" },
+  ].flatMap(({ through, to }) => {
+    const ids = through
+      .slice(1)
+      .flatMap((p, i) => graph.route(through[i], p))
       .map(id)
       .filter((n, i, all) => n >= 0 && n !== all[i - 1]);
     const edges = ids

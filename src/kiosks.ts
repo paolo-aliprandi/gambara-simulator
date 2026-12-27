@@ -33,10 +33,16 @@ function face(at: At, m: Prop, half: number, z: number) {
 }
 
 /** Punto Acqua: still and sparkling water on tap. */
-function water(at: At, nav: Navigation, signs: Signs) {
+export function punto(
+  p: Point,
+  heading: number,
+  at: At,
+  nav: Navigation,
+  signs: Signs,
+) {
   const BLUE = "#1f77b8",
     SKY = "#7fc4e8";
-  const m = new Prop(at(WATER), WATER, HEADING);
+  const m = new Prop(at(p), p, heading);
   const [half, deep] = [1.35, 0.85];
   m.box(0, -0.1, 0.2, 3.3, 0.22, 2.5, "#c9c5ba");
   m.box(0, 0.12, 0, half * 2, 2.4, deep * 2, WHITE);
@@ -59,7 +65,7 @@ function water(at: At, nav: Navigation, signs: Signs) {
   m.bar([-0.62, 1.15, 1], [-0.62, 1.27, 1], 0.05, 0.02, "#a5d8ee", 6);
   solid(m, nav, half, deep);
   const w = face(at, m, half, deep);
-  const lift = elevation(WATER);
+  const lift = elevation(p);
   signs.add("PUNTO ACQUA", w, half, 2.02, 2.4, lift, BLUE, 0.05, 0.4);
   signs.add("naturale", w, half - 0.62, 0.38, 0.75, lift, SKY, 0.05, 0.2);
   signs.add("gassata", w, half + 0.62, 0.38, 0.75, lift, SKY, 0.05, 0.2);
@@ -160,6 +166,6 @@ function dairy(at: At, nav: Navigation, signs: Signs) {
 }
 
 export function addKiosks(at: At, nav: Navigation, signs: Signs) {
-  water(at, nav, signs);
+  punto(WATER, HEADING, at, nav, signs);
   dairy(at, nav, signs);
 }

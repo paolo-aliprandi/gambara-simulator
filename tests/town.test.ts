@@ -13,8 +13,9 @@ import {
 import { Navigation } from "../src/navigation";
 import { MeshBuilder } from "../src/mesh";
 import { landmarkStyle } from "../src/landmarks";
+import { assemble } from "../src/fiesse";
 import { SHRINES } from "../src/monuments";
-import { START, withPlaces } from "../src/places";
+import { START } from "../src/places";
 import { planShops } from "../src/shops";
 import { SEEN } from "../src/colours";
 import { inBoundary } from "../src/geo";
@@ -101,12 +102,10 @@ test("an L-shaped house is split into wings that keep its whole area", () => {
   assert.ok(Math.abs(total - 256) < 1e-6);
 });
 
-const gambara = (): WorldData => {
-  const data = JSON.parse(readFileSync("public/data/world.json", "utf8"));
-  data.places = withPlaces(data.places);
-  retouch(data);
-  return data;
-};
+const extract = (town: string): WorldData =>
+  JSON.parse(readFileSync(`public/data/${town}.json`, "utf8"));
+/** As the game loads it: Gambara and Fiesse on one map. */
+const gambara = () => assemble(extract("world"), extract("fiesse"));
 
 test("draping ends on slivers and on the step of the churchyard", () => {
   loadTerrain(gambara().terrain);
@@ -348,8 +347,24 @@ test("a blue bus passes now and then, calling at the stops on its side", () => {
   loadTerrain(data.terrain);
   const graph = new RoadGraph(data.features);
   const lines = busLines(graph);
-  assert.equal(lines.length, 2, "one line each way");
-  for (const { calls } of lines)
+  assert.deepEqual(
+    lines.map((l) => l.to),
+    ["Mantova", "Brescia", "Cadimarco", "Gambara"],
+  );
+  const served = lines.slice(2).flatMap((l) => l.calls.map((c) => c.name));
+  assert.deepEqual(
+    served.sort(),
+    [
+      "CADIMARCO",
+      "CADIMARCO CHIESA",
+      "FIESSE CENTRO",
+      "VIA CADIMARCO",
+      "VIA SAN ROCCO",
+      "VIA ZANARDELLI",
+    ],
+    "every stop in Fiesse is on one of the two ways",
+  );
+  for (const { calls } of lines.slice(0, 2))
     assert.deepEqual(
       calls.map((c) => c.name).sort(),
       ["FARMACIA", "PIAZZA XXV APRILE"],
@@ -656,4 +671,65 @@ test("the geese have grass to walk on, on the left bank", () => {
   assert.ok(pointInPolygon(middle, [GEESE]) && nav.isFree(middle));
   assert.equal(nav.groundAt(middle), "green");
   assert.ok(!nav.isFree([802.6, 27]), "the river is to the west");
+});
+
+test("Fiesse joins Gambara without changing it", () => {
+  const alone = extract("world"),
+    data = gambara();
+  loadTerrain(data.terrain);
+  const ids = data.features.map((f) => f.id);
+  assert.equal(new Set(ids).size, ids.length, "no feature twice");
+  retouch(alone);
+  const kept = new Set(ids);
+  assert.ok(alone.features.every((f) => kept.has(f.id)));
+  assert.ok(Math.abs(data.areaKm2 - 47.6) < 0.5, `${data.areaKm2} km²`);
+  assert.equal(
+    new Set(data.places.map((p) => p.name)).size,
+    data.places.length,
+  );
+
+  // The ground of Gambara is where it was.
+  const spots: Point[] = [START.point, [350, 60], [-1500, 1500], [1500, 0]];
+  const joined = spots.map((p) => elevation(p));
+  loadTerrain(alone.terrain);
+  for (const [i, p] of spots.entries())
+    assert.ok(Math.abs(elevation(p) - joined[i]) < 0.3, `ground at ${p}`);
+  loadTerrain(data.terrain);
+
+  const nav = new Navigation(data);
+  assert.equal(nav.street([2700, 2100]), "Campagna di Fiesse");
+  assert.equal(nav.street([-1500, 1500]), "Campagna di Gambara");
+  for (const { name, point } of data.places.filter((p) => p.group)) {
+    const spot = nav.safeDestination(point);
+    assert.ok(spot, name);
+    const off = Math.hypot(spot[0] - point[0], spot[1] - point[1]);
+    assert.ok(off < 60, `${name}: ${off} m away`);
+  }
+});
+
+test("the road from Gambara to Fiesse is open and even across the border", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  const route = new RoadGraph(data.features).route(START.point, [2264, 2601]);
+  assert.ok(route.length > 10);
+  let before = elevation(route[0]),
+    crossed = 0;
+  for (let i = 1; i < route.length; i++) {
+    const [a, b] = [route[i - 1], route[i]];
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]));
+    for (let k = 1; k <= n; k++) {
+      const p: Point = [
+        a[0] + ((b[0] - a[0]) * k) / n,
+        a[1] + ((b[1] - a[1]) * k) / n,
+      ];
+      const y = elevation(p);
+      assert.ok(Math.abs(y - before) < 0.5, `step of ${y - before} m at ${p}`);
+      before = y;
+      if (inBoundary(p, data.home!)) crossed = 0;
+      else if (crossed++ < 40)
+        assert.ok(nav.isFree(p, 0.45), `blocked at the border: ${p}`);
+    }
+  }
+  assert.ok(crossed > 500, "it ends in Fiesse");
 });

@@ -18,7 +18,6 @@ import { TERRACE } from "../src/terrain.ts";
 
 const SERVICE =
   "https://www.cartografia.servizirl.it/arcgis5/rest/services/BaseMap/";
-const BBOX = [10.2618, 45.224, 10.3621, 45.2879];
 const cache = new URL("../data/", import.meta.url);
 
 const EDIFICATO = "DBGT_Tema0201_Edificato",
@@ -70,15 +69,15 @@ async function post(service, layer, parameters) {
     throw new Error(`DBGT ${service}/${layer}: ${JSON.stringify(page.error)}`);
   return page.features;
 }
-async function layer(name) {
+async function layer(name, { bbox, folder }) {
   const [service, id, outFields] = LAYERS[name];
   const size = 1000;
-  const body = await cached(`dbgt/${name}.json`, async () => {
+  const body = await cached(`${folder}/${name}.json`, async () => {
     const all = [];
     for (let offset = 0; ; offset += size) {
       const page = await post(service, id, {
         where: "1=1",
-        geometry: BBOX.join(),
+        geometry: bbox.join(),
         geometryType: "esriGeometryEnvelope",
         inSR: "4326",
         outSR: "4326",
@@ -95,9 +94,9 @@ async function layer(name) {
   return JSON.parse(body);
 }
 /** Type and use of each building, joined through its class reference. */
-async function buildingKinds(buildings) {
+async function buildingKinds(buildings, { folder }) {
   const refs = buildings.map((b) => b.attributes.CLASSREF);
-  const body = await cached("dbgt/kinds.json", async () => {
+  const body = await cached(`${folder}/kinds.json`, async () => {
     const kinds = {};
     for (let i = 0; i < refs.length; i += 60) {
       const list = `IN ('${refs.slice(i, i + 60).join("','")}')`;
@@ -185,11 +184,13 @@ function roadProfile(spots, roads, ground) {
 }
 
 /** Ground heights from the surveyed spots, averaged onto a grid. */
-function relief(spots, bounds, roads) {
+function relief(spots, bounds, roads, boundary, neighbour) {
   const STEP = 20,
     LEVEL = 44,
     REACH = 6;
-  const origin = [bounds[0] - STEP, bounds[1] - STEP].map(Math.floor);
+  const origin =
+    neighbour?.terrain.origin ??
+    [bounds[0] - STEP, bounds[1] - STEP].map(Math.floor);
   const columns = Math.ceil((bounds[2] + STEP - origin[0]) / STEP) + 1,
     rows = Math.ceil((bounds[3] + STEP - origin[1]) / STEP) + 1;
   const bins = new Map();
@@ -204,6 +205,7 @@ function relief(spots, bounds, roads) {
     bins.get(key).push([p[0], p[1], a.PT_QUO_Q]);
   }
   const heights = [];
+  const unknown = new Set();
   let last = 0;
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < columns; i++) {
@@ -227,7 +229,7 @@ function relief(spots, bounds, roads) {
           total += w;
         }
         value = sum / total - LEVEL;
-      }
+      } else unknown.add(heights.length);
       heights.push((last = value));
     }
 
@@ -270,6 +272,46 @@ function relief(spots, bounds, roads) {
     );
     if (!church) heights[key] = sum / total;
   }
+  if (neighbour) {
+    // The neighbour keeps its own ground, on both sides of its border.
+    const { terrain } = neighbour;
+    let cm = 0;
+    terrain.deltas.forEach((delta, i) => {
+      cm += delta;
+      const [x, z] = [i % terrain.columns, Math.floor(i / terrain.columns)];
+      const p = [origin[0] + x * STEP, origin[1] + z * STEP];
+      if (inBoundary(p, boundary) && !inBoundary(p, neighbour.boundary)) return;
+      const key = z * columns + x;
+      heights[key] = cm / 100;
+      unknown.delete(key);
+    });
+    // Away from both surveys the plain levels out.
+    while (unknown.size) {
+      const next = [];
+      for (const key of unknown) {
+        const x = key % columns;
+        const known = [
+          x && key - 1,
+          x < columns - 1 && key + 1,
+          key - columns,
+          key + columns,
+        ].filter(
+          (k) => k !== false && heights[k] !== undefined && !unknown.has(k),
+        );
+        if (known.length)
+          next.push([
+            key,
+            (known.reduce((sum, k) => sum + heights[k], 0) / known.length) *
+              0.95,
+          ]);
+      }
+      if (!next.length) break;
+      for (const [key, h] of next) {
+        heights[key] = h;
+        unknown.delete(key);
+      }
+    }
+  }
   last = 0;
   const deltas = heights.map((h) => {
     const cm = Math.round(h * 100);
@@ -281,7 +323,7 @@ function relief(spots, bounds, roads) {
 }
 
 /** Orthophoto at about 50 cm per pixel, read back by position in metres. */
-async function orthophoto() {
+async function orthophoto({ bbox }) {
   const TILE = 1000,
     metres = 111_320,
     k = metres * Math.cos((ORIGIN[1] * Math.PI) / 180);
@@ -289,8 +331,8 @@ async function orthophoto() {
   const WIDE = 2400,
     TALL = Math.round((WIDE * k) / metres);
   const tiles = new Map();
-  const [x0, z1] = project(BBOX[0], BBOX[1]),
-    [x1, z0] = project(BBOX[2], BBOX[3]);
+  const [x0, z1] = project(bbox[0], bbox[1]),
+    [x1, z0] = project(bbox[2], bbox[3]);
   for (let i = Math.floor(x0 / TILE); i * TILE < x1; i++)
     for (let j = Math.floor(z0 / TILE); j * TILE < z1; j++) {
       const box = [
@@ -436,13 +478,19 @@ const KIND = {
   19: "hall",
 };
 
-export async function regional(boundary, osm, bounds) {
-  await mkdir(new URL("dbgt/", cache), { recursive: true });
+/**
+ * Survey of one municipality. `town` has its bounding box, the folder of its
+ * downloads and, after Gambara, the `prefix` of its ids and the `neighbour`
+ * whose terrain it extends.
+ */
+export async function regional(boundary, osm, bounds, town) {
+  const { prefix = "", neighbour } = town;
+  await mkdir(new URL(`${town.folder}/`, cache), { recursive: true });
   await mkdir(new URL("ortho/", cache), { recursive: true });
   const raw = {};
-  for (const name of Object.keys(LAYERS)) raw[name] = await layer(name);
-  const kinds = await buildingKinds(raw.buildings);
-  const colour = await orthophoto();
+  for (const name of Object.keys(LAYERS)) raw[name] = await layer(name, town);
+  const kinds = await buildingKinds(raw.buildings, town);
+  const colour = await orthophoto(town);
 
   const inside = (polygon) => polygon[0].every((p) => inBoundary(p, boundary));
   const polygonsOf = (name) =>
@@ -502,7 +550,7 @@ export async function regional(boundary, osm, bounds) {
       ...(use && { use }),
       roof: hex(colour(polygon) ?? [150, 110, 90]),
       // Small groups are one house; the large ones are whole town blocks.
-      group: groups.get(a.CEDIUV) <= 4 ? a.CEDIUV.slice(-12) : `v${i}`,
+      group: groups.get(a.CEDIUV) <= 4 ? a.CEDIUV.slice(-12) : `${prefix}v${i}`,
     };
     if (twin?.tags.name) tags.name = twin.tags.name;
     if (a.UN_VOL_POR !== "01") tags.open = "yes";
@@ -569,7 +617,7 @@ export async function regional(boundary, osm, bounds) {
   // Boundaries of properties, opened where people actually get in.
   const openings = pointsOf("gates").map(({ point }) => ({ point, half: 1.7 }));
   // The cannon's square is open towards Via Fiume.
-  openings.push({ point: [228.2, 364.95], half: 11.9 });
+  if (!neighbour) openings.push({ point: [228.2, 364.95], half: 11.9 });
   const BARRIER = {
     "02": "railing",
     "04": "wire",
@@ -593,12 +641,12 @@ export async function regional(boundary, osm, bounds) {
         });
     }
 
-  const moatTrees = plantMoat(features, water, roads);
+  const moatTrees = neighbour ? [] : plantMoat(features, water, roads);
   clearRoads(features, roads, boundary);
 
   const trees = pointsOf("trees").map(({ point }) => point);
   // Olives in front of the church.
-  trees.push(...moatTrees, [451.4, 12.6], [455.2, 26.2]);
+  if (!neighbour) trees.push(...moatTrees, [451.4, 12.6], [455.2, 26.2]);
   const lamps = [],
     pylons = [];
   for (const { attributes: a, point } of pointsOf("poles"))
@@ -633,12 +681,14 @@ export async function regional(boundary, osm, bounds) {
       f.lines &&
       f.lines.flat().filter(nearWater).length < f.lines.flat().length / 2,
   );
+  const all = [...features, ...roads, ...ditches];
+  for (const f of all) f.id = prefix + f.id;
   return {
-    features: [...features, ...roads, ...ditches],
+    features: all,
     trees: trees.map(round),
     lamps,
     pylons,
-    terrain: relief(raw.heights, bounds, roads),
+    terrain: relief(raw.heights, bounds, roads, boundary, neighbour),
   };
 }
 
