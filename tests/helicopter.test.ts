@@ -50,3 +50,10 @@ test("the helicopter cannot leave the municipality", () => {
   run(f, { throttle: 1 }, 20, ([, z]) => (z > 50 ? Infinity : 0));
   assert.ok(f.position[1] <= 50 && Number.isFinite(f.y));
 });
+
+test("the helicopter reaches 170 km/h", () => {
+  const f = parked();
+  run(f, { lift: 1 }, 4, () => 0);
+  run(f, { throttle: 1 }, 10, () => 0);
+  assert.equal(Math.round(f.speed * 3.6), 170);
+});

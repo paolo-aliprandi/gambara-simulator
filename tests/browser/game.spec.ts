@@ -153,7 +153,7 @@ test("the helicopter flies from the market square and lands again", async ({
   await page.screenshot({ path: "test-results/flight.png" });
   await page.keyboard.press("f");
   expect((await state(page)).flying).toBe(true);
-  await hold(page, "w", 800);
+  await hold(page, "w", 550);
   await page.waitForTimeout(2500);
   expect(gap((await state(page)).position, pad)).toBeGreaterThan(4);
   await page.keyboard.down("Shift");
@@ -289,5 +289,38 @@ test("the sign of a bus stop says when the next bus comes", async ({
   await expect(hint).toContainText(/Bus per (Mantova|Brescia) · tra circa \d+/);
   await place(page, [500, 60], 0);
   await expect(hint).not.toContainText("Bus");
+  expect(errors).toEqual([]);
+});
+
+test("in by the post office of one town, out by that of the other", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  const hint = page.locator("#hint");
+  const dialog = page.getByRole("dialog", { name: "Poste di" });
+  await place(page, [555, 26.8], 0);
+  await expect(hint).toContainText("Entra: Poste Italiane");
+  await page.keyboard.press("f");
+  await expect(dialog).toBeVisible();
+  expect((await state(page)).paused).toBe(true);
+  await page.screenshot({ path: "test-results/post.png" });
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(async () => gap((await state(page)).position, [2286.5, 2584]))
+    .toBeLessThan(3);
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  await expect(hint).toContainText("Entra: Poste Italiane");
+  await page.keyboard.press("f");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(gap((await state(page)).position, [2286.5, 2584])).toBeLessThan(3);
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  await page.keyboard.press("f");
+  await dialog.getByRole("button", { name: "Gambara" }).click();
+  await expect
+    .poll(async () => gap((await state(page)).position, [555.2, 28.2]))
+    .toBeLessThan(3);
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
   expect(errors).toEqual([]);
 });

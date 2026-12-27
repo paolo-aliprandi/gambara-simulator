@@ -17,6 +17,8 @@ export type Flight = {
 export type Stick = { throttle: number; steer: number; lift: number };
 /** Metres above the level of the town. */
 const CEILING = 160;
+/** 170 km/h. */
+export const TOP = 170 / 3.6;
 
 /**
  * Advances the helicopter over `floor`, the height it can rest on at a point,
@@ -34,7 +36,7 @@ export function fly(
   const landed = f.y <= floor(f.position) + 0.02 && lift <= 0;
   if (landed) f.speed = f.turn = f.climb = 0;
   else {
-    const top = stick.throttle > 0 ? 32 : 9;
+    const top = stick.throttle > 0 ? TOP : 9;
     f.speed +=
       (stick.throttle * top - f.speed) *
       (1 - Math.exp(-(stick.throttle ? 0.8 : 1.3) * dt));

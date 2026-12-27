@@ -1,5 +1,6 @@
 import { Wall } from "./buildings";
 import type { Point } from "./geo";
+import { addDepot } from "./depot";
 import { front, gable } from "./landmarks";
 import { punto } from "./kiosks";
 import { BRONZE, Prop, shrine } from "./monuments";
@@ -26,6 +27,8 @@ const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Fermata bus Fiesse centro", 2183, 2582.7, "monument"],
   ["Farmacia Conzadori", 2308, 2608, "pharmacy"],
   ["Scuola Primaria di Fiesse", 2158, 2608, "service"],
+  ["Poste Italiane di Fiesse", 2282, 2588, "post"],
+  ["Deposito corriere di Fiesse", 2952, 2768, "monument"],
   ["Biblioteca di Fiesse", 2165, 2655, "service"],
   ["Campo sportivo di Fiesse", 2131, 2740, "monument"],
   ["Isola ecologica di Fiesse", 2441, 2047, "monument"],
@@ -340,5 +343,6 @@ export function addFiesse(at: At, nav: Navigation, signs: Signs) {
   shrine([2135, 2561], at, nav);
   stone([5008.4, 2655.4], 0, at, nav);
   stone([3010.6, 5464], 0, at, nav);
+  addDepot(at, nav, signs);
   punto([2171.9, 2693.5], 0, at, nav, signs);
 }

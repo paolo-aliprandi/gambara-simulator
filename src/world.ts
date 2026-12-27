@@ -1225,6 +1225,7 @@ export function createWorld(
 
   return {
     treeCount,
+    posts: fronts.filter((f) => f.place.type === "post"),
     setSky,
     update(p: Point, seconds: number) {
       showLights(seconds);

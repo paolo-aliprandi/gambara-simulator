@@ -2,7 +2,7 @@
 
 Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quello della vicina Fiesse, a piedi, in bici, in auto, in trattore o in elicottero.
 
-I danni restano fino al ricaricamento della pagina: muri e case si bucano, le auto si ammaccano e, una volta distrutte, esplodono. Chi esagera si ritrova i carabinieri alle calcagna: a piedi o in bici provano a investirlo, in elicottero gli sparano missili dai mortai della caserma. Le loro auto si possono rubare. C'è anche un easter egg nella piazzetta di Via Marconi.
+I danni restano fino al ricaricamento della pagina: muri e case si bucano, le auto si ammaccano e, una volta distrutte, esplodono. Chi esagera si ritrova i carabinieri alle calcagna: a piedi o in bici provano a investirlo, in elicottero gli sparano missili dai mortai della caserma. Le loro auto si possono rubare. Gli uffici postali di Gambara e Fiesse sono collegati: si entra in uno e si può uscire dall'altro. C'è anche un easter egg nella piazzetta di Via Marconi.
 
 ## Avvio
 

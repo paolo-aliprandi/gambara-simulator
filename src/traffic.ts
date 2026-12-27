@@ -19,7 +19,7 @@ import { busLines, DWELL, type Line } from "./bus";
 import { nearestOnLine, noise, type Point } from "./geo";
 import type { Navigation } from "./navigation";
 import type { Edge, RoadGraph } from "./roads";
-import { JUNCTION, light, roadAlong, STOP } from "./signals";
+import { approaches, light, type Approach } from "./signals";
 import { elevation } from "./terrain";
 import { PATROL, Vehicle } from "./vehicles";
 
@@ -136,7 +136,7 @@ export class Traffic {
   onExplode: (vehicle: Vehicle) => void = () => {};
   /** Clock of the traffic light. */
   seconds = 0;
-  private signal: number;
+  private signals: Map<Edge, Approach>;
   private spawnClock = 0;
   private filled = false;
   private quiet = 1.5;
@@ -155,7 +155,7 @@ export class Traffic {
     private nav: Navigation,
   ) {
     this.lines = busLines(graph);
-    this.signal = graph.nodes.findIndex((p) => gap(p, JUNCTION) < 1);
+    this.signals = approaches(graph);
     // Deterministic parked vehicles: half on the pavement, never in the lane.
     let since = 0;
     for (const e of graph.edges) {
@@ -627,9 +627,11 @@ export class Traffic {
     }
     target = Math.min(target, v.spec.maxSpeed);
     let waiting = false;
-    if (d.edge.to === this.signal) {
-      const shown = light(roadAlong(d.edge.dir), this.seconds);
-      const room = d.edge.length - d.t - STOP - v.spec.length / 2 - 0.4;
+    const signal = this.signals.get(d.edge);
+    // Those who turn off before the light need not wait for it.
+    if (signal && (signal.left < 0 || (d.next && this.signals.has(d.next)))) {
+      const shown = light(signal.road, this.seconds);
+      const room = d.edge.length - d.t + signal.left - v.spec.length / 2 - 0.4;
       // On yellow, only those who can brake gently.
       waiting =
         room > -1.5 &&

@@ -575,8 +575,56 @@ async function boot() {
     pace = 0;
     camPitch = 0.17;
   }
+  /** Post offices are joined at the back: in by one door, out by any other. */
+  const offices = world.posts.map(({ place, a, b, p }) => {
+    const l = gap(a, b);
+    const out: Point = [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
+    return {
+      town: place.group === "Fiesse e Cadimarco" ? "Fiesse" : "Gambara",
+      door: p,
+      step: [p[0] + out[0], p[1] + out[1]] as Point,
+      heading: Math.atan2(out[0], out[1]),
+    };
+  });
+  type Office = (typeof offices)[number];
+  let inside: Office | null = null;
+  function officeNear(): Office | null {
+    if (car || flying || stunned) return null;
+    const near = Math.min(
+      REACH,
+      reachable()?.distance(position) ?? REACH,
+      heli.distance(position),
+    );
+    return offices.find((o) => gap(o.door, position) < near) ?? null;
+  }
+  function enterOffice(office: Office) {
+    if (cycling) toggleBike();
+    inside = office;
+    halt();
+    releasePointer();
+    element("post-title").textContent = `Poste di ${office.town}`;
+    postDialog.showModal();
+    // The way to the other town is the one people come in for.
+    for (const button of postDialog.querySelectorAll("button"))
+      if (button.dataset.town !== office.town) button.focus();
+  }
+  function leaveOffice(town: string) {
+    const office = offices.find((o) => o.town === town);
+    if (!inside || !office) return;
+    if (office !== inside) {
+      teleport(office.step);
+      notify(`Benvenuto a ${town}`);
+    }
+    position = [...office.step];
+    heading = camYaw = office.heading;
+    inside = null;
+    postDialog.close();
+    void lockPointer();
+  }
   function enterOrExit() {
     if (stunned) return;
+    const office = officeNear();
+    if (office) return enterOffice(office);
     if (flying) alight();
     else if (!car && heliNear()) board();
     else if (car) {
@@ -648,6 +696,8 @@ async function boot() {
   const keys = new Set<string>();
   const menu = element<HTMLDialogElement>("menu");
   const mapDialog = element<HTMLDialogElement>("map-dialog");
+  const postDialog = element<HTMLDialogElement>("post");
+  const busy = () => menu.open || mapDialog.open || postDialog.open;
   const down = (...codes: string[]) => Number(codes.some((c) => keys.has(c)));
   const coarse = matchMedia("(pointer: coarse)").matches;
   async function lockPointer() {
@@ -671,13 +721,13 @@ async function boot() {
     sound.setEngine(null);
   }
   function resume() {
-    if (menu.open || mapDialog.open) return;
+    if (busy()) return;
     paused = false;
     started = true;
     canvas.focus({ preventScroll: true });
   }
   function openMenu() {
-    if (menu.open || mapDialog.open) return;
+    if (busy()) return;
     halt();
     releasePointer();
     element("play").textContent = started ? "Riprendi" : "Gioca";
@@ -690,6 +740,9 @@ async function boot() {
   };
   menu.addEventListener("close", resume);
   mapDialog.addEventListener("close", resume);
+  postDialog.addEventListener("close", resume);
+  for (const button of postDialog.querySelectorAll("button"))
+    button.onclick = () => leaveOffice(button.dataset.town!);
   const actions: Record<string, () => void> = {
     KeyF: enterOrExit,
     KeyB: toggleBike,
@@ -995,6 +1048,7 @@ async function boot() {
     if (flying) return height > 0.2 ? "" : "Spazio · Decolla    F · Scendi";
     if (car?.kind === "cannone") return "Spazio · Spara    Mouse · Mira";
     if (car) return goal || delivered ? "" : "T · Fai una consegna e guadagna";
+    if (officeNear()) return "F · Entra: Poste Italiane";
     if (heliNear()) return "F · Sali: Elicottero";
     const near = reachable();
     return near ? `F · Sali: ${near.name}` : "";

@@ -180,15 +180,27 @@ export function addShops(
       0.07,
     );
     const y = tall + 0.08;
+    const post = place.type === "post";
     signs.add(
-      place.name,
+      post ? "Poste Italiane" : place.name,
       w,
       t,
       y,
       Math.min(w.length - 0.2, 4.4),
       lift,
       kind.sign!,
+      undefined,
+      undefined,
+      post ? "#1c3f94" : undefined,
     );
+    if (post) {
+      // Letterbox by the door.
+      const k = t + half + 0.5 < w.length ? 1 : -1;
+      const u = t + k * (half + 0.25);
+      w.slab([u - 0.2, u + 0.2, 0.75, 1.4], 0.26, "#c8281e");
+      w.slab([u - 0.23, u + 0.23, 1.4, 1.47], 0.3, "#a81f17");
+      w.slab([u - 0.14, u + 0.14, 1.24, 1.28], 0.27, "#2a2624");
+    }
     if (place.type === "computer")
       w.slab([t - half, t + half, y + 0.5, y + 0.62], 1.5, "#e8e4d8");
     if (!kind.awning) continue;

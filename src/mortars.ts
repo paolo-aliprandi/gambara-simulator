@@ -15,9 +15,9 @@ export const MORTARS: Point[] = [
 /** How far from the station a helicopter is shot at. */
 export const RANGE = 650;
 const HEADING = Math.PI;
-const SPEED = 42,
+const SPEED = 54,
   /** Radians per second: tight turns shake them off. */
-  AGILITY = 1.25,
+  AGILITY = 1,
   LIFE = 14,
   /** Straight up at first, clear of the roofs. */
   CLIMB = 0.9,

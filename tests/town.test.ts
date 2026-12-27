@@ -13,6 +13,7 @@ import {
 import { Navigation } from "../src/navigation";
 import { MeshBuilder } from "../src/mesh";
 import { landmarkStyle } from "../src/landmarks";
+import { DEPOT_BUSES } from "../src/depot";
 import { assemble } from "../src/fiesse";
 import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
@@ -27,7 +28,7 @@ import { roundabouts } from "../src/roundabouts";
 import { PHARMACY_CARS } from "../src/parking";
 import { CAFFE, LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
-import { JUNCTION, light, roadAlong, STOP } from "../src/signals";
+import { approaches, JUNCTIONS, light } from "../src/signals";
 import { STATION, Traffic } from "../src/traffic";
 import { arrival, busLines, stopNear } from "../src/bus";
 import { BREDA, HEDGES } from "../src/parks";
@@ -280,45 +281,50 @@ test("the companies stand on their own buildings", () => {
   }
 });
 
-test("traffic waits at the red light and moves on with the green", () => {
+test("traffic waits at both red lights and moves on with the green", () => {
   for (let t = 0; t < 80; t += 0.5)
     assert.ok([light("main", t), light("cross", t)].includes("red"), `${t}`);
   const data = gambara();
   loadTerrain(data.terrain);
   const graph = new RoadGraph(data.features);
-  const traffic = new Traffic(new Scene(), graph, new Navigation(data));
-  // Greetings are drawn on a canvas.
-  Object.assign(traffic, { quiet: Infinity });
-  const signal = graph.nodes.findIndex(
-    (p) => Math.hypot(p[0] - JUNCTION[0], p[1] - JUNCTION[1]) < 1,
-  );
+  const nav = new Navigation(data);
+  const signals = approaches(graph);
   type Driver = {
     edge: (typeof graph.edges)[number];
     t: number;
     speed: number;
   };
-  const drivers = (traffic as unknown as { drivers: Driver[] }).drivers;
-  const before = new Map<Driver, number>();
-  let waited = 0,
-    crossed = 0;
-  for (let i = 0; i < 6000; i++) {
-    traffic.seconds = i / 20;
-    traffic.update(1 / 20, { position: [-160, -20], speed: 0 } as never, 200);
-    for (const d of drivers) {
-      const room =
-        d.edge.to === signal ? d.edge.length - d.t - STOP : -Infinity;
-      const last = before.get(d) ?? -Infinity;
-      const shown = light(roadAlong(d.edge.dir), traffic.seconds);
-      if (last > 0 && room <= 0 && room > -5) {
-        assert.notEqual(shown, "red", `through the red at ${i / 20} s`);
-        crossed++;
+  for (const { p } of JUNCTIONS) {
+    const traffic = new Traffic(new Scene(), graph, nav);
+    // Greetings are drawn on a canvas.
+    Object.assign(traffic, { quiet: Infinity });
+    const drivers = (traffic as unknown as { drivers: Driver[] }).drivers;
+    const before = new Map<Driver, number>();
+    let waited = 0,
+      crossed = 0;
+    for (let i = 0; i < 6000; i++) {
+      traffic.seconds = i / 20;
+      const player = { position: [p[0] - 12, p[1] + 12], speed: 0 };
+      traffic.update(1 / 20, player as never, 200);
+      for (const d of drivers) {
+        const signal = signals.get(d.edge);
+        const room =
+          signal?.junction === p
+            ? d.edge.length - d.t + signal.left
+            : -Infinity;
+        const last = before.get(d) ?? -Infinity;
+        const shown = signal && light(signal.road, traffic.seconds);
+        if (last > 0 && room <= 0 && room > -5) {
+          assert.notEqual(shown, "red", `through the red at ${p}, ${i / 20} s`);
+          crossed++;
+        }
+        if (shown === "red" && room > 0 && room < 8 && d.speed < 0.2) waited++;
+        before.set(d, room);
       }
-      if (shown === "red" && room > 0 && room < 8 && d.speed < 0.2) waited++;
-      before.set(d, room);
     }
+    assert.ok(waited > 20, `${waited} waiting at ${p}`);
+    assert.ok(crossed > 5, `${crossed} crossing at ${p}`);
   }
-  assert.ok(waited > 20, `${waited} waiting`);
-  assert.ok(crossed > 5, `${crossed} crossing`);
 });
 
 test("a patrol leaves the station now and then, one at a time", () => {
@@ -533,6 +539,7 @@ test("the sign of a stop tells when the bus really comes", () => {
     const told: number[] = [];
     let came = 0;
     for (let i = 0; i < 400 * 20 && !came; i++) {
+      traffic.seconds = i / 20;
       traffic.update(1 / 20, { position: p, speed: 0 } as never, 0);
       const bus = traffic.nextBus(p);
       assert.ok(bus, `${name}: always announced`);
@@ -793,4 +800,26 @@ test("a fast car takes off over a rise, a slow one does not", () => {
   };
   assert.ok(leap(30) > 1);
   assert.ok(leap(8) < 0.05);
+});
+
+test("every coach in the depot has its place and a way out to the road", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  const traffic = new Traffic(new Scene(), new RoadGraph(data.features), nav);
+  for (const bus of DEPOT_BUSES)
+    assert.ok(traffic.park(...bus), `bus at ${bus[2]}`);
+  const gate = nav.move([2952, 2770], -1.8, 28, 0.9);
+  assert.ok(gate[1] > 2796, `stopped at ${gate}`);
+});
+
+test("both towns have a post office with a free doorstep", () => {
+  const data = gambara();
+  const posts = planShops(data, new Navigation(data)).filter(
+    (f) => f.place.type === "post",
+  );
+  assert.deepEqual(
+    posts.map((f) => f.place.name),
+    ["Poste Italiane", "Poste Italiane di Fiesse"],
+  );
 });

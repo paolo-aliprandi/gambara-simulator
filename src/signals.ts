@@ -4,12 +4,9 @@ import type { Point } from "./geo";
 import { MeshBuilder } from "./mesh";
 import { Prop } from "./monuments";
 import type { Navigation } from "./navigation";
+import type { Edge, RoadGraph } from "./roads";
 import { elevation } from "./terrain";
 
-/** Via Monte Grappa and Via Montello across the SP64. */
-export const JUNCTION: Point = [-148.3, -30];
-/** Where drivers wait, measured from the middle of the junction. */
-export const STOP = 9;
 export type Light = "green" | "yellow" | "red";
 type Road = "cross" | "main";
 const GREEN = 14,
@@ -25,19 +22,84 @@ export function light(road: Road, seconds: number): Light {
 export const roadAlong = ([x, z]: Point): Road =>
   Math.abs(x) > Math.abs(z) ? "main" : "cross";
 
-type Arm = { out: Point; half: number; road: Road };
-const arm = (to: Point, width: number): Arm => {
-  const [x, z] = [to[0] - JUNCTION[0], to[1] - JUNCTION[1]];
-  const l = Math.hypot(x, z);
-  const out: Point = [x / l, z / l];
-  return { out, half: width / 2, road: roadAlong(out) };
+type Arm = {
+  out: Point;
+  half: number;
+  road: Road;
+  /** Where drivers wait, measured from the middle of the junction. */
+  stop: number;
 };
-const ARMS = [
-  arm([-163.1, -58.1], 6.6),
-  arm([-73.4, 102.1], 7),
-  arm([-55.2, -60.5], 8.6),
-  arm([-225, -4.9], 8),
+type Junction = { p: Point; arms: Arm[] };
+const junction = (
+  p: Point,
+  arms: [to: Point, width: number, stop: number][],
+): Junction => ({
+  p,
+  arms: arms.map(([to, width, stop]) => {
+    const [x, z] = [to[0] - p[0], to[1] - p[1]];
+    const l = Math.hypot(x, z);
+    const out: Point = [x / l, z / l];
+    return { out, half: width / 2, road: roadAlong(out), stop };
+  }),
+});
+export const JUNCTIONS = [
+  // Via Monte Grappa and Via Montello across the SP64
+  junction(
+    [-148.3, -30],
+    [
+      [[-163.1, -58.1], 6.6, 9],
+      [[-73.4, 102.1], 7, 9],
+      [[-55.2, -60.5], 8.6, 9],
+      [[-225, -4.9], 8, 9],
+    ],
+  ),
+  // Cadimarco: the roads from Fiesse and from Gambara meet on the way to Asola
+  junction(
+    [4793.1, 2780.1],
+    [
+      [[4779.8, 2781.6], 8, 15],
+      [[4813.7, 2777.9], 8, 14],
+      [[4784, 2744.4], 10, 18],
+      [[4813.4, 2849.2], 9, 17],
+    ],
+  ),
 ];
+
+export type Approach = {
+  junction: Point;
+  road: Road;
+  /** From the end of the edge to the stop line; negative if beyond it. */
+  left: number;
+};
+/** How far ahead of a light drivers take notice, enough to brake gently. */
+const SIGHT = 60;
+/** The stretches of road that lead to a light, however finely they are cut. */
+export function approaches(graph: RoadGraph): Map<Edge, Approach> {
+  const found = new Map<Edge, Approach>();
+  for (const { p, arms } of JUNCTIONS) {
+    const middle = graph.nodes.findIndex(
+      (q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1,
+    );
+    if (middle < 0) continue;
+    const visit = (edge: Edge, arm: Arm, left: number) => {
+      if (!edge.allowed || found.has(edge)) return;
+      found.set(edge, { junction: p, road: arm.road, left });
+      if (left + edge.length > SIGHT) return;
+      for (const back of graph.out[edge.from]) {
+        if (back.to === edge.to || back.to === middle) continue;
+        const before = graph.out[back.to].find((e) => e.to === edge.from);
+        if (before) visit(before, arm, left + edge.length);
+      }
+    };
+    for (const out of graph.out[middle]) {
+      const along = (a: Arm) => a.out[0] * out.dir[0] + a.out[1] * out.dir[1];
+      const arm = arms.reduce((a, b) => (along(b) > along(a) ? b : a));
+      const last = graph.out[out.to].find((e) => e.to === middle);
+      if (last) visit(last, arm, -arm.stop);
+    }
+  }
+  return found;
+}
 const LAMPS: Record<
   string,
   { color: string; on: (l: Light, o: Light) => boolean }
@@ -65,9 +127,10 @@ export function addSignals(
     heading: number,
     [x, y, z]: [number, number, number],
     r: number,
+    ground: number,
   ) => {
     const { mesh } = lamps.find((l) => l.road === road && l.name === name)!;
-    mesh.lift = elevation(JUNCTION);
+    mesh.lift = ground;
     const layers = { plain: mesh } as Layers;
     new Prop(layers, p, heading).bar(
       [x, y, z],
@@ -78,14 +141,16 @@ export function addSignals(
       12,
     );
   };
-  for (const { out, half, road } of ARMS) {
+  for (const { p, out, half, road, stop } of JUNCTIONS.flatMap((j) =>
+    j.arms.map((a) => ({ ...a, p: j.p })),
+  )) {
     const right: Point = [out[1], -out[0]];
     const spot = (s: number, d: number): Point => [
-      JUNCTION[0] + right[0] * s + out[0] * d,
-      JUNCTION[1] + right[1] * s + out[1] * d,
+      p[0] + right[0] * s + out[0] * d,
+      p[1] + right[1] * s + out[1] * d,
     ];
     marks.ribbon(
-      [spot(0.15, STOP), spot(half - 0.3, STOP)],
+      [spot(0.15, stop), spot(half - 0.3, stop)],
       0.45,
       "#f1efe8",
       false,
@@ -93,12 +158,12 @@ export function addSignals(
     const heading = Math.atan2(out[0], out[1]);
     // As close to the stop line as the houses allow.
     let base: Point | null = null;
-    for (const d of [STOP - 0.6, STOP - 1.8, STOP + 0.8, STOP + 2, STOP - 3])
+    for (const d of [stop - 0.6, stop - 1.8, stop + 0.8, stop + 2, stop - 3])
       for (const s of [0.7, 0.45, 0.25])
         if (!base && nav.isFree(spot(half + s, d), 0.12))
           base = spot(half + s, d);
     if (!base) continue;
-    const ground = elevation(JUNCTION);
+    const ground = elevation(p);
     const layers = at(base);
     for (const b of Object.values(layers)) b.lift = ground;
     const m = new Prop(layers, base, heading);
@@ -116,7 +181,7 @@ export function addSignals(
         );
       ["green", "yellow", "red"].forEach((name, i) => {
         const h = y + (0.18 + i * 0.345) * big;
-        lens(road, name, base!, heading, [x, h, z + 0.13], 0.125 * big);
+        lens(road, name, base!, heading, [x, h, z + 0.13], 0.125 * big, ground);
         m.box(x, h + 0.12 * big, z + 0.21, 0.3 * big, 0.03, 0.18, "#1f3a2d");
       });
     };
@@ -133,8 +198,24 @@ export function addSignals(
     }
     // For people on foot, across this road.
     m.box(0.02, 2.15, -0.25, 0.26, 0.62, 0.22, "#1f3a2d");
-    lens(road, "walk", base, heading + Math.PI / 2, [0.25, 2.31, 0.14], 0.09);
-    lens(road, "wait", base, heading + Math.PI / 2, [0.25, 2.6, 0.14], 0.09);
+    lens(
+      road,
+      "walk",
+      base,
+      heading + Math.PI / 2,
+      [0.25, 2.31, 0.14],
+      0.09,
+      ground,
+    );
+    lens(
+      road,
+      "wait",
+      base,
+      heading + Math.PI / 2,
+      [0.25, 2.6, 0.14],
+      0.09,
+      ground,
+    );
     nav.addObstacle(base, 0.12);
   }
   const lit = lamps.map(({ road, name, mesh }) => {

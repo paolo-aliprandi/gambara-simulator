@@ -27,6 +27,7 @@ import {
   type At,
 } from "./street";
 import { elevation } from "./terrain";
+import { DEPOT_BUSES } from "./depot";
 import type { WorldData } from "./types";
 import { addWorks } from "./works";
 
@@ -47,6 +48,7 @@ export const PARKED: [VehicleKind, string, Point, number, boolean?][] = [
   ...PHARMACY_CARS,
   // School bus
   ["furgone", "#e9b52a", [-262, 24], Math.PI / 2],
+  ...DEPOT_BUSES,
 ];
 
 const BRICKWORK = "#cf9c7c";

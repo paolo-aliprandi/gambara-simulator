@@ -60,7 +60,7 @@
         </div>
         <div>
           <button class="arm" data-press="Space">Spara</button>
-          <button data-press="KeyF" aria-label="Sali o scendi">F</button>
+          <button data-press="KeyF" aria-label="Sali, scendi o entra">F</button>
           <button data-press="KeyB">Bici</button>
           <button data-hold="KeyS" aria-label="Indietro">▼</button>
           <button data-hold="KeyW" aria-label="Avanti">▲</button>
@@ -92,7 +92,7 @@
           </div>
           <div>
             <dt>F</dt>
-            <dd>sali e scendi</dd>
+            <dd>sali, scendi, entra in posta</dd>
           </div>
           <div>
             <dt>Shift</dt>
@@ -156,6 +156,35 @@
             >; dati ritagliati, semplificati e convertiti in 3D.
           </p>
         </details>
+      </dialog>
+
+      <dialog id="post" class="post" aria-labelledby="post-title">
+        <svg viewBox="0 0 480 230" aria-hidden="true">
+          <path fill="#efe7d2" d="M0 0h480v230H0z" />
+          <path fill="#cbbd9f" d="M0 178h480v52H0z" />
+          <path fill="#f0cf3a" d="M0 26h480v34H0z" />
+          <text x="240" y="51">Poste Italiane</text>
+          <g fill="#9fc0c9" stroke="#fff" stroke-width="5">
+            <path d="M40 78h112v62H40zM184 78h112v62H184zM328 78h112v62H328z" />
+          </g>
+          <g fill="#2f4a6d">
+            <path d="M76 140v-16q20-14 40 0v16zM220 140v-16q20-14 40 0v16z" />
+          </g>
+          <g fill="#e0ab86">
+            <circle cx="96" cy="105" r="12" />
+            <circle cx="240" cy="105" r="12" />
+          </g>
+          <path fill="#1c3f94" d="M20 146h440v44H20z" />
+          <path fill="#f6f1e2" d="M12 138h456v12H12z" />
+          <path fill="#c8281e" d="M416 166h32v44h-32z" />
+          <path fill="#2a2624" d="M421 174h22v4h-22z" />
+        </svg>
+        <div>
+          <h2 id="post-title">Poste</h2>
+          <p>Prego, numero 47! In che paese vuoi uscire?</p>
+          <button class="primary" data-town="Gambara">Gambara</button>
+          <button class="primary" data-town="Fiesse">Fiesse</button>
+        </div>
       </dialog>
 
       <dialog id="map-dialog" class="map-dialog" aria-label="Mappa del comune">

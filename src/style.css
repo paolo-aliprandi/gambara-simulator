@@ -284,6 +284,39 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 
+.post {
+  width: min(480px, calc(100% - 24px));
+  padding: 0;
+  background: rgba(29, 36, 32, 0.96);
+  border-radius: 6px;
+}
+.post svg {
+  display: block;
+  width: 100%;
+}
+.post text {
+  font:
+    700 23px system-ui,
+    sans-serif;
+  fill: #1c3f94;
+  text-anchor: middle;
+}
+.post div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 18px 20px 20px;
+}
+.post h2,
+.post p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.post button {
+  min-height: 52px;
+  font-size: 20px;
+}
+
 .map-dialog {
   width: 100vw;
   height: 100dvh;

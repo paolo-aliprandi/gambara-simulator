@@ -4,6 +4,7 @@ import test from "node:test";
 import * as THREE from "three";
 import { carve, Effects } from "../src/damage";
 import type { Point } from "../src/geo";
+import { TOP } from "../src/helicopter";
 import { Missiles, MORTARS } from "../src/mortars";
 import { Navigation } from "../src/navigation";
 import { Police } from "../src/police";
@@ -235,4 +236,6 @@ test("missiles hit a helicopter in a straight line, not one that turns", () => {
   const dodged = fly(2, 1.1);
   assert.ok(dodged.fired > 2);
   assert.ok(dodged.hits < dodged.fired / 2, `${dodged.hits}/${dodged.fired}`);
+  const outrun = fly(2, 0, TOP);
+  assert.ok(outrun.fired > 0 && outrun.hits === 0, "flat out it gets away");
 });
