@@ -24,6 +24,14 @@ npm run test:browser
 
 I test nel browser usano Playwright; vedi `playwright.config.ts`.
 
+## Pubblicazione
+
+```sh
+npm run deploy
+```
+
+Compila il gioco e lo pubblica su Cloudflare Pages, nel progetto `gambara-simulator`. Serve un accesso con `npx wrangler login`.
+
 ## Dati
 
 I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) servono anche gli estratti regionali in `data/`, che non sono inclusi per dimensione.
