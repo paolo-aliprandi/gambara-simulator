@@ -33,7 +33,16 @@ import { arrival, busLines, stopNear } from "../src/bus";
 import { BREDA, HEDGES } from "../src/parks";
 import { addDitches } from "../src/ditches";
 import { GEESE } from "../src/geese";
-import { elevation, loadTerrain } from "../src/terrain";
+import { Vehicle } from "../src/vehicles";
+import {
+  bed,
+  elevation,
+  isRaised,
+  KERB,
+  loadPavements,
+  loadTerrain,
+  onPavement,
+} from "../src/terrain";
 import type { WorldData } from "../src/types";
 
 const box = (x: number, z: number, w: number, d: number): Point[] => [
@@ -732,4 +741,56 @@ test("the road from Gambara to Fiesse is open and even across the border", () =>
     }
   }
   assert.ok(crossed > 500, "it ends in Fiesse");
+});
+
+test("pavements stand above the street, and only they do", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  loadPavements(data.features);
+  let checked = 0;
+  for (const f of data.features.filter(isRaised))
+    for (const polygon of f.polygons!)
+      for (const [x, z] of polygon[0].slice(0, 4))
+        for (const p of [
+          [x + 0.4, z],
+          [x - 0.4, z],
+          [x, z + 0.4],
+          [x, z - 0.4],
+        ] as [number, number][]) {
+          if (!pointInPolygon(p, polygon)) continue;
+          assert.ok(onPavement(p), `${f.id} at ${p}`);
+          assert.ok(Math.abs(elevation(p) - bed(p) - KERB) < 1e-9);
+          checked++;
+        }
+  assert.ok(checked > 400);
+  // Middle of the carriageway in Via Montello
+  assert.equal(onPavement([-50, 160]), false);
+  loadPavements([]);
+});
+
+test("a fast car takes off over a rise, a slow one does not", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const graph = new RoadGraph(data.features);
+  const leap = (speed: number) => {
+    let top = 0;
+    for (const e of graph.edges) {
+      if (!e.traffic || Math.hypot(e.a[0] - 781, e.a[1] - 728) > 2) continue;
+      const car = new Vehicle(
+        "berlina",
+        "#fff",
+        [...e.a],
+        Math.atan2(e.dir[0], e.dir[1]),
+      );
+      car.motion.speed = speed;
+      for (let t = 0; t < e.length; t += speed / 60) {
+        car.motion.position = [e.a[0] + e.dir[0] * t, e.a[1] + e.dir[1] * t];
+        car.sync(1 / 60);
+        top = Math.max(top, car.air);
+      }
+    }
+    return top;
+  };
+  assert.ok(leap(30) > 1);
+  assert.ok(leap(8) < 0.05);
 });

@@ -13,8 +13,9 @@ import { noise, type Point } from "./geo";
 import { MeshBuilder, type V3 } from "./mesh";
 import { Prop } from "./monuments";
 import type { Layers } from "./buildings";
-import { elevation } from "./terrain";
+import { bed, elevation } from "./terrain";
 
+const GRAVITY = 9.8;
 const GLASS = "#3d5560",
   DARK = "#2c3030";
 const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -365,6 +366,15 @@ export class Vehicle {
   recoil = 0;
   private wheels: { mesh: THREE.Mesh; radius: number; front: boolean }[] = [];
   private spin = 0;
+  /** Height above the ground after a bump. */
+  air = 0;
+  /** Vertical speed of the last landing, until somebody asks. */
+  private bump = 0;
+  private climb = 0;
+  private pitch = 0;
+  private last: { at: Point; ground: number; street: number } | null = null;
+  /** Height of the pavement under the front and the back. */
+  private kerbs = [0, 0];
   private shell: THREE.Mesh;
   /** From 0, intact, to 1, a wreck. */
   damage = 0;
@@ -510,18 +520,60 @@ export class Vehicle {
       mine.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1.65 * SCALE),
     );
   }
+  get airborne() {
+    return this.air > 0.05;
+  }
+  /** How hard it has just come down, or 0. */
+  landing() {
+    const { bump } = this;
+    this.bump = 0;
+    return bump;
+  }
+  /** Leaves the ground when that falls away faster than the vehicle does. */
+  private hop(dt: number, ground: number, street: number) {
+    const at: Point = [...this.position];
+    const { last } = this;
+    this.last = { at, ground, street };
+    if (
+      !dt ||
+      !last ||
+      Math.hypot(at[0] - last.at[0], at[1] - last.at[1]) > 5
+    ) {
+      this.air = this.climb = 0;
+      return;
+    }
+    const fall = this.climb - GRAVITY * dt;
+    const y = last.ground + this.air + fall * dt;
+    if (y > ground + 0.01 && (this.air || Math.abs(this.motion.speed) > 5)) {
+      this.air = y - ground;
+      this.climb = fall;
+      return;
+    }
+    if (this.air > 0.05)
+      this.bump = Math.max(0, (street - last.street) / dt - fall);
+    this.air = 0;
+    // Kerbs do not count: they would throw it up at every pavement.
+    this.climb = Math.max(-6, Math.min(9, (street - last.street) / dt));
+  }
   sync(dt: number) {
     const m = this.motion;
     const axle = 1.3 * SCALE;
-    const front = elevation(this.world(0, axle)),
-      back = elevation(this.world(0, -axle));
-    this.group.position.set(m.position[0], (front + back) / 2, m.position[1]);
-    this.group.rotation.set(
-      Math.atan2(back - front, 2 * axle),
-      m.heading,
-      0,
-      "YXZ",
-    );
+    const ease = dt ? 1 - Math.exp(-20 * dt) : 1;
+    const [front, back] = [axle, -axle].map((along, i) => {
+      const p = this.world(0, along);
+      const ground = bed(p);
+      // Up and down the kerbs without a jolt.
+      this.kerbs[i] += (elevation(p) - ground - this.kerbs[i]) * ease;
+      return ground + this.kerbs[i];
+    });
+    const ground = (front + back) / 2;
+    this.hop(dt, ground, ground - (this.kerbs[0] + this.kerbs[1]) / 2);
+    this.group.position.set(m.position[0], ground + this.air, m.position[1]);
+    const pitch = Math.atan2(back - front, 2 * axle);
+    // In the air the nose comes down little by little.
+    this.pitch +=
+      (pitch - this.pitch) * (this.airborne ? 1 - Math.exp(-2 * dt) : 1);
+    this.group.rotation.set(this.pitch, m.heading, 0, "YXZ");
     this.recoil *= Math.exp(-6 * dt);
     this.body.position.z = -this.recoil / SCALE;
     this.spin += m.speed * dt;

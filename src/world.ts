@@ -32,7 +32,16 @@ import { MeshBuilder, textSprite } from "./mesh";
 import { hash, type Navigation } from "./navigation";
 import { roadWidth } from "./roads";
 import { addSignals } from "./signals";
-import { banked, CANNON, elevation, raised, surveyed } from "./terrain";
+import { Pavements } from "./pavements";
+import {
+  banked,
+  bed,
+  CANNON,
+  elevation,
+  isRaised,
+  raised,
+  surveyed,
+} from "./terrain";
 import * as textures from "./textures";
 import { TOWN_DOORS } from "./town";
 import type { Feature, WorldData } from "./types";
@@ -262,7 +271,7 @@ export function createWorld(
   const layer = (map: THREE.Texture | null, metres: number) => {
     const builder = new MeshBuilder(),
       renderOrder = order++;
-    builder.drape = elevation;
+    builder.drape = bed;
     return Object.assign(builder, {
       finish() {
         if (builder.empty) return;
@@ -293,6 +302,7 @@ export function createWorld(
     asphalt = layer(tarmac, 9),
     kerbs = layer(null, 1),
     marks = layer(tarmac, 9);
+  const pavements = new Pavements((p) => nav.heightAt(p) > 0);
   const E = 12000;
   // Tiles near the municipality, so that no side strides across the relief.
   const rim = [-E, ...Array.from({ length: 50 }, (_, i) => (i - 20) * 200), E];
@@ -320,7 +330,7 @@ export function createWorld(
 
   // Built-up ground, in full: the churchyard, its banks and the bridges.
   const cover = new MeshBuilder();
-  cover.lift = (p) => elevation(p) - 0.06;
+  cover.lift = (p) => bed(p) - 0.06;
   const fill = (x: number, z: number, side: number) => {
     const inside = [
       [x, z],
@@ -343,6 +353,9 @@ export function createWorld(
   };
   for (let x = 436; x < 520; x += 0.5)
     for (let z = -4; z < 50; z += 0.5) fill(x, z, 0.5);
+  // Decks follow the road: a straight chord would hide the dips in it.
+  // Deep enough to clear the road, and still above the water.
+  cover.drape = (p) => bed(p) - 0.3;
   for (const [a, b, width] of decks(data))
     cover.ribbon([a, b], width, "#fff", false);
 
@@ -478,6 +491,26 @@ export function createWorld(
   solid.renderOrder = order++;
   solid.matrixAutoUpdate = false;
   scene.add(solid);
+  // Unlike the street, these have thickness.
+  for (const [builder, map, metres] of [
+    [pavements.top, cobble, 1.6],
+    [pavements.kerbs, null, 1],
+  ] as const) {
+    const mesh = new THREE.Mesh(
+      builder.build(metres),
+      new THREE.MeshLambertMaterial({
+        vertexColors: true,
+        map,
+        // The kerb lies on the edge of the paving.
+        polygonOffset: !map,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -4,
+      }),
+    );
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    scene.add(mesh);
+  }
   const covered = new THREE.Mesh(
     cover.build(),
     new THREE.MeshBasicMaterial({ colorWrite: false }),
@@ -495,7 +528,7 @@ export function createWorld(
     const first = order;
     order += 3;
     holes.drape = elevation;
-    surface.drape = (p) => elevation(p) - DEEP;
+    surface.drape = (p) => bed(p) - DEEP;
     const inside = {
       vertexColors: true,
       stencilWrite: true,
@@ -555,7 +588,7 @@ export function createWorld(
           ];
           for (let k = 0; k < n; k++) {
             const [s, e] = [at(k), at(k + 1)];
-            const [g, h] = [elevation(s), elevation(e)];
+            const [g, h] = [bed(s), bed(e)];
             channels.banks.quad(
               [s[0], g - DEEP - 0.1, s[1]],
               [e[0], h - DEEP - 0.1, e[1]],
@@ -580,7 +613,7 @@ export function createWorld(
           continue;
         const r = 0.28 + noise(z, x, 6) * 0.22;
         if (nearestOnLine(p, ring).distance < r) continue;
-        const y = elevation(p) - DEEP + 0.04;
+        const y = bed(p) - DEEP + 0.04;
         const color = ["#7fa35c", "#6a9150", "#93b06a"][
           Math.floor(noise(x, z, 8) * 3)
         ];
@@ -633,18 +666,20 @@ export function createWorld(
         asphalt.cap([ROUND_END], 0, "#cfcabb");
       } else if (STONE.has(kind)) {
         // Porphyry in the historic centre, concrete blocks further out.
-        stone.cap(
-          polygon,
-          0,
+        const color =
           f.tags.tint ??
-            (PLATFORM.has(f.id)
-              ? "#d2cfc6"
-              : kind === "square"
-                ? "#c39a88"
-                : central
-                  ? "#bfa294"
-                  : "#c3bdb0"),
-        );
+          (PLATFORM.has(f.id)
+            ? "#d2cfc6"
+            : kind === "square"
+              ? "#c39a88"
+              : central
+                ? "#bfa294"
+                : "#c3bdb0");
+        if (isRaised(f)) {
+          pavements.add(polygon, color);
+          continue;
+        }
+        stone.cap(polygon, 0, color);
         if (kind === "pavement") kerbs.ribbon(ring, 0.16, "#dad4c6", false);
       } else if (kind === "verge" || kind === "gravel" || kind === "path")
         paths.cap(polygon, 0, SURFACES[kind]);

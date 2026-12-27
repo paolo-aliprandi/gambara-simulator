@@ -1,4 +1,11 @@
-import { nearestOnLine, pointInRing, type Point } from "./geo";
+import {
+  nearestOnLine,
+  pointInPolygon,
+  pointInRing,
+  type Point,
+  type Polygon,
+} from "./geo";
+import type { Feature } from "./types";
 
 /** Surveyed ground heights on a regular grid, in centimetres above `level`. */
 export type Terrain = {
@@ -188,7 +195,7 @@ export function surveyed(p: Point): number {
 export const terrace = () => (grid ? CHURCHYARD.top - grid.level : 0);
 
 /** Whether p stands on something built up, with a drop at its edge. */
-export const raised = (p: Point) => elevation(p) - surveyed(p) > 0.1;
+export const raised = (p: Point) => bed(p) - surveyed(p) > 0.1;
 
 /** Whether p is on the churchyard or on its banks, but not on the steps. */
 export function banked(p: Point): boolean {
@@ -200,8 +207,67 @@ export function banked(p: Point): boolean {
   });
 }
 
+/** How far pavements stand above the street. */
+export const KERB = 0.12;
+/** Pavements that are drawn, or stand on something, of their own. */
+const LEVEL = new Set([
+  "cannon-pavement",
+  "fante",
+  "kiosks",
+  "ostello",
+  // Footbridges over the moat
+  "w19",
+  "w148",
+  "w268",
+  "w278",
+  "w289",
+]);
+const CELL = 8;
+let walks = new Map<string, Polygon[]>();
+export const isRaised = (f: Feature) =>
+  f.kind === "surface" && f.tags.surface === "pavement" && !LEVEL.has(f.id);
+
+/** From now on `elevation` includes the pavements among these. */
+export function loadPavements(features: Feature[]) {
+  walks = new Map();
+  for (const f of features) {
+    if (!isRaised(f)) continue;
+    for (const polygon of f.polygons ?? []) {
+      const cells = new Set<string>();
+      const [xs, zs] = [0, 1].map((k) => polygon[0].map((p) => p[k]));
+      const cell = (n: number) => Math.floor(n / CELL);
+      for (let x = cell(Math.min(...xs)); x <= cell(Math.max(...xs)); x++)
+        for (let z = cell(Math.min(...zs)); z <= cell(Math.max(...zs)); z++) {
+          const middle: Point = [(x + 0.5) * CELL, (z + 0.5) * CELL];
+          if (
+            pointInPolygon(middle, polygon) ||
+            polygon.some(
+              (r) => nearestOnLine(middle, r).distance < CELL * Math.SQRT1_2,
+            )
+          )
+            cells.add(`${x},${z}`);
+        }
+      for (const key of cells) {
+        const there = walks.get(key);
+        if (there) there.push(polygon);
+        else walks.set(key, [polygon]);
+      }
+    }
+  }
+}
+export function onPavement(p: Point): boolean {
+  const there =
+    walks.size &&
+    walks.get(`${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`);
+  return !!there && there.some((polygon) => pointInPolygon(p, polygon));
+}
+
 /** Ground height at p in metres, relative to the level of the town. */
-export function elevation(p: Point): number {
+export const elevation = (p: Point): number =>
+  bed(p) + (onPavement(p) ? KERB : 0);
+
+/** The same, as if there were no pavements. */
+export function bed(p: Point): number {
   const height = surveyed(p);
   if (!grid || p[0] < 435 || p[0] > 520 || p[1] < -5 || p[1] > 50)
     return height + (grid ? porchRise(p) + platformRise(p) + islandRise(p) : 0);

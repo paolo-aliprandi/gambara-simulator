@@ -25,7 +25,15 @@ import { Navigation } from "./navigation";
 import { Missiles } from "./mortars";
 import { Police } from "./police";
 import { pathLength, RoadGraph } from "./roads";
-import { CANNON, elevation, loadTerrain } from "./terrain";
+import {
+  bed,
+  CANNON,
+  elevation,
+  KERB,
+  loadPavements,
+  loadTerrain,
+  onPavement,
+} from "./terrain";
 import { PARKED } from "./town";
 import { arrival, stopNear } from "./bus";
 import { STATION, Traffic } from "./traffic";
@@ -110,6 +118,7 @@ async function boot() {
   const data = assemble(await response.json(), await neighbour.json());
   addDitches(data, await ditches.json());
   loadTerrain(data.terrain);
+  loadPavements(data.features);
   if (
     data.metadata.relation !== 44490 ||
     !data.boundary.length ||
@@ -1086,7 +1095,7 @@ async function boot() {
     if (height === 0) lift = 0;
     avatar.group.position.set(
       position[0],
-      elevation(position) + height,
+      bed(position) + kerbStep + height,
       position[1],
     );
     avatar.group.rotation.y = heading;
@@ -1162,11 +1171,15 @@ async function boot() {
         maxSpeed: vehicle.spec.maxSpeed * (1 - vehicle.damage * 0.45),
       },
       {
-        throttle: vehicle.wrecked
+        throttle:
+          vehicle.wrecked || vehicle.airborne
+            ? 0
+            : down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
+        steer: vehicle.airborne
           ? 0
-          : down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
-        steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
-        handbrake: vehicle.kind !== "cannone" && !!down("Space"),
+          : down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
+        handbrake:
+          !vehicle.airborne && vehicle.kind !== "cannone" && !!down("Space"),
       },
       nav.paved(m.position),
       dt,
@@ -1177,6 +1190,12 @@ async function boot() {
     position = [...m.position];
     distance += gap(before, position);
     vehicle.sync(dt);
+    height = vehicle.air;
+    const bump = vehicle.landing();
+    if (bump > 2) {
+      sound.thud();
+      effects.smoke(vehicle.group.position, 5, 0.5, ["#cbbd9d", "#b8b2a4"]);
+    }
     if (vehicle.kind === "cannone") {
       // The gunner stands between the trails.
       const p = vehicle.world(0, -0.85);
@@ -1248,6 +1267,7 @@ async function boot() {
     }
   }
   const pivot = new THREE.Vector3();
+  let kerbStep = 0;
   function updateCamera(dt: number, instant = false) {
     const speed = Math.abs(
       flying ? heli.flight.speed : (car?.motion.speed ?? 0),
@@ -1259,9 +1279,14 @@ async function boot() {
         : cycling
           ? 3.3
           : 2.75;
+    // Kerbs are climbed smoothly, by the player and by the camera.
+    kerbStep +=
+      ((onPavement(position) ? KERB : 0) - kerbStep) *
+      (instant ? 1 : 1 - Math.exp(-18 * dt));
     pivot.set(
       position[0],
-      elevation(position) +
+      bed(position) +
+        kerbStep +
         (flying ? 1.8 + height : (car ? 1.2 : 1.15) + height * 0.6),
       position[1],
     );
