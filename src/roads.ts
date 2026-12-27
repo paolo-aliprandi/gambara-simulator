@@ -106,7 +106,7 @@ export class RoadGraph {
     this.edges.push(edge);
   }
 
-  private nearest(p: Point) {
+  nearest(p: Point) {
     let edge = this.edges[0],
       point = edge.a,
       distance = Infinity;

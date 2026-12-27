@@ -23,6 +23,7 @@ import { KINDS, START } from "./places";
 import { ARCI_LIMES, SAPLINGS, TALL_LIMES } from "./remodel";
 import { addRoundabouts, roundAt } from "./roundabouts";
 import { addServices, COMPANY_DOORS, CORNERS, PLATFORM } from "./services";
+import { addMortars } from "./mortars";
 import { inFountain } from "./parks";
 import { addShops, planShops, Signs } from "./shops";
 import { addFiesse } from "./fiesse";
@@ -441,6 +442,7 @@ export function createWorld(
   const signs = new Signs();
   addShops(fronts, layersAt, elevation, signs);
   addMonuments(layersAt, nav, signs);
+  addMortars(layersAt, nav);
   addFiesse(layersAt, nav, signs);
   addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);

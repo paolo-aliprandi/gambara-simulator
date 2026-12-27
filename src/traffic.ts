@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import {
   createPerson,
+  officerLook,
   randomLook,
   say,
   tumble,
@@ -104,6 +105,8 @@ export type Threat = {
   speed: number;
   /** Up in the air, and in nobody's way. */
   airborne?: boolean;
+  /** On the ground, stunned. */
+  down?: boolean;
 };
 
 const pick = <T>(items: readonly T[]) =>
@@ -231,23 +234,50 @@ export class Traffic {
   }
   /** The player takes over: a driver, if any, gets out and complains. */
   claim(vehicle: Vehicle) {
+    if (vehicle.crewed) this.evict(vehicle);
     const driver = this.drivers.find((d) => d.vehicle === vehicle);
     if (!driver) return;
     this.drivers.splice(this.drivers.indexOf(driver), 1);
+    if (driver.patrol) return;
     const p = vehicle.world(vehicle.spec.width / 2 + 0.6, 0);
     const walker = this.addWalker(driver.edge, driver.t, 1);
     walker.position = p;
     say(
       walker.person.group,
-      driver.patrol
-        ? "Alt! Carabinieri!"
-        : driver.line
-          ? "Ehi! E i passeggeri?"
-          : "Ehi! La mia macchina!",
+      driver.line ? "Ehi! E i passeggeri?" : "Ehi! La mia macchina!",
     );
   }
-  private addWalker(edge: Edge, t: number, side: number): Walker {
-    const person = createPerson(randomLook());
+  /** The carabiniere is left on the road, shouting. */
+  private evict(vehicle: Vehicle) {
+    vehicle.crewed = false;
+    const out = vehicle.spec.width / 2 + 0.6;
+    const p =
+      [-out, out]
+        .map((r) => vehicle.world(r, 0))
+        .find((q) => this.nav.isFree(q, 0.3)) ?? vehicle.world(out, 0);
+    const { edge } = this.graph.nearest(p);
+    const t =
+      (p[0] - edge.a[0]) * edge.dir[0] + (p[1] - edge.a[1]) * edge.dir[1];
+    const walker = this.addWalker(
+      edge,
+      Math.max(0, Math.min(edge.length, t)),
+      1,
+      officerLook(),
+    );
+    // He stays by the road rather than walking off.
+    walker.pace = 0.1;
+    walker.shouted = 20;
+    walker.dodge = [p[0] - walker.position[0], p[1] - walker.position[1]];
+    walker.position = p;
+    say(walker.person.group, "Fermet! Delinquent!", 4500);
+  }
+  private addWalker(
+    edge: Edge,
+    t: number,
+    side: number,
+    look = randomLook(),
+  ): Walker {
+    const person = createPerson(look);
     this.scene.add(person.group);
     const walker: Walker = {
       edge,

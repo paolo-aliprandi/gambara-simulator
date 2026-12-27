@@ -2,15 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import * as THREE from "three";
-import { carve } from "../src/damage";
+import { carve, Effects } from "../src/damage";
 import type { Point } from "../src/geo";
+import { Missiles, MORTARS } from "../src/mortars";
 import { Navigation } from "../src/navigation";
 import { Police } from "../src/police";
 import { RoadGraph } from "../src/roads";
 import { loadTerrain } from "../src/terrain";
 import { Traffic } from "../src/traffic";
 import type { WorldData } from "../src/types";
-import { Vehicle } from "../src/vehicles";
+import { PATROL, Vehicle } from "../src/vehicles";
 
 // What people say is drawn on a canvas.
 const pen = new Proxy(
@@ -163,4 +164,75 @@ test("carabinieri come only after some escalation, and make an arrest", () => {
   assert.equal(run(90), true);
   police.forgive();
   assert.equal(police.stars + police.units.length, 0);
+});
+
+test("carabinieri run over whoever is on foot, but not over and over", () => {
+  const police = new Police(traffic, graph, nav, () => {});
+  const player = { vehicle: null, position: along(30), speed: 3, down: false };
+  const blows: number[] = [];
+  police.onHit = ([x, z]) => {
+    blows.push(Math.hypot(x, z));
+    player.down = true;
+  };
+  police.crime(8);
+  for (let i = 0; i < 90 * 30 && !player.down; i++)
+    police.update(1 / 30, player as never);
+  assert.equal(blows.length, 1);
+  assert.ok(blows[0] > 1.5);
+  for (let i = 0; i < 5 * 30; i++) police.update(1 / 30, player as never);
+  assert.equal(blows.length, 1);
+  police.forgive();
+  traffic.reset();
+});
+
+test("a stolen patrol car leaves its carabiniere behind and the chase", () => {
+  const police = new Police(traffic, graph, nav, () => {});
+  const player = { vehicle: null, position: along(30), speed: 0 };
+  police.crime(8);
+  for (let i = 0; i < 300 && !police.units.length; i++)
+    police.update(1 / 30, player as never);
+  const { vehicle } = police.units[0];
+  const people = traffic.walkers.length;
+  police.lose(vehicle);
+  traffic.claim(vehicle);
+  assert.ok(!police.units.some((u) => u.vehicle === vehicle));
+  assert.ok(traffic.vehicles.includes(vehicle));
+  assert.equal(traffic.walkers.length, people + 1);
+  assert.ok(vehicle.distance(traffic.walkers.at(-1)!.position) < 2);
+  traffic.claim(vehicle);
+  assert.equal(traffic.walkers.length, people + 1, "only once");
+  const still = [...vehicle.position];
+  police.update(1, player as never);
+  assert.deepEqual([...vehicle.position], still);
+  assert.equal(new Vehicle("berlina", PATROL, along(5), 0).crewed, true);
+  police.forgive();
+  traffic.reset();
+});
+
+test("missiles hit a helicopter in a straight line, not one that turns", () => {
+  const scene = new THREE.Scene();
+  const fly = (stars: number, circle: number, speed = 28, z = -250) => {
+    const missiles = new Missiles(
+      scene,
+      nav,
+      new Effects(scene),
+      () => {},
+      () => {},
+    );
+    const at = new THREE.Vector3(MORTARS[0][0] - 60, 60, MORTARS[0][1] + z);
+    let way = Math.PI / 2;
+    for (let i = 0; i < 25 * 60; i++) {
+      way += circle / 60;
+      at.x += (Math.sin(way) * speed) / 60;
+      at.z += (Math.cos(way) * speed) / 60;
+      missiles.update(1 / 60, at, stars);
+    }
+    return missiles;
+  };
+  assert.equal(fly(0, 0).fired, 0);
+  assert.ok(fly(2, 0).hits > 0);
+  assert.ok(fly(2, 0, 0, -55).hits > 0, "hovering nearby");
+  const dodged = fly(2, 1.1);
+  assert.ok(dodged.fired > 2);
+  assert.ok(dodged.hits < dodged.fired / 2, `${dodged.hits}/${dodged.fired}`);
 });

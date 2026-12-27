@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { say } from "./actors";
-import { angleDelta, bodyPoints, drive } from "./driving";
+import { angleDelta, bodyPoints, direction, drive } from "./driving";
 import type { Point } from "./geo";
 import type { Navigation } from "./navigation";
 import type { RoadGraph } from "./roads";
-import type { Threat, Traffic } from "./traffic";
+import { RANGE } from "./mortars";
+import { STATION, type Threat, type Traffic } from "./traffic";
 import { PATROL, Vehicle } from "./vehicles";
 
 const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -25,6 +26,8 @@ type Unit = {
   best: number;
   lost: number;
 };
+/** Flat out, in metres per second. */
+const PURSUIT = 23;
 const beacon = new THREE.BoxGeometry(1.1, 0.16, 0.26);
 
 /** Carabinieri who come after the player when things get out of hand. */
@@ -36,6 +39,12 @@ export class Police {
   private holding = 0;
   private time = 0;
   private siren = 0;
+  /** Between one blow to the player and the next. */
+  private mercy = 0;
+  /** Told when a car runs into the player, on foot or on the bicycle. */
+  onHit: (velocity: Point) => void = () => {};
+  /** Told when a car rams the player's, at p and at some speed. */
+  onRam: (p: Point, speed: number) => void = () => {};
   constructor(
     private traffic: Traffic,
     private graph: RoadGraph,
@@ -59,6 +68,13 @@ export class Police {
   recall() {
     for (const u of [...this.units]) this.dismiss(u);
   }
+  /** The player has stolen one of the cars. */
+  lose(vehicle: Vehicle) {
+    const u = this.units.find((u) => u.vehicle === vehicle);
+    if (!u) return;
+    u.light.visible = false;
+    this.units.splice(this.units.indexOf(u), 1);
+  }
   private dismiss(u: Unit) {
     this.units.splice(this.units.indexOf(u), 1);
     this.traffic.discard(u.vehicle);
@@ -67,6 +83,10 @@ export class Police {
   update(dt: number, player: Threat): boolean {
     this.time += dt;
     this.calm += dt;
+    this.mercy -= dt;
+    // Nobody gets away while the mortars have the helicopter in sight.
+    if (player.airborne && gap(player.position, STATION) < RANGE)
+      this.calm = Math.min(this.calm, 8);
     const closest = Math.min(
       Infinity,
       ...this.units.map((u) => gap(u.vehicle.position, player.position)),
@@ -74,8 +94,11 @@ export class Police {
     if (this.calm > 12 && closest > 60)
       this.heat = Math.max(0, this.heat - dt * 0.4);
     this.spawnClock -= dt;
-    if (this.units.length < Math.min(4, this.stars) && this.spawnClock < 0) {
-      this.spawnClock = 2.5;
+    if (
+      this.units.length < Math.min(5, this.stars && this.stars + 1) &&
+      this.spawnClock < 0
+    ) {
+      this.spawnClock = 1.8;
       this.send(player.position);
     }
     for (const u of [...this.units]) this.chase(u, dt, player);
@@ -165,15 +188,21 @@ export class Police {
         say(v.group, "Alt! Carabinieri!");
     }
     while (u.path.length > 1 && gap(u.path[0], m.position) < 5) u.path.shift();
-    const goal = away < 16 || !u.path.length ? player.position : u.path[0];
+    const goal = away < 22 || !u.path.length ? player.position : u.path[0];
+    // Straight at whoever is still standing.
+    const charge =
+      this.stars > 0 && !player.vehicle && !player.airborne && !player.down;
+    const ram =
+      this.stars > 0 && !!player.vehicle && Math.abs(player.speed) > 3;
     const turn = angleDelta(
       m.heading,
       Math.atan2(goal[0] - m.position[0], goal[1] - m.position[1]),
     );
-    let speed = this.stars ? 19 * Math.max(0.22, 1 - Math.abs(turn)) : 0;
+    let speed = this.stars ? PURSUIT * Math.max(0.22, 1 - Math.abs(turn)) : 0;
     const next = u.path.length > 1 ? gap(u.path[0], m.position) : Infinity;
     speed = Math.min(speed, 7 + next * 0.5);
-    if (away < 24)
+    if (ram && away < 24) speed = Math.min(speed, Math.abs(player.speed) + 5);
+    else if (!charge && away < 24)
       speed = Math.min(
         speed,
         Math.max(0, (away - 5.5) * 0.9) + Math.abs(player.speed) * 0.8,
@@ -188,7 +217,8 @@ export class Police {
         gap(o.position, m.position) < 12 &&
         !o.hits(m.position, m.heading, v.spec.length),
     );
-    drive(
+    const was = m.speed;
+    const impact = drive(
       m,
       v.spec,
       {
@@ -209,6 +239,25 @@ export class Police {
           this.nav.isFree(q, v.spec.width / 2),
         ) && !others.some((o) => o.hits(p, h, v.spec.length)),
     );
+    if (this.mercy < 0) {
+      const [dx, dz] = direction(m.heading);
+      if (
+        charge &&
+        Math.abs(m.speed) > 3 &&
+        v.distance(player.position) < 0.4
+      ) {
+        this.mercy = 2;
+        this.onHit([dx * m.speed * 0.6, dz * m.speed * 0.6]);
+        m.speed *= 0.25;
+      } else if (
+        ram &&
+        impact > 2 &&
+        player.vehicle!.distance(v.world(0, v.spec.length / 2)) < 1.2
+      ) {
+        this.mercy = 1;
+        this.onRam(v.world(0, v.spec.length / 2), was);
+      }
+    }
     if (back || speed < 1.5 || Math.abs(m.speed) > 0.8) u.stuck = 0;
     else if ((u.stuck += dt) > 1) {
       u.stuck = 0;

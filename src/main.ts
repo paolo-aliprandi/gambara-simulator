@@ -22,6 +22,7 @@ import { createMarket, SQUARE } from "./market";
 import { inBoundary, nearestOnLine, type Point } from "./geo";
 import { MapPainter, type View } from "./map";
 import { Navigation } from "./navigation";
+import { Missiles } from "./mortars";
 import { Police } from "./police";
 import { pathLength, RoadGraph } from "./roads";
 import { CANNON, elevation, loadTerrain } from "./terrain";
@@ -274,6 +275,33 @@ async function boot() {
   const police = new Police(traffic, graph, nav, (high, volume) =>
     sound.siren(high, volume),
   );
+  police.onHit = (velocity) => {
+    if (car || flying || stunned) return;
+    sound.thud();
+    knockDown(velocity, "Investito! Sei stordito");
+  };
+  police.onRam = (p, speed) => {
+    if (!car) return;
+    sound.thud();
+    car.hurt(p, speed / 260);
+  };
+  const missiles = new Missiles(
+    scene,
+    nav,
+    effects,
+    (at) => {
+      sound.boom(Math.max(0.08, 0.5 - gap([at.x, at.z], position) / 900));
+      if (missiles.count === 1) notify("Missile dalla caserma! Vira!");
+    },
+    (at, hit) => {
+      const away = gap([at.x, at.z], position);
+      effects.smoke(at, 14, 1.4, ["#f2b84b", "#e2703a", "#8b8880", "#c9c5bb"]);
+      sound.boom(Math.max(0.05, 0.9 - away / 200));
+      if (!hit) return stun([at.x, at.z], away);
+      heli.jolt();
+      notify(heli.failed ? "Elicottero abbattuto!" : "Elicottero colpito!");
+    },
+  );
   traffic.onKnock = crowd.onKnock = () => police.crime(2);
   const shots = new Shots(
     scene,
@@ -316,17 +344,20 @@ async function boot() {
   /** Thrown to the ground by an explosion at p. */
   function stun(p: Point, away: number) {
     if (car || flying || stunned || away > 7) return;
-    if (cycling) toggleBike();
     const [dx, dz] =
       away > 0.1
         ? [(position[0] - p[0]) / away, (position[1] - p[1]) / away]
         : direction(heading);
     const force = 9 * (1 - away / 10);
-    stunned = { age: 0, velocity: [dx * force, dz * force] };
+    knockDown([dx * force, dz * force], "Che bòta! Sei stordito");
+  }
+  function knockDown(velocity: Point, text: string) {
+    if (cycling) toggleBike();
+    stunned = { age: 0, velocity };
     position = [...position];
     pace = height = lift = 0;
     say(avatar.group, "★ ✶ ★", 4500);
-    notify("Che bòta! Sei stordito");
+    notify(text);
   }
   function fire() {
     if (car?.kind !== "cannone" || reload > 0) return;
@@ -567,6 +598,8 @@ async function boot() {
       const vehicle = reachable();
       if (!vehicle) return notify("Nessun veicolo vicino");
       if (cycling) toggleBike();
+      if (vehicle.crewed) police.crime(4);
+      police.lose(vehicle);
       traffic.claim(vehicle);
       vehicle.push = [0, 0];
       vehicle.motion.travel = vehicle.motion.heading;
@@ -576,7 +609,7 @@ async function boot() {
       camPitch = 0.2;
       const armed = vehicle.kind === "cannone";
       document.body.classList.toggle("armed", armed);
-      notify(armed ? "Spazio · Fuoco!" : vehicle.spec.name);
+      notify(armed ? "Spazio · Fuoco!" : vehicle.name);
     }
     lookIdle = 9;
     updateHud();
@@ -594,6 +627,7 @@ async function boot() {
       heli.reset(elevation(heli.home.position));
     }
     stunned = null;
+    missiles.clear();
     position = [...p];
     pace = height = lift = 0;
     traffic.reset();
@@ -948,12 +982,13 @@ async function boot() {
     return bus ? arrival(bus.to, bus.seconds) : "";
   }
   function action(): string {
+    if (flying && missiles.count) return "Missile in arrivo · Vira o scendi";
     if (flying) return height > 0.2 ? "" : "Spazio · Decolla    F · Scendi";
     if (car?.kind === "cannone") return "Spazio · Spara    Mouse · Mira";
     if (car) return goal || delivered ? "" : "T · Fai una consegna e guadagna";
     if (heliNear()) return "F · Sali: Elicottero";
     const near = reachable();
-    return near ? `F · Sali: ${near.spec.name}` : "";
+    return near ? `F · Sali: ${near.name}` : "";
   }
   function updateHud() {
     const delivery = goal?.delivery;
@@ -1157,11 +1192,13 @@ async function boot() {
     const before = flight.position;
     const impact = fly(
       flight,
-      {
-        throttle: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
-        steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
-        lift: down("Space") - down("ShiftLeft", "ShiftRight"),
-      },
+      heli.failed
+        ? { throttle: 0, steer: 1.6, lift: -1.4 }
+        : {
+            throttle: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
+            steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
+            lift: down("Space") - down("ShiftLeft", "ShiftRight"),
+          },
       dt,
       landing,
     );
@@ -1172,8 +1209,24 @@ async function boot() {
     position = [...flight.position];
     height = flight.y - elevation(position);
     distance += gap(before, position);
+    if (heli.failed && flight.y <= landing(position) + 0.1) return wreckHeli();
     if (lookIdle > 1.2)
       camYaw += angleDelta(camYaw, flight.heading) * (1 - Math.exp(-2.8 * dt));
+  }
+  /** Shot down: the player crawls out, and another one waits on the pad. */
+  function wreckHeli() {
+    const at = heli.group.position.clone();
+    const p = position;
+    effects.smoke(at, 18, 1.8, ["#f2b84b", "#e2703a", "#3a3836", "#8b8880"]);
+    effects.shatter(at, new THREE.Vector3(0, 1, 0), 14, "#b8322a");
+    sound.boom();
+    damage.burn(p);
+    setFlying(false);
+    heli.reset(elevation(heli.home.position));
+    missiles.clear();
+    height = 0;
+    position = nav.safeDestination(p) ?? p;
+    knockDown([0, 0], "Elicottero abbattuto!");
   }
   /** Opens the market and the churches on the days and at the hours due. */
   function updateCalendar() {
@@ -1264,6 +1317,7 @@ async function boot() {
       else if (car) moveCar(car, dt);
       else moveOnFoot(dt);
       if (!flying) heli.flight.rotor = Math.max(0, heli.flight.rotor - dt / 4);
+      if (!flying) heli.damage = Math.max(0, heli.damage - dt / 60);
       heli.sync(dt);
       const { flight } = heli;
       traffic.obstacle =
@@ -1275,6 +1329,13 @@ async function boot() {
       smokeClock -= dt;
       if (smokeClock < 0) {
         smokeClock = 0.25;
+        if (heli.damage > 0.3)
+          effects.smoke(
+            heli.group.position.clone().setY(flight.y + 2),
+            1,
+            0.6,
+            [heli.failed ? "#3a3836" : "#a9a7a1"],
+          );
         for (const v of traffic.vehicles)
           if (v.damage > 0.5 && gap(v.position, position) < 90)
             effects.smoke(
@@ -1290,6 +1351,7 @@ async function boot() {
         position,
         speed: car?.motion.speed ?? pace,
         airborne: flying,
+        down: !!stunned,
       };
       traffic.update(dt, threat, camYaw);
       crowd.update(dt, position, !car && !flying, traffic.vehicles, car);
@@ -1298,6 +1360,13 @@ async function boot() {
       else if (stars && !police.stars) notify("Ti hanno perso di vista");
       else if (stars && !wanted) notify("Arrivano i carabinieri!");
       wanted = police.stars;
+      missiles.update(
+        dt,
+        flying && height > 4 && !heli.failed
+          ? heli.group.position.clone().setY(flight.y + 1.2)
+          : null,
+        police.stars,
+      );
       if (flying) sound.setRotor(flight.rotor);
       else sound.setEngine(car ? car.motion.speed : null);
       if (goal?.delivery) goal.delivery.timeLeft -= dt;
@@ -1379,6 +1448,8 @@ async function boot() {
       wanted: police.stars,
       patrols: police.units.map((u) => [...u.vehicle.position]),
       damage: car?.damage ?? 0,
+      missiles: { fired: missiles.fired, hits: missiles.hits },
+      helicopterDamage: heli.damage,
       fallen: traffic.walkers.filter((w) => w.fall).length,
       shots: { fired: shots.fired, landed: shots.landed },
       goal: goal && {
@@ -1409,6 +1480,7 @@ async function boot() {
     Object.assign(window, {
       __gambaraDev: {
         traffic,
+        police,
         place(p: Point, h: number) {
           if (car)
             Object.assign(car.motion, {

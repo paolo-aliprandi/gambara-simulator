@@ -36,6 +36,13 @@ export const randomLook = (): Look => ({
   hat:
     Math.random() < 0.25 ? pick(["#5b6b4c", "#8a5a3a", "#33424f"]) : undefined,
 });
+/** Dark uniform and cap of the carabinieri. */
+export const officerLook = (): Look => ({
+  ...randomLook(),
+  shirt: "#1c2c4c",
+  trousers: "#1b2336",
+  hat: "#141f38",
+});
 /** Guests of Ostello Corvione. */
 export const hostelLook = (): Look => ({
   ...randomLook(),

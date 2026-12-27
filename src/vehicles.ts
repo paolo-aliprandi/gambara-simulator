@@ -371,14 +371,17 @@ export class Vehicle {
   /** Seconds before a wreck blows up. */
   fuse = 7;
   private body: THREE.Group = new THREE.Group();
+  /** Somebody of the carabinieri is inside, until the car is stolen. */
+  crewed: boolean;
 
   constructor(
     readonly kind: VehicleKind,
-    color: string,
+    readonly livery: string,
     position: Point,
     heading: number,
   ) {
     this.spec = SPECS[kind];
+    this.crewed = livery === PATROL;
     this.motion = {
       position: [...position],
       heading,
@@ -386,9 +389,9 @@ export class Vehicle {
       speed: 0,
       steer: 0,
     };
-    const key = `${kind}|${color}`;
+    const key = `${kind}|${livery}`;
     if (!bodies.has(key)) {
-      const [b, lamp] = buildBody(kind, color);
+      const [b, lamp] = buildBody(kind, livery);
       bodies.set(key, b.build());
       bodies.set(`${key}|lamp`, lamp.build());
     }
@@ -417,6 +420,9 @@ export class Vehicle {
   }
   static setLamps(on: boolean) {
     lampMaterial.color.set(on ? "#ffffff" : "#c8c8c8");
+  }
+  get name() {
+    return this.livery === PATROL ? "Auto dei carabinieri" : this.spec.name;
   }
   get wrecked() {
     return this.damage >= 1;

@@ -640,9 +640,9 @@ function raffaele(at: At, nav: Navigation, signs: Signs) {
     w.at(t0, 0.1, 3.1),
     w.at(t1, 0.1, 3.1),
   ] as const;
-  layers.detail.quad(q[0], q[1], q[2], q[3], "#8a6632");
-  layers.detail.quad(q[3], q[2], q[1], q[0], "#6d5027");
-  w.panel("detail", [t0, t1, 2.2, 2.55], 1.25, "#8a6632");
+  layers.detail.quad(q[0], q[1], q[2], q[3], "#f6e58d");
+  layers.detail.quad(q[3], q[2], q[1], q[0], "#d9c86f");
+  w.panel("detail", [t0, t1, 2.2, 2.55], 1.25, "#f6e58d");
   signs.add(
     "GIORNALE DI BRESCIA",
     w,
@@ -650,9 +650,10 @@ function raffaele(at: At, nav: Navigation, signs: Signs) {
     2.21,
     4.4,
     lift,
-    "#8a6632",
+    "#f6e58d",
     1.27,
     0.33,
+    "#1c1c1a",
   );
   const front = new Prop(
     at(door),

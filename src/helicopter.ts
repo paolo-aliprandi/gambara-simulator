@@ -80,6 +80,8 @@ export class Helicopter {
   private mast: THREE.Object3D;
   private tail: THREE.Object3D;
   private lean = 0;
+  /** From 0, intact, to 1, falling out of the sky. */
+  damage = 0;
   constructor(
     readonly home: { position: Point; heading: number },
     ground: number,
@@ -148,7 +150,18 @@ export class Helicopter {
       Math.max(0, along - 1.4, -1.1 - along),
     );
   }
+  /** Hit by a missile: it lurches and loses height. */
+  jolt() {
+    this.damage = Math.min(1, this.damage + 0.34);
+    this.flight.speed *= 0.5;
+    this.flight.climb -= 5;
+    this.flight.turn += Math.random() < 0.5 ? 2 : -2;
+  }
+  get failed() {
+    return this.damage >= 1;
+  }
   reset(ground: number) {
+    this.damage = 0;
     Object.assign(this.flight, this.home, {
       position: [...this.home.position],
       y: ground,
