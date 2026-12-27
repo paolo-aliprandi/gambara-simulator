@@ -91,6 +91,16 @@ button.primary:focus-visible {
   top: 16px;
   text-align: right;
 }
+#fps {
+  position: absolute;
+  top: -11px;
+  right: 0;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
 #money {
   display: block;
   font-size: 34px;
@@ -384,6 +394,10 @@ dialog::backdrop {
     top: var(--top);
     right: var(--right);
     line-height: 1.15;
+  }
+  #fps {
+    top: -8px;
+    font-size: 10px;
   }
   #money {
     font-size: 22px;

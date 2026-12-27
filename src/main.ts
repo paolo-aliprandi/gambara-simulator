@@ -1308,6 +1308,8 @@ async function boot() {
   }
   /** Share of the resolution kept, to stay fluid on slow devices. */
   let sharpness = 1;
+  let fpsClock = performance.now();
+  let fpsFrames = 0;
   let watched = 0;
   let drawn = 0;
   let slow = 0;
@@ -1779,6 +1781,12 @@ async function boot() {
     }
     renderer.render(scene, camera);
     frames++;
+    if (now - fpsClock >= 500) {
+      const rate = ((frames - fpsFrames) * 1000) / (now - fpsClock);
+      element("fps").textContent = `${Math.round(rate)} fps`;
+      fpsClock = now;
+      fpsFrames = frames;
+    }
     requestAnimationFrame(frame);
   }
   window.addEventListener("resize", resize);
