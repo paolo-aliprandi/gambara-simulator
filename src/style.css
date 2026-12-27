@@ -103,6 +103,11 @@ button.primary:focus-visible {
   letter-spacing: 2px;
   color: #f3c53c;
 }
+#weather {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+}
 #clock {
   font-size: 22px;
   font-weight: 700;
@@ -364,6 +369,9 @@ dialog::backdrop {
   }
   #money {
     font-size: 24px;
+  }
+  #weather {
+    font-size: 13px;
   }
   #clock {
     font-size: 17px;

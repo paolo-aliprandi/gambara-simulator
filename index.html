@@ -29,6 +29,7 @@
         <div class="status">
           <strong id="money">€ 0</strong>
           <span id="wanted" aria-label="Ricercato"></span>
+          <span id="weather"></span>
           <span id="clock"></span>
         </div>
         <div class="where">
@@ -75,6 +76,7 @@
         <h1 id="title">Gambara <small>Simulator</small></h1>
         <button id="play" class="primary" autofocus>Gioca</button>
         <div class="toggles">
+          <button id="natural" aria-pressed="false">Naturale</button>
           <button id="evening" aria-pressed="false">Tramonto</button>
           <button id="night" aria-pressed="false">Notte</button>
           <button id="fog" aria-pressed="false">Nebbia</button>
@@ -138,6 +140,13 @@
             9:30, dalle 11:00 e dalle 18:30, per un'ora. Per provare un altro
             giorno aggiungi all'indirizzo <code>?data=2026-12-25T09:45</code>.
             Persone e veicoli sono un terzo più piccoli del vero.
+          </p>
+          <p>
+            La modalità Naturale segue l'ora e il meteo veri di Gambara. Meteo:
+            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer"
+              >Open-Meteo.com</a
+            >
+            (CC BY 4.0), aggiornato ogni quarto d'ora.
           </p>
           <p id="data-info"></p>
           <p>

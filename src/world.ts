@@ -42,65 +42,13 @@ import {
   raised,
   surveyed,
 } from "./terrain";
+import { Precipitation } from "./precipitation";
+import { chosen, MOON, type Look } from "./sky";
 import * as textures from "./textures";
 import { TOWN_DOORS } from "./town";
 import type { Feature, WorldData } from "./types";
 
-export type Light = "day" | "evening" | "night";
-const LIGHTS: Record<
-  Light,
-  {
-    low: string;
-    high: string;
-    fog: string;
-    range: string;
-    above: string;
-    below: string;
-    ambient: number;
-    sun: string;
-    power: number;
-    from: [number, number, number];
-  }
-> = {
-  day: {
-    low: "#dce7e6",
-    high: "#5e9fd0",
-    fog: "#cdd1d1",
-    range: "#ffffff",
-    above: "#eaf3ff",
-    below: "#b5aa8c",
-    ambient: 2.5,
-    sun: "#fff0d2",
-    power: 2.3,
-    from: [-0.5, 0.74, 0.45],
-  },
-  evening: {
-    low: "#eeb489",
-    high: "#58668f",
-    fog: "#a89a98",
-    range: "#c9a0a0",
-    above: "#c9b3c4",
-    below: "#6b5f55",
-    ambient: 1.5,
-    sun: "#ff9d5c",
-    power: 1.9,
-    from: [-0.86, 0.36, 0.36],
-  },
-  /** By moonlight. */
-  night: {
-    low: "#1d2740",
-    high: "#070b1a",
-    fog: "#2b3039",
-    range: "#2c3654",
-    above: "#7f95cc",
-    below: "#2b2c38",
-    ambient: 1.5,
-    sun: "#a9bdf0",
-    power: 0.9,
-    from: [0.55, 0.5, -0.67],
-  },
-};
-
+const CLOUDS = 16;
 const SECTOR = 320;
 const GRASS = 2600;
 const UNPAVED = new Set(["track", "path", "footway", "cycleway"]);
@@ -173,7 +121,7 @@ function createSky() {
   );
   range.renderOrder = -29;
   const puffs = new MeshBuilder();
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < CLOUDS; i++) {
     const a = noise(i, 1) * Math.PI * 2,
       r = 1500 + noise(i, 2) * 1500,
       y = 420 + noise(i, 4) * 380;
@@ -229,20 +177,15 @@ function createSky() {
       depthWrite: false,
     }),
   );
-  moon.position
-    .set(...LIGHTS.night.from)
-    .normalize()
-    .multiplyScalar(2300);
+  moon.position.copy(MOON).multiplyScalar(2300);
   moon.lookAt(0, 0, 0);
   night.add(field, moon);
   // Behind the mountains and the clouds, in front of the sky.
   field.renderOrder = moon.renderOrder = -29.5;
   field.frustumCulled = false;
   group.add(sky, range, clouds, night);
-  const paint = (low: string, high: string) => {
-    const a = new THREE.Color(low),
-      b = new THREE.Color(high),
-      c = new THREE.Color();
+  const paint = (a: THREE.Color, b: THREE.Color) => {
+    const c = new THREE.Color();
     const position = dome.attributes.position,
       color = dome.attributes.color as THREE.BufferAttribute;
     for (let i = 0; i < position.count; i++) {
@@ -1195,38 +1138,40 @@ export function createWorld(
   const haze = new THREE.Fog("#fff");
   scene.fog = haze;
   scene.add(sky.group, hemisphere, sun, sun.target);
-  /** Thick fog, as in winter on the plain, hides all but the nearest houses. */
-  function setSky(light: Light, fog: boolean) {
-    const l = LIGHTS[light];
-    const low = fog ? l.fog : l.low;
-    sky.paint(low, fog ? low : l.high);
-    haze.color.set(low);
-    [haze.near, haze.far] = fog ? [2, 45] : [260, 2300];
-    sky.range.visible = sky.clouds.visible = !fog;
-    sky.night.visible = light === "night" && !fog;
-    (sky.range.material as THREE.MeshBasicMaterial).color.set(l.range);
-    hemisphere.color.set(l.above);
-    hemisphere.groundColor.set(l.below);
-    hemisphere.intensity = l.ambient;
-    sun.color.set(l.sun);
-    sun.intensity = l.power;
-    sunDirection.set(...l.from).normalize();
-    if (fog) {
-      hemisphere.color.set(low);
-      hemisphere.intensity *= light === "night" ? 4 : 1.15;
-      sun.intensity = Math.min(0.2, l.power);
-    }
-    bulbMaterial.emissiveIntensity =
-      light === "night" ? 2 : light === "evening" || fog ? 1.4 : 0;
-    poolMaterial.color.set(light === "night" ? "#b98a40" : "#8a6a30");
-    for (const pool of pools) pool.visible = light !== "day";
+  const falling = new Precipitation(scene);
+  const cloudCorners = sky.clouds.geometry.attributes.position.count;
+  const cloudMaterial = sky.clouds.material as THREE.MeshLambertMaterial;
+  function setSky(look: Look) {
+    sky.paint(look.low, look.high);
+    haze.color.copy(look.low);
+    [haze.near, haze.far] = look.haze;
+    sky.range.visible = look.mountains;
+    (sky.range.material as THREE.MeshBasicMaterial).color.copy(look.range);
+    sky.night.visible = look.stars;
+    // Whole clouds, so that none is cut in half.
+    const shown = Math.round(look.clouds * CLOUDS);
+    sky.clouds.visible = shown > 0;
+    sky.clouds.geometry.setDrawRange(0, (shown * cloudCorners) / CLOUDS);
+    cloudMaterial.color.setScalar(1 - look.gloom * 0.35);
+    cloudMaterial.emissive.set("#6d7480").multiplyScalar(1 - look.gloom * 0.5);
+    hemisphere.color.copy(look.above);
+    hemisphere.groundColor.copy(look.below);
+    hemisphere.intensity = look.ambient;
+    sun.color.copy(look.sun);
+    sun.intensity = look.power;
+    sunDirection.copy(look.from);
+    bulbMaterial.emissiveIntensity = look.bulbs;
+    if (look.pools) poolMaterial.color.copy(look.pools);
+    for (const pool of pools) pool.visible = !!look.pools;
+    falling.set(look.rain, look.snow, look.wind, look.low);
   }
-  setSky("day", false);
+  setSky(chosen("day", false));
 
   return {
     treeCount,
     posts: fronts.filter((f) => f.place.type === "post"),
     setSky,
+    fall: (dt: number, camera: THREE.Vector3) => falling.update(dt, camera),
     update(p: Point, seconds: number) {
       showLights(seconds);
       playFountain(seconds, p);

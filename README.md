@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Poi apri http://127.0.0.1:5173. I comandi sono elencati nel menu del gioco; dallo stesso menu si attivano tramonto, notte, nebbia e grafica a pixel.
+Poi apri http://127.0.0.1:5173. I comandi sono elencati nel menu del gioco; dallo stesso menu si attivano la modalità naturale (ora e meteo veri di Gambara), tramonto, notte, nebbia e grafica a pixel.
 
 ## Verifiche
 
@@ -38,6 +38,7 @@ I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) s
 
 - Mappa © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licenza [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Il database derivato in `public/data/` è distribuito con la stessa licenza.
 - Database topografico e altri dati territoriali di [Regione Lombardia](https://www.geoportale.regione.lombardia.it/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), rielaborati.
+- Meteo di [Open-Meteo.com](https://open-meteo.com/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), richiesto solo in modalità naturale.
 
 Fiesse e Cadimarco (`fiesse.json`) vengono importati a parte e uniti a Gambara all'avvio, in `src/fiesse.ts`. Chiese, municipio e monumento ai caduti sono modellati a mano su fotografie e descrizioni pubbliche.
 

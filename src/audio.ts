@@ -4,6 +4,8 @@ export class Sound {
   private master!: GainNode;
   private engine!: OscillatorNode;
   private engineGain!: GainNode;
+  private rainGain!: GainNode;
+  private rain = 0;
   private muted = false;
 
   /** Must be called from a user gesture. */
@@ -25,6 +27,34 @@ export class Sound {
     this.engine.type = "sawtooth";
     this.engine.connect(filter).connect(this.engineGain).connect(this.master);
     this.engine.start();
+    const drops = this.ctx.createBufferSource(),
+      soft = this.ctx.createBiquadFilter();
+    drops.buffer = this.noise(2);
+    drops.loop = true;
+    soft.type = "bandpass";
+    soft.frequency.value = 2600;
+    soft.Q.value = 0.4;
+    this.rainGain = this.ctx.createGain();
+    this.rainGain.gain.value = this.rain * 0.12;
+    drops.connect(soft).connect(this.rainGain).connect(this.master);
+    drops.start();
+  }
+  private noise(seconds: number) {
+    const { sampleRate } = this.ctx!;
+    const buffer = this.ctx!.createBuffer(1, sampleRate * seconds, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+  }
+  /** Patter of the rain, from 0 to 1. */
+  setRain(amount: number) {
+    this.rain = amount;
+    if (this.ctx)
+      this.rainGain.gain.setTargetAtTime(
+        amount * 0.12,
+        this.ctx.currentTime,
+        0.4,
+      );
   }
   setMuted(muted: boolean) {
     this.muted = muted;
@@ -87,11 +117,10 @@ export class Sound {
   }
   boom(volume = 1) {
     if (!this.ctx) return;
-    const { sampleRate, currentTime } = this.ctx;
-    const noise = this.ctx.createBuffer(1, sampleRate * 0.7, sampleRate);
+    const { currentTime } = this.ctx;
+    const noise = this.noise(0.7);
     const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++)
-      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
+    for (let i = 0; i < data.length; i++) data[i] *= (1 - i / data.length) ** 3;
     const source = this.ctx.createBufferSource(),
       filter = this.ctx.createBiquadFilter(),
       gain = this.ctx.createGain();

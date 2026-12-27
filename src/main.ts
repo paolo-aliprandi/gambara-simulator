@@ -10,6 +10,7 @@ import {
 } from "./actors";
 import { Sound } from "./audio";
 import { ARCI, VITTORIA } from "./bars";
+import { chosen, natural, type Light } from "./sky";
 import { feast, gameClock, isMarketDay, isMassTime } from "./calendar";
 import { Crowd, spotsAround, type Gathering } from "./crowd";
 import { angleDelta, bodyPoints, direction, drive } from "./driving";
@@ -39,7 +40,8 @@ import { arrival, stopNear } from "./bus";
 import { STATION, Traffic } from "./traffic";
 import { groupOf, START } from "./places";
 import { Vehicle } from "./vehicles";
-import { type Light, createWorld } from "./world";
+import { fetchWeather, type Weather } from "./weather";
+import { createWorld } from "./world";
 
 function element<T extends HTMLElement>(id: string): T {
   const result = document.getElementById(id);
@@ -214,6 +216,12 @@ async function boot() {
   let pixel = false;
   let light: Light = "day";
   let fog = false;
+  /** Real time and weather, in place of the light chosen. */
+  let real = false;
+  let weather: Weather | null = null;
+  let weatherDue = 0;
+  let skyClock = 0;
+  let thunderClock = 10;
   let muted = false;
   let money = 0;
   let delivered = 0;
@@ -719,11 +727,13 @@ async function boot() {
     paused = true;
     keys.clear();
     sound.setEngine(null);
+    sound.setRain(0);
   }
   function resume() {
     if (busy()) return;
     paused = false;
     started = true;
+    if (real) relight();
     canvas.focus({ preventScroll: true });
   }
   function openMenu() {
@@ -858,21 +868,46 @@ async function boot() {
       button.setAttribute("aria-pressed", String(change()));
   }
   function relight() {
-    world.setSky(light, fog);
-    Vehicle.setLamps(light !== "day" || fog);
+    const look = real ? natural(clock(), weather) : chosen(light, fog);
+    world.setSky(look);
+    Vehicle.setLamps(look.lamps);
+    sound.setRain(paused ? 0 : look.rain);
+    const press = (id: string, on: boolean) =>
+      element(id).setAttribute("aria-pressed", String(on));
+    press("natural", real);
+    press("evening", light === "evening");
+    press("night", light === "night");
+    press("fog", fog);
   }
+  async function updateWeather() {
+    const first = !weatherDue;
+    weatherDue = Date.now() + 15 * 60e3;
+    try {
+      weather = await fetchWeather();
+    } catch (error) {
+      console.warn(error);
+      weatherDue = Date.now() + 2 * 60e3;
+      if (real && first) notify("Meteo non disponibile: seguo solo l'ora");
+    }
+    if (real) relight();
+  }
+  element("natural").onclick = () => {
+    real = !real;
+    light = "day";
+    fog = false;
+    relight();
+  };
   for (const id of ["evening", "night"] as const)
     element(id).onclick = () => {
+      real = false;
       light = light === id ? "day" : id;
-      for (const other of ["evening", "night"])
-        element(other).setAttribute("aria-pressed", String(light === other));
       relight();
     };
-  toggle("fog", () => {
+  element("fog").onclick = () => {
+    real = false;
     fog = !fog;
     relight();
-    return fog;
-  });
+  };
   toggle("pixel", () => {
     pixel = !pixel;
     canvas.classList.toggle("pixel", pixel);
@@ -1067,6 +1102,22 @@ async function boot() {
         : car
           ? `${Math.round(Math.abs(car.motion.speed) * 3.6)} km/h`
           : "",
+    );
+    setText(
+      "weather",
+      real
+        ? [
+            clock().toLocaleTimeString("it-IT", {
+              timeZone: "Europe/Rome",
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+            weather &&
+              `${Math.round(weather.temperature) || 0}° · ${weather.name}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
     );
     setText("clock", delivery ? (left ? time : "Fuori tempo") : "");
     setText("hint", hint());
@@ -1460,6 +1511,18 @@ async function boot() {
     gem.position.y = 7 + Math.sin(now * 0.002) * 0.4;
     updateCamera(dt);
     world.update(position, clockTime);
+    world.fall(paused ? 0 : dt, camera.position);
+    if (real) {
+      if (Date.now() > weatherDue) void updateWeather();
+      if (now - skyClock > 20000) {
+        skyClock = now;
+        relight();
+      }
+      if (weather?.storm && !paused && (thunderClock -= dt) < 0) {
+        thunderClock = 8 + Math.random() * 20;
+        sound.boom(0.15 + Math.random() * 0.3);
+      }
+    }
     if (now - hudClock > 150) {
       hudClock = now;
       if (!paused) updateCalendar();
@@ -1518,6 +1581,8 @@ async function boot() {
       pixel,
       light,
       fog,
+      real,
+      weather,
       distance,
       frames,
       money,

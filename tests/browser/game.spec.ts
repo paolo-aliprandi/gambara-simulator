@@ -18,6 +18,7 @@ type State = {
   pixel: boolean;
   light: string;
   fog: boolean;
+  real: boolean;
   distance: number;
   frames: number;
   crashes: number;
@@ -323,4 +324,54 @@ test("in by the post office of one town, out by that of the other", async ({
     .toBeLessThan(3);
   await expect.poll(async () => (await state(page)).paused).toBe(false);
   expect(errors).toEqual([]);
+});
+
+test("the natural mode follows the weather, and does without it", async ({
+  page,
+}) => {
+  let asked = 0;
+  await page.route("https://api.open-meteo.com/**", (route) => {
+    asked++;
+    return route.fulfill({
+      json: {
+        current: {
+          temperature_2m: 6.4,
+          weather_code: 63,
+          cloud_cover: 100,
+          visibility: 9000,
+          wind_speed_10m: 4,
+          wind_direction_10m: 90,
+        },
+      },
+    });
+  });
+  const errors = await start(page, "/?data=2026-12-27T22:15");
+  const weather = page.locator("#weather");
+  await expect(weather).toBeEmpty();
+  expect(asked).toBe(0);
+  await page.keyboard.press("Escape");
+  await page.locator("#night").click();
+  await page.locator("#natural").click();
+  await expect(page.locator("#natural")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator("#night")).toHaveAttribute("aria-pressed", "false");
+  await page.locator("#play").click();
+  await expect(weather).toHaveText(/^\d\d:\d\d · 6° · Pioggia$/);
+  expect(asked).toBe(1);
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  await page.keyboard.press("Escape");
+  await page.locator("#fog").click();
+  expect(await state(page)).toMatchObject({ real: false, fog: true });
+  await expect(weather).toBeEmpty();
+  expect(errors).toEqual([]);
+
+  await page.route("https://api.open-meteo.com/**", (route) => route.abort());
+  await start(page);
+  await page.keyboard.press("Escape");
+  await page.locator("#natural").click();
+  await page.locator("#play").click();
+  await expect(page.locator("#toast")).toContainText("Meteo non disponibile");
+  await expect(weather).toHaveText(/^\d\d:\d\d$/);
 });
