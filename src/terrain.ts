@@ -111,6 +111,36 @@ function porchRise(p: Point): number {
 
 /** Low stone platform of the cannon in Via Marconi. */
 export const CANNON: Point = [232.7, 364.7];
+/** Island of the cannon, with the pavement round it. */
+export const CANNON_ISLAND: Point[] = [
+  [223.1, 354.8],
+  [224.8, 354],
+  [227.2, 353.2],
+  [232.6, 352.1],
+  [234.8, 355.2],
+  [248.9, 377.8],
+  [251.5, 382],
+  [249.8, 382.9],
+  [249.9, 384.9],
+  [242.6, 385.1],
+  [230.6, 385.4],
+  [231.4, 396],
+  [226.5, 396],
+  [225.9, 391.1],
+  [224.6, 377.1],
+  [223.1, 354.8],
+];
+export const ISLAND_RISE = 0.14;
+/** Top of the island, which ramps down to the pavement of Via Fiume. */
+export const islandTop = (p: Point) =>
+  ISLAND_RISE * Math.min(1, Math.max(0, (396 - p[1]) / 7));
+function islandRise(p: Point): number {
+  if (p[0] < 223 || p[0] > 252 || p[1] < 352 || p[1] > 396) return 0;
+  if (!pointInRing(p, CANNON_ISLAND)) return 0;
+  // Just inside the kerb, so that the road beside it stays flat.
+  const edge = nearestOnLine(p, CANNON_ISLAND).distance;
+  return islandTop(p) * Math.min(1, edge / 0.15);
+}
 const platformRise = (p: Point) =>
   0.37 *
   Math.min(
@@ -174,7 +204,7 @@ export function banked(p: Point): boolean {
 export function elevation(p: Point): number {
   const height = surveyed(p);
   if (!grid || p[0] < 435 || p[0] > 520 || p[1] < -5 || p[1] > 50)
-    return height + (grid ? porchRise(p) + platformRise(p) : 0);
+    return height + (grid ? porchRise(p) + platformRise(p) + islandRise(p) : 0);
   const rise = terrace() - height;
   if (rise <= 0) return height;
   for (const s of STAIRS) {

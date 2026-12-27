@@ -4,8 +4,15 @@ import type { Point } from "./geo";
 import { MeshBuilder, type V3 } from "./mesh";
 import { Prop } from "./monuments";
 import type { Navigation } from "./navigation";
-import { trimmed, type At } from "./street";
-import { CANNON, elevation, surveyed } from "./terrain";
+import { kerb, trimmed, type At } from "./street";
+import {
+  CANNON,
+  CANNON_ISLAND,
+  elevation,
+  ISLAND_RISE,
+  islandTop,
+  surveyed,
+} from "./terrain";
 
 /** Out of the gap in the hedge, towards Via Fiume. */
 export const CANNON_HEADING = -2.007;
@@ -27,6 +34,29 @@ const HEDGES: Point[][] = [
     [229.5, 374],
     [228.7, 369],
     [228.8, 365.4],
+  ],
+];
+/** Grass inside the pavement, and the strip with the limes along Via Fiume. */
+export const LAWNS: Point[][] = [
+  [
+    [227.4, 354.7],
+    [231.9, 353.7],
+    [233.6, 355.9],
+    [247.7, 378.5],
+    [248.3, 380],
+    [248.3, 383.6],
+    [230.3, 383.9],
+    [229.2, 376.7],
+    [227.4, 354.7],
+  ],
+  [
+    [223.7, 356.5],
+    [225.05, 356.5],
+    [226.4, 377],
+    [227.1, 385],
+    [225.8, 385],
+    [225, 377],
+    [223.7, 356.5],
   ],
 ];
 /** Facing the road they stand along. */
@@ -80,7 +110,26 @@ function tap(m: Prop) {
 
 /** Memorial garden between Via Marconi, Via Fiume and Via Parma. */
 export function addMemorial(at: At, nav: Navigation) {
-  const base = new Prop(at(CANNON, surveyed(CANNON)), CANNON, CANNON_HEADING);
+  const ground: At = (p) =>
+    at(p, (q) => surveyed(q) + islandTop(q) - ISLAND_RISE);
+  kerb(ground, CANNON_ISLAND, {
+    width: 0.16,
+    height: ISLAND_RISE,
+    color: "#dad4c6",
+    fill: "#bdb7aa",
+  });
+  for (const lawn of LAWNS)
+    kerb(ground, lawn, {
+      width: 0.1,
+      height: ISLAND_RISE + 0.03,
+      color: "#cfc9bb",
+      fill: "#7f9a50",
+    });
+  const base = new Prop(
+    at(CANNON, surveyed(CANNON) + ISLAND_RISE),
+    CANNON,
+    CANNON_HEADING,
+  );
   base.bar([0, -0.2, 0], [0, 0.3, 0], 2.3, 2.3, GRANITE, 8);
   base.bar([0, 0.3, 0], [0, 0.37, 0], 2.4, 2.4, STONE, 8);
   for (const a of [-2.75, -1.18, 1.18, 2.75]) {

@@ -1,12 +1,20 @@
 import * as THREE from "three";
 import "./style.css";
-import { createBicycle, createPerson, say, tumble, type Fall } from "./actors";
+import {
+  createBicycle,
+  createPerson,
+  hostelLook,
+  say,
+  tumble,
+  type Fall,
+} from "./actors";
 import { Sound } from "./audio";
 import { ARCI, VITTORIA } from "./bars";
 import { feast, gameClock, isMarketDay, isMassTime } from "./calendar";
 import { Crowd, spotsAround, type Gathering } from "./crowd";
 import { angleDelta, bodyPoints, direction, drive } from "./driving";
 import { Damage, Effects } from "./damage";
+import { addDitches } from "./ditches";
 import { fly, Helicopter } from "./helicopter";
 import { CANNON_HEADING, Shots } from "./cannon";
 import { createMarket, SQUARE } from "./market";
@@ -71,6 +79,13 @@ const MASS_LINES = [
   "Aluro, ndom al bar?",
   "Töcc a mesa, incö!",
 ];
+const HOSTEL: Point = [2776, -1840];
+const HOSTEL_LINES = [
+  "Buongiorno!",
+  "Ciao, tutto bene?",
+  "Bella giornata, vero?",
+  "Si va a Gambara in bici?",
+];
 const MARKET_LINES = [
   "Quant el völ al chilo?",
   "Töta roba buna, siori!",
@@ -85,12 +100,17 @@ type Delivery = { reward: number; bonus: number; timeLeft: number };
 type Goal = Place & { delivery: Delivery | null };
 
 async function boot() {
-  const response = await fetch(`${import.meta.env.BASE_URL}data/world.json`);
-  if (!response.ok)
+  const [response, ditches] = await Promise.all(
+    ["world", "ditches"].map((name) =>
+      fetch(`${import.meta.env.BASE_URL}data/${name}.json`),
+    ),
+  );
+  if (!response.ok || !ditches.ok)
     throw new Error("Dati OSM non disponibili. Esegui npm run data.");
   const data: WorldData = await response.json();
   data.places = withPlaces(data.places);
   retouch(data);
+  addDitches(data, await ditches.json());
   loadTerrain(data.terrain);
   if (
     data.metadata.relation !== 44490 ||
@@ -140,6 +160,14 @@ async function boot() {
       open: () => true,
       lines: () => BAR_LINES,
     })),
+    {
+      centre: HOSTEL,
+      spots: spotsAround(nav, HOSTEL, 6),
+      size: 6,
+      looks: hostelLook,
+      open: () => true,
+      lines: () => HOSTEL_LINES,
+    },
   ]);
   const heli = new Helicopter(
     { position: SQUARE.pad, heading: Math.PI / 2 },
@@ -588,6 +616,13 @@ async function boot() {
       // Refused right after Esc or without a gesture: dragging still works.
     }
   }
+  /** Set while the game itself gives the mouse back, which takes a moment. */
+  let releasing = false;
+  function releasePointer() {
+    if (!document.pointerLockElement) return;
+    releasing = true;
+    document.exitPointerLock();
+  }
   function halt() {
     paused = true;
     keys.clear();
@@ -602,7 +637,7 @@ async function boot() {
   function openMenu() {
     if (menu.open || mapDialog.open) return;
     halt();
-    if (document.pointerLockElement) document.exitPointerLock();
+    releasePointer();
     element("play").textContent = started ? "Riprendi" : "Gioca";
     menu.showModal();
   }
@@ -668,7 +703,8 @@ async function boot() {
     const locked = document.pointerLockElement === canvas;
     document.body.classList.toggle("locked", locked);
     // The browser consumes Esc to release the mouse, so treat it as pause.
-    if (!locked && !paused) openMenu();
+    if (!locked && !paused && !releasing) openMenu();
+    releasing = false;
   });
   function look(dx: number, dy: number) {
     if (paused) return;
@@ -799,7 +835,7 @@ async function boot() {
     if (menu.open || mapDialog.open) return;
     halt();
     mapDialog.showModal();
-    if (document.pointerLockElement) document.exitPointerLock();
+    releasePointer();
     sizeMap();
     view.center = [(minX + maxX) / 2, (minZ + maxZ) / 2];
     view.scale = fitScale();

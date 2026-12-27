@@ -30,6 +30,8 @@ import { JUNCTION, light, roadAlong, STOP } from "../src/signals";
 import { STATION, Traffic } from "../src/traffic";
 import { arrival, busLines, stopNear } from "../src/bus";
 import { BREDA, HEDGES } from "../src/parks";
+import { addDitches } from "../src/ditches";
+import { GEESE } from "../src/geese";
 import { elevation, loadTerrain } from "../src/terrain";
 import type { WorldData } from "../src/types";
 
@@ -613,4 +615,45 @@ test("cars park at the pharmacy clear of the buses, and Bar Caffè is on the cor
   assert.ok(bar && nav.isFree(bar.point, 0.5));
   const [, corner] = CAFFE;
   assert.ok(Math.hypot(bar.point[0] - corner[0], bar.point[1] - corner[1]) < 3);
+});
+
+test("the houses by the cannon have a garden and the cannon stands on a kerb", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  for (const p of [
+    [182.5, 372],
+    [205, 363],
+    [214, 372],
+  ] as Point[])
+    assert.equal(nav.groundAt(p), "green", `garden at ${p}`);
+  assert.equal(nav.groundAt([226.2, 366]), "pavement");
+  assert.ok(elevation([226.2, 366]) - elevation([221.5, 366]) > 0.08);
+  assert.ok(nav.move([221, 366], 5.2, 0)[0] > 226, "one can step onto it");
+});
+
+test("ditches run beside the fields, never across a road", () => {
+  const data = gambara();
+  const nav = new Navigation(data);
+  const lines: Point[][] = JSON.parse(
+    readFileSync("public/data/ditches.json", "utf8"),
+  );
+  addDitches(data, lines);
+  const wet = new Navigation(data);
+  assert.ok(lines.length > 500);
+  for (const line of lines)
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]];
+      const p: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      assert.ok(nav.roadClearance(p) > 0.5, `ditch on the road at ${p}`);
+      assert.ok(wet.inDitch(p) && wet.isFree(p), `cannot be crossed at ${p}`);
+    }
+});
+
+test("the geese have grass to walk on, on the left bank", () => {
+  const nav = new Navigation(gambara());
+  const middle: Point = [814, 30];
+  assert.ok(pointInPolygon(middle, [GEESE]) && nav.isFree(middle));
+  assert.equal(nav.groundAt(middle), "green");
+  assert.ok(!nav.isFree([802.6, 27]), "the river is to the west");
 });

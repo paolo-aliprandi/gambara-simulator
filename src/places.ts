@@ -58,6 +58,7 @@ const LIST: [name: string, x: number, z: number, type: string][] = [
   ["Piazza Avis (piazza del mercato)", -106, 192, "monument"],
   ["Arco del Corvione", 2788, -1806.5, "monument"],
   ["Rotonda di Gambara", 1102, 34, "monument"],
+  ["Ochette del Gambara", 814, 28, "monument"],
   ["Santella di Via Tovini", -403, 33, "shrine"],
   ["Santella della SP72", 529, 973, "shrine"],
   ["Santella della Madonnina", -44.7, 194, "shrine"],

@@ -5,6 +5,7 @@ import {
   say,
   tumble,
   type Fall,
+  type Look,
   type Person,
 } from "./actors";
 import { angleDelta, direction } from "./driving";
@@ -19,6 +20,8 @@ export type Gathering = {
   /** Where somebody can stand. */
   spots: Point[];
   size: number;
+  /** How they look, unless anybody may turn up. */
+  looks?: () => Look;
   /** People who stay at their place, such as stallholders. */
   fixed?: { p: Point; heading: number }[];
   open: () => boolean;
@@ -102,8 +105,14 @@ export class Crowd {
   get people(): Point[] {
     return [...this.present.values()].flat().map((g) => g.position);
   }
-  private guest(p: Point, facing: number, stays: boolean, fixed = false) {
-    const person = createPerson(randomLook());
+  private guest(
+    p: Point,
+    facing: number,
+    stays: boolean,
+    fixed = false,
+    look = randomLook(),
+  ) {
+    const person = createPerson(look);
     this.scene.add(person.group);
     return {
       person,
@@ -119,7 +128,7 @@ export class Crowd {
   }
   private gather(g: Gathering): Guest[] {
     const guests = (g.fixed ?? []).map(({ p, heading }) =>
-      this.guest([...p], heading, true, true),
+      this.guest([...p], heading, true, true, g.looks?.()),
     );
     const taken: Point[] = [];
     const goal = guests.length + g.size;
@@ -136,7 +145,9 @@ export class Crowd {
         const q: Point =
           n === 1 ? p : [p[0] + Math.sin(a) * 0.45, p[1] + Math.cos(a) * 0.45];
         if (this.nav.isFree(q, 0.2))
-          guests.push(this.guest([...q], a + Math.PI, n > 1));
+          guests.push(
+            this.guest([...q], a + Math.PI, n > 1, false, g.looks?.()),
+          );
       }
     }
     return guests;

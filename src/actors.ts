@@ -36,6 +36,12 @@ export const randomLook = (): Look => ({
   hat:
     Math.random() < 0.25 ? pick(["#5b6b4c", "#8a5a3a", "#33424f"]) : undefined,
 });
+/** Guests of Ostello Corvione. */
+export const hostelLook = (): Look => ({
+  ...randomLook(),
+  skin: pick(["#5b3b29", "#6e4933", "#4b3125", "#7d553b"]),
+  hair: "#1f1c1a",
+});
 export type Person = ReturnType<typeof createPerson>;
 
 /** Low-poly person facing +Z, about 1.8 m tall before it is scaled. */

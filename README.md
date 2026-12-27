@@ -34,7 +34,7 @@ Compila il gioco e lo pubblica su Cloudflare Pages, nel progetto `gambara-simula
 
 ## Dati
 
-I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) servono anche gli estratti regionali in `data/`, che non sono inclusi per dimensione.
+I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) servono anche gli estratti regionali in `data/`, che non sono inclusi per dimensione. I fossi tra campi e strade (`ditches.json`) non sono rilevati ma calcolati: `npm run ditches` li ridisegna dopo una modifica alle strade o ai terreni.
 
 - Mappa © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licenza [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Il database derivato in `public/data/` è distribuito con la stessa licenza.
 - Database topografico e altri dati territoriali di [Regione Lombardia](https://www.geoportale.regione.lombardia.it/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), rielaborati.

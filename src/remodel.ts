@@ -1,3 +1,7 @@
+import { LAWNS } from "./cannon";
+import { GARDEN_TREES, GARDEN_YARDS, gardenPaving } from "./gardens";
+import { GEESE } from "./geese";
+import { CANNON_ISLAND } from "./terrain";
 import { pointInRing, type Point } from "./geo";
 import type { Feature, WorldData } from "./types";
 
@@ -273,6 +277,8 @@ export function remodel(data: WorldData) {
     f.tags.highway = "footway";
     f.widths = f.lines?.map((line) => line.slice(1).map(() => 2));
   }
+  for (const id of GARDEN_YARDS)
+    Object.assign(find(id)?.tags ?? {}, { cover: "green", color: GREEN });
   bury(data);
   // The deck reaches both banks, where the survey stops it over the water.
   const bank: Point = [665.4, -1.7];
@@ -286,6 +292,19 @@ export function remodel(data: WorldData) {
     Object.assign(find(id)?.tags ?? {}, tags);
 
   data.features.push(
+    ...gardenPaving(),
+    {
+      id: "ochette",
+      kind: "land",
+      tags: { cover: "green", color: GREEN },
+      polygons: [[GEESE]],
+    },
+    {
+      id: "cannon-pavement",
+      kind: "surface",
+      tags: { surface: "pavement" },
+      polygons: [[CANNON_ISLAND, ...LAWNS]],
+    },
     {
       id: "fante",
       kind: "surface",
@@ -447,5 +466,11 @@ export function remodel(data: WorldData) {
   data.trees = data.trees.filter(
     (p) => !islands.some((ring) => pointInRing(p, ring)),
   );
-  data.trees.push(...LIMES, ...ARCI_LIMES, ...SAPLINGS, ...TALL_LIMES);
+  data.trees.push(
+    ...LIMES,
+    ...ARCI_LIMES,
+    ...SAPLINGS,
+    ...TALL_LIMES,
+    ...GARDEN_TREES,
+  );
 }

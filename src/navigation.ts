@@ -5,6 +5,7 @@ import {
   type Point,
   type Polygon,
 } from "./geo";
+import { waterWidth } from "./ditches";
 import { roadWidth } from "./roads";
 import type { Feature, WorldData } from "./types";
 
@@ -64,6 +65,7 @@ export class Navigation {
   private walls = new Map<string, Point[][]>();
   private grounds = new Map<string, (Area & { kind: string })[]>();
   private waters = new Map<string, Area[]>();
+  private ditches = new Map<string, Segment[]>();
   private obstacles = new Map<string, { point: Point; radius: number }[]>();
   private stands = new Map<string, Area[]>();
   /** While the market is on, its stalls are in the way. */
@@ -83,6 +85,15 @@ export class Navigation {
             });
           }
         }
+      if (f.kind === "waterway") {
+        const half = waterWidth(f.tags.waterway) / 2;
+        for (const line of f.lines ?? [])
+          for (let i = 1; i < line.length; i++)
+            this.index(this.ditches, [line[i - 1], line[i]], half, {
+              line: [line[i - 1], line[i]],
+              half,
+            });
+      }
       if (f.kind === "wall")
         for (const line of f.lines ?? [])
           for (let i = 1; i < line.length; i++)
@@ -224,6 +235,12 @@ export class Navigation {
       ) &&
       this.roadClearance(p) > 0.3 &&
       !PAVED.has(this.groundAt(p))
+    );
+  }
+  /** In the water of a ditch, which is shallow enough to walk through. */
+  inDitch(p: Point): boolean {
+    return this.at(this.ditches, p).some(
+      ({ line, half }) => nearestOnLine(p, line).distance < half,
     );
   }
   segmentsNear(p: Point): readonly Segment[] {

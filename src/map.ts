@@ -75,7 +75,9 @@ export class MapPainter {
         width: f.lines
           ? f.kind === "road"
             ? roadWidth(f.tags.highway)
-            : 3
+            : f.tags.waterway === "roadside"
+              ? 1.5
+              : 3
           : 0,
       });
     }

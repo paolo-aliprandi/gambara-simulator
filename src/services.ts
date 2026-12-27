@@ -1,3 +1,5 @@
+import { addGardens } from "./gardens";
+import { addGeese } from "./geese";
 import * as THREE from "three";
 import { addBuilding, Wall, type Taken } from "./buildings";
 import { nearestOnLine, noise, type Point } from "./geo";
@@ -987,5 +989,11 @@ export function addServices(
         paving.marks.ribbon([p, q], 0.12, "#efede5", false);
     }
   }
-  return addParks(at, nav, paving, scene);
+  addGardens(at, nav);
+  const playFountain = addParks(at, nav, paving, scene);
+  const playGeese = addGeese(at, nav, scene);
+  return (seconds: number, viewer: Point) => {
+    playFountain(seconds, viewer);
+    playGeese(seconds, viewer);
+  };
 }

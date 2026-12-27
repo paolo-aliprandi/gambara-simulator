@@ -6,6 +6,7 @@ import {
   type Layer,
   type Layers,
 } from "./buildings";
+import { DITCH, waterWidth } from "./ditches";
 import { decks } from "./bridges";
 import { addCemetery, inFrontOfCemetery, nearCemetery } from "./cemetery";
 import {
@@ -428,9 +429,9 @@ export function createWorld(
     else if (f.kind === "wall") addBarrier(f);
     else if (f.kind === "road") paveRoad(f);
     else if (f.kind === "waterway") {
-      const width = { river: 9, stream: 4.5 }[f.tags.waterway] ?? 1.6;
+      const width = waterWidth(f.tags.waterway);
       for (const line of f.lines ?? []) {
-        land.ribbon(line, width + 1.8, "#71864a");
+        land.ribbon(line, width + (width === DITCH ? 1.2 : 1.8), "#71864a");
         water.ribbon(line, width, "#5f8a84");
       }
     } else if (f.kind === "water") digCanal(f);
@@ -1110,7 +1111,8 @@ export function createWorld(
       for (let j = cz - reach; j <= cz + reach && n < GRASS; j++) {
         if (noise(i, j, 9) < 0.35) continue;
         const q: Point = [(i + noise(i, j)) * step, (j + noise(j, i)) * step];
-        if (nav.roadClearance(q) < 0.4 || nav.heightAt(q)) continue;
+        if (nav.roadClearance(q) < 0.4 || nav.heightAt(q) || nav.inDitch(q))
+          continue;
         if (Math.hypot(q[0] - CANNON[0], q[1] - CANNON[1]) < 2.8) continue;
         if (
           !["field", "wild", "wood", "green", "verge"].includes(nav.groundAt(q))
