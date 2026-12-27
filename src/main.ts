@@ -34,6 +34,7 @@ import {
   loadPavements,
   loadTerrain,
   onPavement,
+  WATERLINE,
 } from "./terrain";
 import { PARKED } from "./town";
 import { arrival, stopNear } from "./bus";
@@ -65,6 +66,22 @@ function notify(text: string) {
 const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const metres = (m: number) =>
   m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`;
+const SIMPLE = "gambara-simple";
+// Storage throws where the browser keeps nothing for the page.
+const recall = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const remember = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // The choice lasts until the page is closed.
+  }
+};
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Where people meet around mass: x, z, reach in metres, how many. */
@@ -128,9 +145,13 @@ async function boot() {
   )
     throw new Error("Estratto comunale non valido.");
 
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  /** Simple graphics, unless chosen otherwise, for phones and tablets. */
+  const saved = recall(SIMPLE);
+  let simple = saved ? saved === "1" : coarse;
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !simple,
     stencil: true,
     powerPreference: "high-performance",
   });
@@ -293,7 +314,7 @@ async function boot() {
     sound.siren(high, volume),
   );
   police.onHit = (velocity) => {
-    if (car || flying || stunned) return;
+    if (car || flying || stunned || swimming) return;
     sound.thud();
     knockDown(velocity, "Investito! Sei stordito");
   };
@@ -358,9 +379,52 @@ async function boot() {
     traffic.blast(p, car, 0.4);
     crowd.blast(p);
   };
+  function splash(p: Point, size = 1) {
+    const at = new THREE.Vector3(p[0], bed(p) - WATERLINE + 0.2, p[1]);
+    effects.smoke(at, 6 + 10 * size, 0.15 + 0.3 * size, [
+      "#e9f3f1",
+      "#bcd8d4",
+      "#8fb8b3",
+    ]);
+    if (gap(p, position) < 120) sound.splash();
+  }
+  traffic.onSplash = (vehicle) => {
+    splash(vehicle.position);
+    if (vehicle === car) notify("Stai affondando: esci e nuota!");
+  };
+  traffic.onSunk = (vehicle) => {
+    if (vehicle === mine) mine = null;
+    if (vehicle === cannon) resetCannon();
+    else traffic.discard(vehicle);
+  };
+  function resetCannon() {
+    if (!cannon) return;
+    Object.assign(cannon.motion, {
+      position: [...CANNON],
+      heading: CANNON_HEADING,
+      travel: CANNON_HEADING,
+      speed: 0,
+    });
+    cannon.push = [0, 0];
+    cannon.sinking = null;
+    cannon.sync(0);
+  }
+  /** Seconds one can last in the water. */
+  const BREATH = 15;
+  let breath = BREATH;
+  let swimming = false;
+  /** How far below the bank the player's feet are. */
+  let dip = 0;
+  const inWater = () => (car ? car.sinking !== null : swimming && !flying);
+  function drown() {
+    setGoal(null);
+    const ashore = nav.safeDestination(position) ?? START.point;
+    teleport(ashore);
+    knockDown([0, 0], "Sei annegato! Ti hanno ripescato");
+  }
   /** Thrown to the ground by an explosion at p. */
   function stun(p: Point, away: number) {
-    if (car || flying || stunned || away > 7) return;
+    if (car || flying || stunned || swimming || away > 7) return;
     const [dx, dz] =
       away > 0.1
         ? [(position[0] - p[0]) / away, (position[1] - p[1]) / away]
@@ -492,7 +556,9 @@ async function boot() {
     return (p: Point, h: number) =>
       bodyPoints(p, h, length).every(
         (q) =>
-          nav.isFree(q, width / 2) &&
+          nav.isFree(q, width / 2, true) &&
+          // Once in the water it does not climb out.
+          (vehicle.sinking === null || nav.wet(p)) &&
           (besideHeli || heli.distance(q) > width / 2),
       ) && !others.some((v) => v.hits(p, h, length));
   }
@@ -501,7 +567,7 @@ async function boot() {
     let best: Vehicle | null = null;
     let limit = REACH;
     for (const v of traffic.vehicles) {
-      if (v.wrecked) continue;
+      if (v.wrecked || v.sinking !== null) continue;
       const d = v.distance(position);
       if (d < limit) {
         limit = d;
@@ -526,6 +592,7 @@ async function boot() {
     ];
     const roof = Math.max(...around.map((q) => nav.heightAt(q)));
     if (roof) return ground + roof;
+    if (nav.wet(p)) return bed(p) - WATERLINE;
     const busy =
       !nav.isFree(p, 1) ||
       traffic.vehicles.some((v) => gap(v.position, p) < 6 && v.distance(p) < 1);
@@ -542,7 +609,7 @@ async function boot() {
     if (cycling) toggleBike();
     setFlying(true);
     position = [...heli.flight.position];
-    notify("Spazio sali · Shift scendi");
+    notify(coarse ? "Su e Giù per volare" : "Spazio sali · Shift scendi");
   }
   function alight() {
     const { flight } = heli;
@@ -637,7 +704,8 @@ async function boot() {
     else if (!car && heliNear()) board();
     else if (car) {
       const vehicle = car;
-      if (Math.abs(vehicle.motion.speed) > 5)
+      const afloat = vehicle.sinking !== null;
+      if (Math.abs(vehicle.motion.speed) > 5 && !afloat)
         return notify("Rallenta per scendere");
       const side = vehicle.spec.width / 2 + 0.6;
       const end = vehicle.spec.length / 2 + 0.7;
@@ -649,13 +717,16 @@ async function boot() {
         [0, -end],
         [0, end],
       ];
-      const spot = spots
-        .map(([r, f]) => vehicle.world(r, f))
-        .find(
-          (p) =>
-            nav.isFree(p) &&
-            traffic.vehicles.every((v) => v === vehicle || v.distance(p) > 0.4),
-        );
+      const spot =
+        spots
+          .map(([r, f]) => vehicle.world(r, f))
+          .find(
+            (p) =>
+              nav.isFree(p, 0.45, afloat) &&
+              traffic.vehicles.every(
+                (v) => v === vehicle || v.distance(p) > 0.4,
+              ),
+          ) ?? (afloat ? vehicle.position : null);
       if (!spot) return notify("Qui non c'è spazio per scendere");
       leaveCar(vehicle);
       position = spot;
@@ -674,13 +745,13 @@ async function boot() {
       camPitch = 0.2;
       const armed = vehicle.kind === "cannone";
       document.body.classList.toggle("armed", armed);
-      notify(armed ? "Spazio · Fuoco!" : vehicle.name);
+      notify(armed && !coarse ? "Spazio · Fuoco!" : vehicle.name);
     }
     lookIdle = 9;
     updateHud();
   }
   function toggleBike() {
-    if (car || flying || stunned) return;
+    if (car || flying || stunned || swimming) return;
     cycling = !cycling;
     bicycle.group.visible = cycling;
   }
@@ -692,6 +763,9 @@ async function boot() {
       heli.reset(elevation(heli.home.position));
     }
     stunned = null;
+    swimming = false;
+    dip = 0;
+    breath = BREATH;
     missiles.clear();
     position = [...p];
     pace = height = lift = 0;
@@ -707,7 +781,22 @@ async function boot() {
   const postDialog = element<HTMLDialogElement>("post");
   const busy = () => menu.open || mapDialog.open || postDialog.open;
   const down = (...codes: string[]) => Number(codes.some((c) => keys.has(c)));
-  const coarse = matchMedia("(pointer: coarse)").matches;
+  /** Thumb stick, from -1 to 1 rightwards and forwards. */
+  let stick: Point = [0, 0];
+  async function fillScreen() {
+    if (!coarse || document.fullscreenElement) return;
+    try {
+      await document.documentElement.requestFullscreen();
+      // Not in the types: only phones have it.
+      await (
+        screen.orientation as ScreenOrientation & {
+          lock(to: string): Promise<void>;
+        }
+      ).lock("landscape");
+    } catch {
+      // iPhones do neither: there one adds the page to the home screen.
+    }
+  }
   async function lockPointer() {
     if (coarse || document.pointerLockElement) return;
     try {
@@ -726,6 +815,7 @@ async function boot() {
   function halt() {
     paused = true;
     keys.clear();
+    centreStick();
     sound.setEngine(null);
     sound.setRain(0);
   }
@@ -747,6 +837,7 @@ async function boot() {
     sound.start();
     menu.close();
     void lockPointer();
+    void fillScreen();
   };
   menu.addEventListener("close", resume);
   mapDialog.addEventListener("close", resume);
@@ -762,7 +853,8 @@ async function boot() {
     KeyH: () => sound.horn(),
     Space: () => {
       fire();
-      if (!car && !flying && !cycling && !stunned && height === 0) lift = 3.8;
+      if (!car && !flying && !cycling && !stunned && !swimming && height === 0)
+        lift = 3.8;
     },
   };
   const gameKeys = new Set([
@@ -837,16 +929,63 @@ async function boot() {
     dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
   });
   for (const type of ["pointerup", "pointercancel"] as const)
-    canvas.addEventListener(type, () => {
-      dragging = null;
+    canvas.addEventListener(type, (event) => {
+      if (dragging?.id === event.pointerId) dragging = null;
     });
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     "[data-press]",
-  ))
-    button.onclick = () => {
+  )) {
+    const press = () => {
       if (!paused) actions[button.dataset.press!]();
       if (!paused) canvas.focus({ preventScroll: true });
     };
+    let touched = -Infinity;
+    // A second finger, while the first one steers, makes no click.
+    if (button.closest(".touch"))
+      button.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "mouse") return;
+        touched = event.timeStamp;
+        press();
+      });
+    button.onclick = (event) => {
+      if (event.timeStamp - touched > 800) press();
+    };
+  }
+  const pad = element("stick");
+  let thumb: number | null = null;
+  function centreStick() {
+    thumb = null;
+    stick = [0, 0];
+    pad.style.removeProperty("--x");
+    pad.style.removeProperty("--y");
+  }
+  function pushStick(event: PointerEvent) {
+    const box = pad.getBoundingClientRect();
+    const reach = box.width / 2;
+    const x = (event.clientX - box.x) / reach - 1,
+      y = (event.clientY - box.y) / reach - 1;
+    const far = Math.max(1, Math.hypot(x, y));
+    stick = [x / far, -y / far];
+    pad.style.setProperty("--x", `${(x / far) * 38}px`);
+    pad.style.setProperty("--y", `${(y / far) * 38}px`);
+  }
+  pad.addEventListener("pointerdown", (event) => {
+    if (paused || thumb !== null) return;
+    thumb = event.pointerId;
+    pad.setPointerCapture(thumb);
+    pushStick(event);
+  });
+  pad.addEventListener("pointermove", (event) => {
+    if (thumb === event.pointerId) pushStick(event);
+  });
+  for (const type of [
+    "pointerup",
+    "pointercancel",
+    "lostpointercapture",
+  ] as const)
+    pad.addEventListener(type, (event) => {
+      if (thumb === event.pointerId) centreStick();
+    });
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     "[data-hold]",
   )) {
@@ -914,6 +1053,17 @@ async function boot() {
     resize();
     return pixel;
   });
+  function setSimple(on: boolean) {
+    simple = on;
+    world.setSimple(on);
+    sharpness = 1;
+    resize();
+    element("simple").setAttribute("aria-pressed", String(on));
+  }
+  element("simple").onclick = () => {
+    setSimple(!simple);
+    remember(SIMPLE, simple ? "1" : "0");
+  };
   toggle("mute", () => {
     muted = !muted;
     sound.setMuted(muted);
@@ -1005,11 +1155,12 @@ async function boot() {
   }
   let grab: { from: Point; moved: boolean } | null = null;
   mapCanvas.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary) return;
     mapCanvas.setPointerCapture(event.pointerId);
     grab = { from: mapEvent(event), moved: false };
   });
   mapCanvas.addEventListener("pointermove", (event) => {
-    if (!grab) return;
+    if (!grab || !event.isPrimary) return;
     const at = mapEvent(event);
     if (!grab.moved && gap(at, grab.from) < 8) return;
     view.center = [
@@ -1079,16 +1230,35 @@ async function boot() {
     return bus ? arrival(bus.to, bus.seconds) : "";
   }
   function action(): string {
+    if (inWater())
+      return `Fiato: ${Math.max(0, Math.ceil(breath))} s · ${car ? "F · Esci" : "Torna a riva!"}`;
     if (flying && missiles.count) return "Missile in arrivo · Vira o scendi";
-    if (flying) return height > 0.2 ? "" : "Spazio · Decolla    F · Scendi";
-    if (car?.kind === "cannone") return "Spazio · Spara    Mouse · Mira";
-    if (car) return goal || delivered ? "" : "T · Fai una consegna e guadagna";
+    if (flying)
+      return height > 0.2
+        ? ""
+        : `${coarse ? "Su" : "Spazio"} · Decolla    F · Scendi`;
+    if (car?.kind === "cannone")
+      return coarse
+        ? "Trascina lo schermo per mirare"
+        : "Spazio · Spara    Mouse · Mira";
+    if (car && (goal || delivered)) return "";
+    if (car)
+      return `${coarse ? "Consegna" : "T"} · Fai una consegna e guadagna`;
     if (officeNear()) return "F · Entra: Poste Italiane";
     if (heliNear()) return "F · Sali: Elicottero";
     const near = reachable();
     return near ? `F · Sali: ${near.name}` : "";
   }
   function updateHud() {
+    document.body.dataset.mode = flying
+      ? "fly"
+      : car
+        ? car.kind === "cannone"
+          ? "gun"
+          : "car"
+        : cycling
+          ? "bike"
+          : "foot";
     const delivery = goal?.delivery;
     const left = Math.max(0, Math.ceil(delivery?.timeLeft ?? 0));
     const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -1136,9 +1306,34 @@ async function boot() {
         ` · € ${delivery.reward}${left ? ` + ${delivery.bonus}` : ""}`,
       );
   }
+  /** Share of the resolution kept, to stay fluid on slow devices. */
+  let sharpness = 1;
+  let watched = 0;
+  let drawn = 0;
+  let slow = 0;
+  /** Makes the picture simpler when it has been slow for a while. */
+  function keepPace(seconds: number) {
+    // A pause of the whole page says nothing about the graphics.
+    if (paused || seconds > 0.5) return void (watched = drawn = slow = 0);
+    watched += seconds;
+    drawn++;
+    if (watched < 3) return;
+    slow = drawn / watched < 24 ? slow + 1 : 0;
+    watched = drawn = 0;
+    if (slow < 2) return;
+    slow = 0;
+    if (simple && sharpness > 0.6) {
+      sharpness -= 0.2;
+      resize();
+    } else if (!simple && !recall(SIMPLE)) {
+      setSimple(true);
+      notify("Grafica leggera attivata, per andare più fluido");
+    }
+  }
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
-    renderer.setPixelRatio(pixel ? 0.28 : Math.min(devicePixelRatio, 1.5));
+    const ratio = Math.min(devicePixelRatio, simple ? 1.25 : 1.5) * sharpness;
+    renderer.setPixelRatio(pixel ? 0.28 : ratio);
     renderer.setSize(w, h, false);
     camera.aspect = w / Math.max(1, h);
     camera.updateProjectionMatrix();
@@ -1158,11 +1353,23 @@ async function boot() {
       if (up) stunned = null;
       return;
     }
-    const forward = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
-    const right = down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
-    const sprint = down("ShiftLeft", "ShiftRight");
+    const pushed = Math.hypot(...stick);
+    const [x, y] = pushed > 0.2 ? stick : [0, 0];
+    const forward = y + down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
+    const right = x + down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft");
+    const sprint = down("ShiftLeft", "ShiftRight") || pushed > 0.9;
     const moving = forward !== 0 || right !== 0;
-    const top = cycling ? (sprint ? 10 : 6.5) : sprint ? 6.5 : 3.4;
+    const top = swimming
+      ? sprint
+        ? 2.6
+        : 1.8
+      : cycling
+        ? sprint
+          ? 10
+          : 6.5
+        : sprint
+          ? 6.5
+          : 3.4;
     pace +=
       ((moving ? top : 0) - pace) * (1 - Math.exp(-(cycling ? 2.2 : 10) * dt));
     if (moving) {
@@ -1177,7 +1384,7 @@ async function boot() {
     const before = position;
     if (pace > 0.05) {
       const [dx, dz] = direction(heading);
-      position = nav.move(position, dx * pace * dt, dz * pace * dt, 0.32);
+      position = nav.move(position, dx * pace * dt, dz * pace * dt, 0.32, true);
     }
     const beside = heli.distance(position);
     if (beside < 0.3 && beside <= heli.distance(before)) position = before;
@@ -1191,16 +1398,26 @@ async function boot() {
         w - Math.abs(r) < l - Math.abs(f)
           ? v.world(Math.sign(r || 1) * w, f)
           : v.world(r, Math.sign(f || 1) * l);
-      position = nav.isFree(out, 0.32) ? out : before;
+      position = nav.isFree(out, 0.32, true) ? out : before;
     }
     const step = gap(before, position);
     distance += step;
     lift -= 13 * dt;
     height = Math.max(0, height + lift * dt);
     if (height === 0) lift = 0;
+    const wet = height === 0 && nav.wet(position);
+    if (wet && !swimming) {
+      if (cycling) toggleBike();
+      splash(position, 0.3);
+      pace *= 0.3;
+    }
+    swimming = wet;
+    // Up to the shoulders, and lower when out of breath.
+    const deep = WATERLINE + 0.78 + 0.1 * Math.max(0, 4 - breath);
+    dip += ((wet ? deep : 0) - dip) * (1 - Math.exp(-9 * dt));
     avatar.group.position.set(
       position[0],
-      bed(position) + kerbStep + height,
+      bed(position) + kerbStep + height - dip,
       position[1],
     );
     avatar.group.rotation.y = heading;
@@ -1253,15 +1470,7 @@ async function boot() {
     police.forgive();
     setGoal(null);
     teleport(nav.safeDestination(STATION) ?? position);
-    if (cannon) {
-      Object.assign(cannon.motion, {
-        position: [...CANNON],
-        heading: CANNON_HEADING,
-        travel: CANNON_HEADING,
-      });
-      cannon.push = [0, 0];
-      cannon.sync(0);
-    }
+    resetCannon();
     notify(fine ? `Arrestato! Multa di € ${fine}` : "Arrestato!");
   }
   function moveCar(vehicle: Vehicle, dt: number) {
@@ -1269,6 +1478,8 @@ async function boot() {
     const before = m.position;
     const was = m.speed;
     if (vehicle.wrecked) m.speed = 0;
+    const afloat = vehicle.sinking !== null;
+    if (afloat) m.speed *= Math.exp(-1.4 * dt);
     const impact = drive(
       m,
       {
@@ -1277,12 +1488,13 @@ async function boot() {
       },
       {
         throttle:
-          vehicle.wrecked || vehicle.airborne
+          vehicle.wrecked || vehicle.airborne || afloat
             ? 0
             : down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
-        steer: vehicle.airborne
-          ? 0
-          : down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
+        steer:
+          vehicle.airborne || afloat
+            ? 0
+            : down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
         handbrake:
           !vehicle.airborne && vehicle.kind !== "cannone" && !!down("Space"),
       },
@@ -1291,7 +1503,7 @@ async function boot() {
       freeFor(vehicle),
     );
     dazed -= dt;
-    if (impact > 3 && dazed < 0) crash(vehicle, was, impact);
+    if (impact > 3 && dazed < 0 && !afloat) crash(vehicle, was, impact);
     position = [...m.position];
     distance += gap(before, position);
     vehicle.sync(dt);
@@ -1334,8 +1546,22 @@ async function boot() {
     height = flight.y - elevation(position);
     distance += gap(before, position);
     if (heli.failed && flight.y <= landing(position) + 0.1) return wreckHeli();
+    if (nav.wet(position) && flight.y <= landing(position) + 0.05)
+      return ditch();
     if (lookIdle > 1.2)
       camYaw += angleDelta(camYaw, flight.heading) * (1 - Math.exp(-2.8 * dt));
+  }
+  /** Down in the water: it sinks, and the player has to swim. */
+  function ditch() {
+    splash(position);
+    heading = heli.flight.heading;
+    setFlying(false);
+    heli.sinking = true;
+    missiles.clear();
+    height = 0;
+    swimming = true;
+    dip = WATERLINE;
+    notify("L'elicottero affonda: nuota!");
   }
   /** Shot down: the player crawls out, and another one waits on the pad. */
   function wreckHeli() {
@@ -1359,7 +1585,7 @@ async function boot() {
     if (market.open !== isMarketDay(now)) {
       market.open = !market.open;
       if (market.open) news.push("oggi c'è il mercato in Piazza Avis");
-      if (!car && !flying && !nav.isFree(position, 0.32))
+      if (!car && !flying && !nav.isFree(position, 0.32, true))
         position = nav.safeDestination(position) ?? position;
     }
     if (mass !== isMassTime(now)) {
@@ -1392,7 +1618,8 @@ async function boot() {
       position[0],
       bed(position) +
         kerbStep +
-        (flying ? 1.8 + height : (car ? 1.2 : 1.15) + height * 0.6),
+        (flying ? 1.8 + height : (car ? 1.2 : 1.15) + height * 0.6) -
+        (car || flying ? 0 : dip * 0.5),
       position[1],
     );
     const [dx, dz] = direction(camYaw);
@@ -1435,6 +1662,7 @@ async function boot() {
   let routeClock = 0;
   function frame(now: number) {
     const dt = Math.max(0, Math.min((now - previous) / 1000, 0.05));
+    keepPace((now - previous) / 1000);
     previous = now;
     if (!paused) {
       lookIdle += dt;
@@ -1446,6 +1674,15 @@ async function boot() {
       if (flying) pilot(dt);
       else if (car) moveCar(car, dt);
       else moveOnFoot(dt);
+      breath = inWater() ? breath - dt : Math.min(BREATH, breath + 4 * dt);
+      if (breath < 0) drown();
+      if (heli.sinking) {
+        const { flight } = heli;
+        flight.y -= 0.55 * dt;
+        flight.speed = 0;
+        if (flight.y < bed(flight.position) - WATERLINE - 2.8)
+          heli.reset(elevation(heli.home.position));
+      }
       if (!flying) heli.flight.rotor = Math.max(0, heli.flight.rotor - dt / 4);
       if (!flying) heli.damage = Math.max(0, heli.damage - dt / 60);
       heli.sync(dt);
@@ -1550,6 +1787,7 @@ async function boot() {
     halt();
     notify("Grafica interrotta. Ricarica la pagina per ripartire.");
   });
+  if (simple) setSimple(true);
   resize();
   avatar.group.position.set(position[0], elevation(position), position[1]);
   avatar.group.rotation.y = heading;
@@ -1579,6 +1817,8 @@ async function boot() {
       stunned: !!stunned,
       paused,
       pixel,
+      simple,
+      ratio: renderer.getPixelRatio(),
       light,
       fog,
       real,
@@ -1594,6 +1834,9 @@ async function boot() {
       damage: car?.damage ?? 0,
       missiles: { fired: missiles.fired, hits: missiles.hits },
       helicopterDamage: heli.damage,
+      helicopterSinking: heli.sinking,
+      swimming: inWater(),
+      breath,
       fallen: traffic.walkers.filter((w) => w.fall).length,
       shots: { fired: shots.fired, landed: shots.landed },
       goal: goal && {
@@ -1625,6 +1868,8 @@ async function boot() {
       __gambaraDev: {
         traffic,
         police,
+        heli,
+        scene,
         place(p: Point, h: number) {
           if (car)
             Object.assign(car.motion, {

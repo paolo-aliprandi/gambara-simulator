@@ -13,9 +13,11 @@ import { noise, type Point } from "./geo";
 import { MeshBuilder, type V3 } from "./mesh";
 import { Prop } from "./monuments";
 import type { Layers } from "./buildings";
-import { bed, elevation } from "./terrain";
+import { bed, elevation, WATERLINE } from "./terrain";
 
 const GRAVITY = 9.8;
+/** Seconds a vehicle takes to disappear in the water. */
+const AFLOAT = 7;
 const GLASS = "#3d5560",
   DARK = "#2c3030";
 const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -378,6 +380,8 @@ export class Vehicle {
   private shell: THREE.Mesh;
   /** From 0, intact, to 1, a wreck. */
   damage = 0;
+  /** Seconds since it ended up in the water, or null on dry land. */
+  sinking: number | null = null;
   /** Seconds before a wreck blows up. */
   fuse = 7;
   private body: THREE.Group = new THREE.Group();
@@ -473,6 +477,23 @@ export class Vehicle {
     vertices.needsUpdate = true;
     this.shell.geometry.computeVertexNormals();
     if (this.wrecked) this.shell.material = burnt;
+  }
+  /** Nothing sticks out of the water any more. */
+  get sunk() {
+    return this.sinking !== null && this.sinking > AFLOAT;
+  }
+  /** Drops into the water, floats a little and then goes under, nose first. */
+  private sink(dt: number) {
+    if (this.sinking === null) return;
+    this.sinking += dt;
+    const { geometry } = this.shell;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const tall = geometry.boundingBox!.max.y * SCALE + 0.6;
+    const drop = Math.min(1, this.sinking / 0.45) ** 2;
+    const under = Math.min(1.2, this.sinking / AFLOAT) ** 2;
+    this.group.position.y -= WATERLINE * drop + 0.2 * drop + tall * under;
+    this.group.rotation.x += 0.22 * Math.min(1, this.sinking / 2);
+    this.group.rotation.z = Math.sin(this.sinking * 1.7) * 0.05;
   }
   get position() {
     return this.motion.position;
@@ -574,6 +595,7 @@ export class Vehicle {
     this.pitch +=
       (pitch - this.pitch) * (this.airborne ? 1 - Math.exp(-2 * dt) : 1);
     this.group.rotation.set(this.pitch, m.heading, 0, "YXZ");
+    this.sink(dt);
     this.recoil *= Math.exp(-6 * dt);
     this.body.position.z = -this.recoil / SCALE;
     this.spin += m.speed * dt;

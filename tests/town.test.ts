@@ -33,7 +33,7 @@ import { STATION, Traffic } from "../src/traffic";
 import { arrival, busLines, stopNear } from "../src/bus";
 import { BREDA, HEDGES } from "../src/parks";
 import { addDitches } from "../src/ditches";
-import { GEESE } from "../src/geese";
+import { GEESE, POND } from "../src/geese";
 import { Vehicle } from "../src/vehicles";
 import {
   bed,
@@ -681,12 +681,14 @@ test("ditches run beside the fields, never across a road", () => {
     }
 });
 
-test("the geese have grass to walk on, on the left bank", () => {
+test("the geese have grass to walk on, across from the Madonna della Neve", () => {
   const nav = new Navigation(gambara());
-  const middle: Point = [814, 30];
+  const middle: Point = [832, -190];
   assert.ok(pointInPolygon(middle, [GEESE]) && nav.isFree(middle));
   assert.equal(nav.groundAt(middle), "green");
-  assert.ok(!nav.isFree([802.6, 27]), "the river is to the west");
+  for (const p of GEESE)
+    assert.ok(!nav.wet(p) && nav.roadClearance(p) > 0, `${p} is not grass`);
+  assert.ok(nav.wet(POND.centre), "the river is to the west");
 });
 
 test("Fiesse joins Gambara without changing it", () => {

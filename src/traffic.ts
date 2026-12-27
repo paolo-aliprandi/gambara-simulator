@@ -134,6 +134,8 @@ export class Traffic {
   onKnock: () => void = () => {};
   /** Told about every wreck that has just blown up and gone. */
   onExplode: (vehicle: Vehicle) => void = () => {};
+  onSplash: (v: Vehicle) => void = () => {};
+  onSunk: (v: Vehicle) => void = (v) => this.discard(v);
   /** Clock of the traffic light. */
   seconds = 0;
   private signals: Map<Edge, Approach>;
@@ -519,13 +521,27 @@ export class Traffic {
       v.group.visible = d < 420;
       if (v.push[0] || v.push[1]) this.slide(v, dt);
     }
+    for (const v of [...this.vehicles]) this.soak(v, dt, player);
     // Wrecks burn for a while, then nothing is left of them.
     for (const v of this.vehicles.filter(
-      (v) => v.wrecked && (v.fuse -= dt) < 0,
+      (v) => v.wrecked && v.sinking === null && (v.fuse -= dt) < 0,
     )) {
       this.discard(v);
       this.onExplode(v);
     }
+  }
+  /** Whatever ends up in the water goes to the bottom. */
+  private soak(v: Vehicle, dt: number, player: Threat) {
+    if (v.sinking === null) {
+      if (v.airborne || !this.nav.wet(v.position)) return;
+      this.claim(v);
+      v.push = [0, 0];
+      v.sinking = 0;
+      this.onSplash(v);
+    }
+    if (v === player.vehicle) return;
+    v.sync(dt);
+    if (v.sunk) this.onSunk(v);
   }
   /** Repopulate around a new place after fast travel. */
   reset() {
@@ -541,7 +557,7 @@ export class Traffic {
     ];
     const blocked =
       bodyPoints(next, v.motion.heading, v.spec.length).some(
-        (q) => !this.nav.isFree(q, 0.8 * SCALE),
+        (q) => !this.nav.isFree(q, 0.8 * SCALE, true),
       ) ||
       this.vehicles.some(
         (other) =>

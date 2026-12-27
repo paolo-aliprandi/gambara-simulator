@@ -209,6 +209,8 @@ export function banked(p: Point): boolean {
 
 /** How far pavements stand above the street. */
 export const KERB = 0.12;
+/** Depth of the water below its banks. */
+export const WATERLINE = 0.75;
 /** Pavements that are drawn, or stand on something, of their own. */
 const LEVEL = new Set([
   "cannon-pavement",

@@ -253,18 +253,8 @@ export class Navigation {
       best = Math.min(best, nearestOnLine(p, s.line).distance - s.half);
     return best;
   }
-  isFree(p: Point, radius = 0.45): boolean {
-    if (!inBoundary(p, this.data.boundary)) return false;
-    if (this.at(this.waters, p).length) {
-      if (this.wet(p)) return false;
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4;
-        if (
-          this.wet([p[0] + Math.sin(a) * radius, p[1] + Math.cos(a) * radius])
-        )
-          return false;
-      }
-    }
+  /** Room for something this big; water is no obstacle to those who dare. */
+  isFree(p: Point, radius = 0.45, swims = false): boolean {
     for (const o of this.at(this.obstacles, p))
       if (Math.hypot(p[0] - o.point[0], p[1] - o.point[1]) < radius + o.radius)
         return false;
@@ -280,7 +270,17 @@ export class Navigation {
           polygon.some((ring) => nearestOnLine(p, ring).distance < radius))
       )
         return false;
-    return true;
+    if (!swims && this.at(this.waters, p).length) {
+      if (this.wet(p)) return false;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        if (
+          this.wet([p[0] + Math.sin(a) * radius, p[1] + Math.cos(a) * radius])
+        )
+          return false;
+      }
+    }
+    return inBoundary(p, this.data.boundary);
   }
   safeDestination(p: Point): Point | null {
     if (!inBoundary(p, this.data.boundary)) return null;
@@ -292,17 +292,17 @@ export class Navigation {
     if (this.isFree(p)) return p;
     return null;
   }
-  move(p: Point, dx: number, dy: number, radius = 0.45): Point {
+  move(p: Point, dx: number, dy: number, radius = 0.45, swims = false): Point {
     let result: Point = [...p];
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.4));
     for (let i = 0; i < steps; i++) {
       const next: Point = [result[0] + dx / steps, result[1] + dy / steps];
-      if (this.isFree(next, radius)) result = next;
+      if (this.isFree(next, radius, swims)) result = next;
       else {
         const x: Point = [result[0] + dx / steps, result[1]];
-        if (this.isFree(x, radius)) result = x;
+        if (this.isFree(x, radius, swims)) result = x;
         const y: Point = [result[0], result[1] + dy / steps];
-        if (this.isFree(y, radius)) result = y;
+        if (this.isFree(y, radius, swims)) result = y;
       }
     }
     return result;

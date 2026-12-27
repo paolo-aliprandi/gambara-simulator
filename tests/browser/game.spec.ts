@@ -20,6 +20,8 @@ type State = {
   fog: boolean;
   real: boolean;
   distance: number;
+  swimming: boolean;
+  breath: number;
   frames: number;
   crashes: number;
   holes: number;
@@ -243,31 +245,95 @@ test("the cannon can be driven off and fired, with consequences", async ({
 
 test.describe("mobile", () => {
   test.use({
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 844, height: 390 },
     hasTouch: true,
     isMobile: true,
   });
-  test("touch controls fit the screen and move the player", async ({
+  test("thumbs walk with the stick, look around and drive", async ({
     page,
   }) => {
-    await start(page);
+    const errors = await start(page);
+    const session = await page.context().newCDPSession(page);
+    const touch = (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      ...points: Point[]
+    ) =>
+      session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+      });
+    const middle = async (selector: string): Promise<Point> => {
+      const box = (await page.locator(selector).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(844);
+      expect(box.y + box.height).toBeLessThanOrEqual(390);
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    };
+    await expect(page.locator("#simple")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     const before = await state(page);
-    const button = page.locator('[data-hold="KeyW"]');
-    const box = (await button.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.y + box.height).toBeLessThanOrEqual(844);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(800);
-    await page.mouse.up();
-    expect((await state(page)).distance).toBeGreaterThan(before.distance + 1);
+    const [x, y] = await middle("#stick");
+    await touch("touchStart", [x, y], [420, 150]);
+    await touch("touchMove", [x, y - 45], [520, 150]);
+    await expect
+      .poll(async () => (await state(page)).distance)
+      .toBeGreaterThan(before.distance + 1);
+    expect((await state(page)).camYaw).not.toBeCloseTo(before.camYaw, 1);
+    await touch("touchEnd");
+    await expect.poll(async () => (await state(page)).speed).toBeLessThan(0.1);
+
+    const { mine } = await state(page);
+    await place(
+      page,
+      [
+        mine.position[0] - Math.cos(mine.heading) * 1.3,
+        mine.position[1] + Math.sin(mine.heading) * 1.3,
+      ],
+      mine.heading,
+    );
+    await touch("touchStart", await middle('[data-press="KeyF"]'));
+    await touch("touchEnd");
+    await expect.poll(async () => (await state(page)).vehicle).not.toBeNull();
+    const road = await page.evaluate(() =>
+      (window as unknown as { __gambaraDev: Dev }).__gambaraDev.lane([500, 60]),
+    );
+    await place(page, road.point, road.heading);
+    // Both thumbs at once: accelerating and steering.
+    await touch(
+      "touchStart",
+      await middle('[data-hold="KeyW"]'),
+      await middle('[data-hold="KeyA"]'),
+    );
+    await expect.poll(async () => (await state(page)).speed).toBeGreaterThan(2);
+    await touch("touchEnd");
     expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
-    await page.screenshot({ path: "test-results/mobile.png" });
+      Math.abs((await state(page)).heading - road.heading),
+    ).toBeGreaterThan(0.05);
+    expect(errors).toEqual([]);
   });
+});
+
+test("the river can be swum, for as long as the breath lasts", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const errors = await start(page);
+  await place(page, [829, -181], -2.09);
+  await page.keyboard.down("KeyW");
+  await expect.poll(async () => (await state(page)).swimming).toBe(true);
+  await page.waitForTimeout(700);
+  await page.keyboard.up("KeyW");
+  await expect(page.locator("#hint")).toContainText("Fiato");
+  await expect
+    .poll(async () => (await state(page)).swimming, { timeout: 30000 })
+    .toBe(false);
+  await expect(page.locator("#toast")).toContainText("annegato");
+  const after = await state(page);
+  expect(after.breath).toBeGreaterThan(14);
+  expect(gap(after.position, [829, -181])).toBeLessThan(40);
+  expect(errors).toEqual([]);
 });
 
 test("missing local data shows an actionable error", async ({ page }) => {

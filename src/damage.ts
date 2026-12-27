@@ -169,8 +169,8 @@ export function carve(
       continue;
     let inside: number[][] = [0, 1, 2].map((k) =>
       attributes.flatMap((a) =>
-        Array.from(
-          a.array.slice((i / 3 + k) * a.itemSize, (i / 3 + k + 1) * a.itemSize),
+        Array.from({ length: a.itemSize }, (_, n) =>
+          a.getComponent(i / 3 + k, n),
         ),
       ),
     );

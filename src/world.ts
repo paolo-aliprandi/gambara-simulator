@@ -28,6 +28,7 @@ import { inFountain } from "./parks";
 import { addShops, planShops, Signs } from "./shops";
 import { addFiesse } from "./fiesse";
 import { addLandmarks, gardenWall, landmarkStyle } from "./landmarks";
+import { Nearby } from "./nearby";
 import { MeshBuilder, textSprite } from "./mesh";
 import { hash, type Navigation } from "./navigation";
 import { roadWidth } from "./roads";
@@ -41,6 +42,7 @@ import {
   isRaised,
   raised,
   surveyed,
+  WATERLINE,
 } from "./terrain";
 import { Precipitation } from "./precipitation";
 import { chosen, MOON, type Look } from "./sky";
@@ -198,9 +200,10 @@ function createSky() {
 }
 
 /** Depth of canals, from the top of the bank to the water. */
-const DEEP = 0.75;
 /** A point in the castle moat, which is covered in water lilies. */
 const MOAT: Point = [690, -121];
+/** How far one sees with the simple graphics, where the haze closes in. */
+const SHORT = 750;
 type Sector = { group: THREE.Object3D; x: number; z: number };
 
 export function createWorld(
@@ -211,8 +214,9 @@ export function createWorld(
   // Flat layers share y=0: draw order replaces depth, so nothing can z-fight.
   // `ground` then fills in the depth, to hide whatever is buried.
   let order = -20;
+  const grounds: THREE.BufferGeometry[] = [];
   const layer = (map: THREE.Texture | null, metres: number) => {
-    const builder = new MeshBuilder(),
+    const builder = new MeshBuilder(true),
       renderOrder = order++;
     builder.drape = bed;
     return Object.assign(builder, {
@@ -229,6 +233,7 @@ export function createWorld(
         mesh.renderOrder = renderOrder;
         mesh.receiveShadow = true;
         mesh.matrixAutoUpdate = false;
+        grounds.push(mesh.geometry);
         scene.add(mesh);
       },
     });
@@ -258,7 +263,7 @@ export function createWorld(
         [rim[i - 1], 0, rim[j - 1]],
         "#97a262",
       );
-  const ground = new MeshBuilder();
+  const ground = new MeshBuilder(true);
   // Steps are too sharp for its triangles, so it runs below them.
   ground.drape = (p) => surveyed(p) - 0.05;
   for (let x = -5000; x < 5600; x += 100)
@@ -431,6 +436,7 @@ export function createWorld(
       stencilFunc: THREE.NotEqualStencilFunc,
     }),
   );
+  grounds.push(solid.geometry);
   solid.renderOrder = order++;
   solid.matrixAutoUpdate = false;
   scene.add(solid);
@@ -471,7 +477,7 @@ export function createWorld(
     const first = order;
     order += 3;
     holes.drape = elevation;
-    surface.drape = (p) => bed(p) - DEEP;
+    surface.drape = (p) => bed(p) - WATERLINE;
     const inside = {
       vertexColors: true,
       stencilWrite: true,
@@ -533,8 +539,8 @@ export function createWorld(
             const [s, e] = [at(k), at(k + 1)];
             const [g, h] = [bed(s), bed(e)];
             channels.banks.quad(
-              [s[0], g - DEEP - 0.1, s[1]],
-              [e[0], h - DEEP - 0.1, e[1]],
+              [s[0], g - WATERLINE - 0.1, s[1]],
+              [e[0], h - WATERLINE - 0.1, e[1]],
               [e[0], h, e[1]],
               [s[0], g, s[1]],
               "#7f8a55",
@@ -556,7 +562,7 @@ export function createWorld(
           continue;
         const r = 0.28 + noise(z, x, 6) * 0.22;
         if (nearestOnLine(p, ring).distance < r) continue;
-        const y = bed(p) - DEEP + 0.04;
+        const y = bed(p) - WATERLINE + 0.04;
         const color = ["#7fa35c", "#6a9150", "#93b06a"][
           Math.floor(noise(x, z, 8) * 3)
         ];
@@ -942,6 +948,8 @@ export function createWorld(
     tint = new THREE.Color();
   const crownGeometry = new THREE.IcosahedronGeometry(1, 1);
   crownGeometry.computeVertexNormals();
+  const simpleCrown = new THREE.IcosahedronGeometry(1.08, 0);
+  const crownMeshes: THREE.InstancedMesh[] = [];
   const crownMaterial = new THREE.MeshLambertMaterial({ flatShading: true });
   const trunkGeometry = new THREE.CylinderGeometry(0.16, 0.26, 3, 5);
   const trunkMaterial = new THREE.MeshLambertMaterial({ color: "#6f5640" });
@@ -981,6 +989,7 @@ export function createWorld(
       );
     });
     crowns.castShadow = trunks.castShadow = true;
+    crownMeshes.push(crowns);
     const { x, z } = sector(key);
     const group = new THREE.Group();
     group.add(crowns, trunks);
@@ -1141,17 +1150,36 @@ export function createWorld(
   const falling = new Precipitation(scene);
   const cloudCorners = sky.clouds.geometry.attributes.position.count;
   const cloudMaterial = sky.clouds.material as THREE.MeshLambertMaterial;
+  let simple = false;
+  let shown: Look;
+  let nearby: Nearby[] | null = null;
+  let shownAt: Point = [Infinity, Infinity];
+  /** Graphics for weak devices: no shadows, a short view and fewer details. */
+  function setSimple(on: boolean) {
+    simple = on;
+    sun.castShadow = !on;
+    grass.visible = !on;
+    for (const mesh of crownMeshes)
+      mesh.geometry = on ? simpleCrown : crownGeometry;
+    shownAt = [Infinity, Infinity];
+    if (on) nearby ??= grounds.map((g) => new Nearby(g));
+    else for (const part of nearby ?? []) part.show([0, 0], Infinity);
+    setSky(shown);
+  }
   function setSky(look: Look) {
+    shown = look;
     sky.paint(look.low, look.high);
     haze.color.copy(look.low);
-    [haze.near, haze.far] = look.haze;
+    const [clear, thick] = look.haze;
+    haze.near = simple ? Math.min(clear, 200) : clear;
+    haze.far = simple ? Math.min(thick, SHORT) : thick;
     sky.range.visible = look.mountains;
     (sky.range.material as THREE.MeshBasicMaterial).color.copy(look.range);
     sky.night.visible = look.stars;
     // Whole clouds, so that none is cut in half.
-    const shown = Math.round(look.clouds * CLOUDS);
-    sky.clouds.visible = shown > 0;
-    sky.clouds.geometry.setDrawRange(0, (shown * cloudCorners) / CLOUDS);
+    const clouds = Math.round(look.clouds * CLOUDS);
+    sky.clouds.visible = clouds > 0;
+    sky.clouds.geometry.setDrawRange(0, (clouds * cloudCorners) / CLOUDS);
     cloudMaterial.color.setScalar(1 - look.gloom * 0.35);
     cloudMaterial.emissive.set("#6d7480").multiplyScalar(1 - look.gloom * 0.5);
     hemisphere.color.copy(look.above);
@@ -1163,7 +1191,8 @@ export function createWorld(
     bulbMaterial.emissiveIntensity = look.bulbs;
     if (look.pools) poolMaterial.color.copy(look.pools);
     for (const pool of pools) pool.visible = !!look.pools;
-    falling.set(look.rain, look.snow, look.wind, look.low);
+    const share = simple ? 0.5 : 1;
+    falling.set(look.rain * share, look.snow * share, look.wind, look.low);
   }
   setSky(chosen("day", false));
 
@@ -1171,17 +1200,25 @@ export function createWorld(
     treeCount,
     posts: fronts.filter((f) => f.place.type === "post"),
     setSky,
+    setSimple,
     fall: (dt: number, camera: THREE.Vector3) => falling.update(dt, camera),
     update(p: Point, seconds: number) {
       showLights(seconds);
       playFountain(seconds, p);
       const away = (s: { x: number; z: number }) =>
         Math.hypot(s.x - p[0], s.z - p[1]);
-      for (const s of near.values()) s.group.visible = away(s) < 560;
-      for (const s of far) s.group.visible = away(s) < 2500;
+      for (const s of near.values())
+        s.group.visible = away(s) < (simple ? 420 : 560);
+      for (const s of far)
+        s.group.visible = away(s) < (simple ? SHORT + SECTOR * 0.75 : 2500);
+      if (simple && Math.hypot(p[0] - shownAt[0], p[1] - shownAt[1]) > 80) {
+        shownAt = [...p];
+        for (const part of nearby!) part.show(p, SHORT + 90);
+      }
       for (const l of labels)
         l.visible = Math.hypot(l.position.x - p[0], l.position.z - p[1]) < 140;
-      if (Math.hypot(p[0] - grassAt[0], p[1] - grassAt[1]) > 10) scatter(p);
+      if (!simple && Math.hypot(p[0] - grassAt[0], p[1] - grassAt[1]) > 10)
+        scatter(p);
       const ground = elevation(p);
       sky.group.position.set(p[0], ground, p[1]);
       // Snap to whole metres so shadow edges do not crawl.

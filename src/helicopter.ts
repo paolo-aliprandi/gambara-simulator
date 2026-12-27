@@ -84,6 +84,8 @@ export class Helicopter {
   private lean = 0;
   /** From 0, intact, to 1, falling out of the sky. */
   damage = 0;
+  /** Going to the bottom, with nobody on board. */
+  sinking = false;
   constructor(
     readonly home: { position: Point; heading: number },
     ground: number,
@@ -140,6 +142,7 @@ export class Helicopter {
     this.sync(0);
   }
   distance(p: Point): number {
+    if (this.sinking) return Infinity;
     const { position: q, heading } = this.flight;
     const [dx, dz] = direction(heading);
     const x = p[0] - q[0],
@@ -164,6 +167,7 @@ export class Helicopter {
   }
   reset(ground: number) {
     this.damage = 0;
+    this.sinking = false;
     Object.assign(this.flight, this.home, {
       position: [...this.home.position],
       y: ground,

@@ -30,18 +30,106 @@ function bends(a: V3, b: V3, relief: (p: Point) => number): boolean {
   return false;
 }
 
-/** Accumulates flat-shaded, vertex-coloured triangles into one geometry. */
+const byte = (v: number) => Math.round(v * 127);
+const short = (v: number) => Math.round(v * 65535);
+/** Slots for looking up vertices to share; a clash only costs a duplicate. */
+const SHARED = 1 << 15;
+
+/**
+ * Accumulates flat-shaded, vertex-coloured triangles into one geometry. Phones
+ * have little memory, so numbers are packed as they come. With `shared`,
+ * triangles have their corners in common through an index.
+ */
 export class MeshBuilder {
-  private position: number[] = [];
-  private normal: number[] = [];
-  private color: number[] = [];
+  private count = 0;
+  private position = new Float32Array(0);
+  private normal = new Int8Array(0);
+  private color = new Uint16Array(0);
   private uv: number[] = [];
+  private index = new Uint32Array(0);
+  private corners = 0;
+  private slots: Int32Array | null = null;
+  private readonly bits = new Float32Array(3);
+  private readonly words = new Int32Array(this.bits.buffer);
+  constructor(private readonly shared = false) {}
   /** Raises everything added from now on, by an amount or by a relief. */
   lift: number | ((p: Point) => number) = 0;
   /** Lays every triangle over a relief, splitting it where the ground bends. */
   drape: ((p: Point) => number) | null = null;
   get empty() {
-    return !this.position.length;
+    return !this.count;
+  }
+  private vertex(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    rgb: V3,
+  ) {
+    const i = this.count++;
+    if (i * 3 >= this.position.length) {
+      const room = Math.max(48, i * 2);
+      const grow = <T extends Float32Array | Int8Array | Uint16Array>(
+        to: T,
+        from: T,
+      ) => (to.set(from), to);
+      this.position = grow(new Float32Array(room * 3), this.position);
+      this.normal = grow(new Int8Array(room * 4), this.normal);
+      this.color = grow(new Uint16Array(room * 4), this.color);
+    }
+    const { position, normal, color } = this;
+    position[i * 3] = x;
+    position[i * 3 + 1] = y;
+    position[i * 3 + 2] = z;
+    normal[i * 4] = byte(nx);
+    normal[i * 4 + 1] = byte(ny);
+    normal[i * 4 + 2] = byte(nz);
+    color[i * 4] = short(rgb[0]);
+    color[i * 4 + 1] = short(rgb[1]);
+    color[i * 4 + 2] = short(rgb[2]);
+    color[i * 4 + 3] = 65535;
+  }
+  /** Adds a corner of a triangle, using again a vertex just like it. */
+  private corner(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    rgb: V3,
+  ) {
+    const { bits, words, position, normal, color } = this;
+    this.slots ??= new Int32Array(SHARED).fill(-1);
+    bits[0] = x;
+    bits[1] = y;
+    bits[2] = z;
+    let hash = Math.imul(words[0], 73856093) ^ Math.imul(words[2], 19349663);
+    hash = (hash ^ (hash >>> 15)) & (SHARED - 1);
+    let i = this.slots[hash];
+    if (
+      i < 0 ||
+      position[i * 3] !== bits[0] ||
+      position[i * 3 + 1] !== bits[1] ||
+      position[i * 3 + 2] !== bits[2] ||
+      normal[i * 4] !== byte(nx) ||
+      normal[i * 4 + 1] !== byte(ny) ||
+      normal[i * 4 + 2] !== byte(nz) ||
+      color[i * 4] !== short(rgb[0]) ||
+      color[i * 4 + 1] !== short(rgb[1]) ||
+      color[i * 4 + 2] !== short(rgb[2])
+    ) {
+      i = this.slots[hash] = this.count;
+      this.vertex(x, y, z, nx, ny, nz, rgb);
+    }
+    if (this.corners === this.index.length) {
+      const longer = new Uint32Array(Math.max(96, this.corners * 2));
+      longer.set(this.index);
+      this.index = longer;
+    }
+    this.index[this.corners++] = i;
   }
   tri(a: V3, b: V3, c: V3, color: string, uv?: [V2, V2, V2]) {
     // Each split halves the area, so this floor also ends the recursion.
@@ -84,13 +172,11 @@ export class MeshBuilder {
     if (length < 1e-9) return;
     const rgb = linear(color);
     for (const p of [a, b, c]) {
-      this.position.push(
-        p[0],
-        p[1] + (typeof lift === "number" ? lift : lift([p[0], p[2]])),
-        p[2],
-      );
-      this.normal.push(nx / length, ny / length, nz / length);
-      this.color.push(rgb[0], rgb[1], rgb[2]);
+      const y = p[1] + (typeof lift === "number" ? lift : lift([p[0], p[2]]));
+      const [x, , z] = p;
+      if (this.shared)
+        this.corner(x, y, z, nx / length, ny / length, nz / length, rgb);
+      else this.vertex(x, y, z, nx / length, ny / length, nz / length, rgb);
     }
     if (uv) this.uv.push(...uv[0], ...uv[1], ...uv[2]);
   }
@@ -187,38 +273,57 @@ export class MeshBuilder {
     y: number,
   ) {
     const [ox, oz] = place(0, 0);
-    for (let i = 0; i < other.position.length; i += 3) {
-      const [x, z] = place(other.position[i], other.position[i + 2]);
-      this.position.push(x, y + other.position[i + 1], z);
-      const [nx, nz] = place(other.normal[i], other.normal[i + 2]);
-      this.normal.push(nx - ox, other.normal[i + 1], nz - oz);
+    const { position, normal, color } = other;
+    for (let i = 0; i < other.count; i++) {
+      const [x, z] = place(position[i * 3], position[i * 3 + 2]);
+      const [nx, nz] = place(normal[i * 4] / 127, normal[i * 4 + 2] / 127);
+      this.vertex(
+        x,
+        y + position[i * 3 + 1],
+        z,
+        nx - ox,
+        normal[i * 4 + 1] / 127,
+        nz - oz,
+        [0, 1, 2].map((k) => color[i * 4 + k] / 65535) as V3,
+      );
     }
-    for (const c of other.color) this.color.push(c);
   }
   build(uvScale = 0): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute(
-      "position",
-      new THREE.Float32BufferAttribute(this.position, 3),
-    );
+    const { count } = this;
+    const position = this.position.slice(0, count * 3);
+    geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    // Four numbers each, for graphics cards want whole words.
     geometry.setAttribute(
       "normal",
-      new THREE.Float32BufferAttribute(this.normal, 3),
+      new THREE.BufferAttribute(this.normal.slice(0, count * 4), 4, true),
     );
     geometry.setAttribute(
       "color",
-      new THREE.Float32BufferAttribute(this.color, 3),
+      new THREE.BufferAttribute(this.color.slice(0, count * 4), 4, true),
     );
+    if (this.shared)
+      geometry.setIndex(
+        new THREE.BufferAttribute(this.index.slice(0, this.corners), 1),
+      );
     if (this.uv.length)
       geometry.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
     else if (uvScale) {
-      const uv = new Float32Array((this.position.length / 3) * 2);
-      for (let i = 0; i < uv.length / 2; i++) {
-        uv[i * 2] = this.position[i * 3] / uvScale;
-        uv[i * 2 + 1] = this.position[i * 3 + 2] / uvScale;
+      const uv = new Float32Array(count * 2);
+      for (let i = 0; i < count; i++) {
+        uv[i * 2] = position[i * 3] / uvScale;
+        uv[i * 2 + 1] = position[i * 3 + 2] / uvScale;
       }
       geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     }
+    // World builders live on in closures; their buffers need not.
+    this.position = new Float32Array(0);
+    this.normal = new Int8Array(0);
+    this.color = new Uint16Array(0);
+    this.index = new Uint32Array(0);
+    this.uv = [];
+    this.slots = null;
+    this.count = this.corners = 0;
     return geometry;
   }
 }

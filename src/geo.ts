@@ -20,8 +20,13 @@ export function project(lon: number, lat: number): Point {
 export function pointInRing([x, y]: Point, ring: Point[]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [ax, ay] = ring[j];
-    const [bx, by] = ring[i];
+    const ay = ring[j][1],
+      by = ring[i][1];
+    // Most sides are nowhere near the height of the point.
+    if (ay > y + 1e-7 ? by > y + 1e-7 : ay < y - 1e-7 && by < y - 1e-7)
+      continue;
+    const ax = ring[j][0],
+      bx = ring[i][0];
     const cross = (x - ax) * (by - ay) - (y - ay) * (bx - ax);
     if (
       Math.abs(cross) < 1e-7 &&

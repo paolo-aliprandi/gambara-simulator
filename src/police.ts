@@ -165,7 +165,7 @@ export class Police {
     const v = u.vehicle,
       m = v.motion;
     const away = gap(m.position, player.position);
-    if (v.wrecked) {
+    if (v.wrecked || v.sinking !== null) {
       u.light.visible = false;
       this.units.splice(this.units.indexOf(u), 1);
       return;

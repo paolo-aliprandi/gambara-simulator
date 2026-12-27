@@ -1,29 +1,41 @@
 import * as THREE from "three";
 import { say } from "./actors";
-import { angleDelta } from "./driving";
+import { angleDelta, direction } from "./driving";
 import { pointInRing, type Point } from "./geo";
 import { MeshBuilder } from "./mesh";
 import { Prop } from "./monuments";
 import type { Navigation } from "./navigation";
 import { shrub, type At } from "./street";
-import { elevation } from "./terrain";
+import { elevation, WATERLINE } from "./terrain";
 
-/** Grass on the left bank of the Gambara, just below the bridge. */
+/** Grass between the Gambara and the path, across from the Madonna della Neve. */
 export const GEESE: Point[] = [
-  [808, 19],
-  [817, 17.5],
-  [820.3, 33],
-  [821.6, 42],
-  [812.6, 42.5],
-  [810.6, 31],
-  [808, 19],
+  [840.4, -208],
+  [844.8, -208],
+  [840.1, -200],
+  [833.9, -190],
+  [828.7, -180],
+  [826.4, -176],
+  [823.2, -176],
+  [825, -180],
+  [829.6, -190],
+  [835.9, -200],
+  [840.4, -208],
 ];
+const MIDDLE: Point = [832, -190];
 /** Middle of the stretch of river where they swim, and its half-axes. */
-const POND = { centre: [802.6, 27] as Point, across: 2.6, along: 8 };
+export const POND = {
+  centre: [823.5, -190] as Point,
+  across: 2.6,
+  along: 10,
+  /** Which way the river runs. */
+  heading: -0.52,
+};
+/** Towards the water from the bank. */
+const RIVERWARDS = POND.heading - Math.PI / 2;
 const FLOCK = 9,
   AFLOAT = ["goose", "goose", "drake", "duck", "duckling", "duckling"] as const;
-const WATER = 0.75,
-  SHY = 3.2;
+const SHY = 3.2;
 type Kind = "goose" | (typeof AFLOAT)[number];
 const PLUMAGE: Record<Kind, { body: string; head: string; size: number }> = {
   goose: { body: "#f4f1e8", head: "#f7f5ee", size: 1 },
@@ -80,8 +92,8 @@ type Goose = ReturnType<typeof createBird> & {
 export function addGeese(at: At, nav: Navigation, scene: THREE.Scene) {
   const TIMBER = "#8a6a48",
     ROOF = "#8f4a36";
-  const hut: Point = [814.6, 20.6];
-  const m = new Prop(at(hut), hut, -0.25);
+  const hut: Point = [840.2, -203.2];
+  const m = new Prop(at(hut), hut, RIVERWARDS);
   m.box(0, 0, 0, 1.5, 0.12, 1.3, "#6f563b");
   m.box(0, 0.12, 0, 1.4, 0.75, 1.2, TIMBER);
   m.box(0, 0.12, 0.6, 0.5, 0.5, 0.04, "#2d2620");
@@ -97,34 +109,34 @@ export function addGeese(at: At, nav: Navigation, scene: THREE.Scene) {
   );
   m.box(0, 0, 0.95, 0.5, 0.07, 0.6, TIMBER);
   nav.addObstacle(hut, 0.85);
-  const trough: Point = [812.4, 23.4];
-  const t = new Prop(at(trough), trough, 1.3, "detail");
+  const trough: Point = [836.2, -197.6];
+  const t = new Prop(at(trough), trough, RIVERWARDS, "detail");
   t.box(0, 0, 0, 1.2, 0.2, 0.4, "#a9a59a");
   t.box(0, 0.2, 0, 1.05, 0.01, 0.26, "#d9b95a");
   nav.addObstacle(trough, 0.45);
   // Looking over the water.
-  const seat: Point = [818.6, 34.5];
-  const bench = new Prop(at(seat), seat, -Math.PI / 2 - 0.2);
+  const seat: Point = [831, -186];
+  const bench = new Prop(at(seat), seat, RIVERWARDS);
   bench.box(0, 0.4, 0, 1.7, 0.08, 0.45, TIMBER);
   bench.box(0, 0.62, -0.24, 1.7, 0.3, 0.06, TIMBER);
   for (const x of [-0.65, 0.65])
     bench.box(x, 0, -0.05, 0.1, 0.92, 0.4, "#4b5553", 0.02);
   nav.addWall(bench.spot(-0.8, 0), bench.spot(0.8, 0));
   for (const p of [
-    [808.9, 21.5],
-    [810.4, 27.6],
-    [812.7, 39.5],
-    [816.6, 41.2],
+    [840, -206.4],
+    [833.6, -194.8],
+    [828, -185.6],
+    [824.6, -178],
   ] as Point[])
     shrub(at, p, 0.38);
 
   const ashore = (p: Point) => pointInRing(p, GEESE) && nav.isFree(p, 0.35);
   const somewhere = (): Point => {
     for (let i = 0; i < 60; i++) {
-      const p: Point = [808 + Math.random() * 13.6, 17.5 + Math.random() * 25];
+      const p: Point = [823 + Math.random() * 22, -208 + Math.random() * 32];
       if (ashore(p)) return p;
     }
-    return [814, 30];
+    return [...MIDDLE];
   };
   const flock = Array.from({ length: FLOCK }, (): Goose => {
     const bird = createBird("goose", true);
@@ -148,7 +160,7 @@ export function addGeese(at: At, nav: Navigation, scene: THREE.Scene) {
   return (seconds: number, viewer: Point) => {
     const dt = Math.min(0.1, Math.max(0, seconds - last));
     last = seconds;
-    const near = Math.hypot(viewer[0] - 813, viewer[1] - 30) < 220;
+    const near = Math.hypot(viewer[0] - MIDDLE[0], viewer[1] - MIDDLE[1]) < 220;
     for (const { group } of [...flock, ...swimmers]) group.visible = near;
     if (!near) return;
     quiet -= dt;
@@ -206,24 +218,23 @@ export function addGeese(at: At, nav: Navigation, scene: THREE.Scene) {
       // One behind the other, round and round.
       const a = seconds * 0.07 - [0, 0.35, 2.6, 2.9, 3.1, 3.25][i];
       const { centre, across, along } = POND;
-      // The bed runs slightly east of south.
-      const lean = 0.12 * Math.cos(a) * along;
+      const [dx, dz] = direction(POND.heading);
+      const side = Math.sin(a) * across,
+        ahead = Math.cos(a) * along;
       const p: Point = [
-        centre[0] + Math.sin(a) * across + lean,
-        centre[1] + Math.cos(a) * along,
+        centre[0] + dz * side + dx * ahead,
+        centre[1] - dx * side + dz * ahead,
       ];
       group.position.set(
         p[0],
         elevation(p) -
-          WATER -
+          WATERLINE -
           0.16 * group.scale.y +
           Math.sin(seconds * 2 + i) * 0.015,
         p[1],
       );
-      group.rotation.y = Math.atan2(
-        Math.cos(a) * across - 0.12 * Math.sin(a) * along,
-        -Math.sin(a) * along,
-      );
+      group.rotation.y =
+        POND.heading + Math.atan2(Math.cos(a) * across, -Math.sin(a) * along);
       neck.rotation.x = 0.1 + Math.sin(seconds * 1.3 + i) * 0.08;
     });
   };

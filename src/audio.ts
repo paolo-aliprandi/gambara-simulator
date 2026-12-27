@@ -116,6 +116,14 @@ export class Sound {
     this.tone(494, 0, 0.45, "square", 0.12);
   }
   boom(volume = 1) {
+    this.burst(700, volume);
+    this.tone(48, 0, 0.6, "sine", 0.9 * volume);
+  }
+  splash() {
+    this.burst(2600, 0.35);
+  }
+  /** Noise that dies away. */
+  private burst(cutoff: number, volume: number) {
     if (!this.ctx) return;
     const { currentTime } = this.ctx;
     const noise = this.noise(0.7);
@@ -125,11 +133,10 @@ export class Sound {
       filter = this.ctx.createBiquadFilter(),
       gain = this.ctx.createGain();
     source.buffer = noise;
-    filter.frequency.value = 700;
+    filter.frequency.value = cutoff;
     gain.gain.value = volume;
     source.connect(filter).connect(gain).connect(this.master);
     source.start(currentTime);
-    this.tone(48, 0, 0.6, "sine", 0.9 * volume);
   }
   siren(high: boolean, volume: number) {
     this.tone(high ? 660 : 495, 0, 0.58, "square", volume);

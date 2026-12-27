@@ -2,13 +2,25 @@
 <html lang="it">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#26302b" />
     <meta
       name="description"
       content="Gira in terza persona per tutto il comune di Gambara e per la vicina Fiesse, ricostruiti in low-poly dai rilievi di Regione Lombardia e da OpenStreetMap."
     />
-    <link rel="icon" href="data:," />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="apple-mobile-web-app-title" content="Gambara" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
     <title>Gambara Simulator</title>
   </head>
   <body>
@@ -53,18 +65,32 @@
         <button data-press="Escape">Menu</button>
       </div>
       <div class="touch" aria-label="Comandi touch">
-        <div>
-          <button class="fly" data-hold="ShiftLeft">Giù</button>
-          <button class="fly" data-hold="Space">Su</button>
+        <div id="stick" class="stick" data-in="foot bike"></div>
+        <div class="pad" data-in="car gun fly">
+          <button data-in="fly" data-hold="ShiftLeft">Giù</button>
+          <button data-in="fly" data-hold="Space">Su</button>
           <button data-hold="KeyA" aria-label="Sinistra">◀</button>
           <button data-hold="KeyD" aria-label="Destra">▶</button>
         </div>
-        <div>
-          <button class="arm" data-press="Space">Spara</button>
-          <button data-press="KeyF" aria-label="Sali, scendi o entra">F</button>
-          <button data-press="KeyB">Bici</button>
-          <button data-hold="KeyS" aria-label="Indietro">▼</button>
-          <button data-hold="KeyW" aria-label="Avanti">▲</button>
+        <div class="pad">
+          <button data-in="car" data-press="KeyH">Clacson</button>
+          <button data-in="car" data-hold="Space">Freno</button>
+          <button data-in="gun" data-press="Space">Spara</button>
+          <button data-in="foot" data-press="Space">Salta</button>
+          <button data-in="foot bike" data-press="KeyB">Bici</button>
+          <button
+            class="use"
+            data-press="KeyF"
+            aria-label="Sali, scendi o entra"
+          >
+            F
+          </button>
+          <button data-in="car gun fly" data-hold="KeyS" aria-label="Indietro">
+            ▼
+          </button>
+          <button data-in="car gun fly" data-hold="KeyW" aria-label="Avanti">
+            ▲
+          </button>
         </div>
       </div>
       <div id="loading" class="loading">
@@ -81,8 +107,27 @@
           <button id="night" aria-pressed="false">Notte</button>
           <button id="fog" aria-pressed="false">Nebbia</button>
           <button id="pixel" aria-pressed="false">Pixel</button>
+          <button id="simple" aria-pressed="false">Grafica leggera</button>
           <button id="mute" aria-pressed="false">Muto</button>
         </div>
+        <dl class="keys thumbs">
+          <div>
+            <dt>Levetta</dt>
+            <dd>cammina; spinta a fondo, corri</dd>
+          </div>
+          <div>
+            <dt>Trascina lo schermo</dt>
+            <dd>guardati intorno</dd>
+          </div>
+          <div>
+            <dt>F</dt>
+            <dd>sali, scendi, entra in posta</dd>
+          </div>
+          <div>
+            <dt>iPhone a schermo intero</dt>
+            <dd>Condividi, Aggiungi a Home</dd>
+          </div>
+        </dl>
         <dl class="keys">
           <div>
             <dt>W A S D</dt>

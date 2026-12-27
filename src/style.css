@@ -13,6 +13,7 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--ink);
   color: var(--paper);
 }
@@ -266,6 +267,9 @@ dialog::backdrop {
 .keys {
   margin: 0 0 20px;
 }
+.keys.thumbs {
+  display: none;
+}
 .keys div {
   display: flex;
   justify-content: space-between;
@@ -356,19 +360,36 @@ dialog::backdrop {
 }
 
 @media (pointer: coarse), (max-width: 760px) {
+  :root {
+    /* Clear of notches and of the bar at the bottom of the phone. */
+    --left: max(12px, env(safe-area-inset-left));
+    --right: max(12px, env(safe-area-inset-right));
+    --top: max(10px, env(safe-area-inset-top));
+    --bottom: max(28px, env(safe-area-inset-bottom));
+  }
+  #app {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
   #radar {
-    left: 12px;
-    top: 12px;
+    left: var(--left);
+    top: var(--top);
     bottom: auto;
     width: 142px;
     height: 92px;
   }
   .status {
-    top: 8px;
-    right: 12px;
+    top: var(--top);
+    right: var(--right);
+    line-height: 1.15;
   }
   #money {
-    font-size: 24px;
+    font-size: 22px;
+  }
+  #wanted {
+    font-size: 18px;
   }
   #weather {
     font-size: 13px;
@@ -377,8 +398,8 @@ dialog::backdrop {
     font-size: 17px;
   }
   .quick {
-    top: 74px;
-    right: 12px;
+    top: calc(var(--top) + 92px);
+    right: var(--right);
     gap: 5px;
   }
   .quick button {
@@ -387,21 +408,21 @@ dialog::backdrop {
   }
   .hint {
     left: 50%;
-    top: 128px;
+    top: calc(var(--top) + 146px);
     transform: translateX(-50%);
     width: max-content;
     max-width: 90%;
   }
   .objective {
-    bottom: 222px;
+    bottom: calc(var(--bottom) + 250px);
     font-size: 16px;
     width: 92%;
     max-width: 92%;
   }
   .where {
-    right: 12px;
-    bottom: 176px;
-    left: 12px;
+    right: var(--right);
+    bottom: calc(var(--bottom) + 208px);
+    left: var(--left);
     display: flex;
     justify-content: space-between;
     align-items: baseline;
@@ -415,37 +436,149 @@ dialog::backdrop {
   }
   .toast {
     font-size: 21px;
-    top: 26%;
+    top: 30%;
   }
   .touch {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
     position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 32px;
+    left: var(--left);
+    right: var(--right);
+    bottom: var(--bottom);
     pointer-events: none;
   }
-  .touch div {
+  .pad {
     display: grid;
     grid-template-columns: repeat(2, 64px);
     gap: 8px;
+    margin-left: auto;
   }
-  body:not(.flying) .touch .fly,
-  body:not(.armed) .touch .arm {
+  .pad:first-of-type,
+  .stick + .pad {
+    margin-left: 0;
+  }
+  body[data-mode="foot"] [data-in]:not([data-in~="foot"]),
+  body[data-mode="bike"] [data-in]:not([data-in~="bike"]),
+  body[data-mode="car"] [data-in]:not([data-in~="car"]),
+  body[data-mode="gun"] [data-in]:not([data-in~="gun"]),
+  body[data-mode="fly"] [data-in]:not([data-in~="fly"]) {
     display: none;
   }
-  .touch button {
+  /* The last button on the right, under the thumb. */
+  .use {
+    grid-column: 2;
+  }
+  .pad button,
+  .stick {
     pointer-events: auto;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .pad button {
     height: 60px;
     padding: 0;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
+    font-size: 14px;
+  }
+  .pad button:active {
+    background: var(--gold);
+    color: var(--ink);
+  }
+  .stick {
+    width: 132px;
+    height: 132px;
+    border-radius: 50%;
+    background: rgba(29, 36, 32, 0.45);
+    border: 2px solid rgba(255, 248, 230, 0.35);
+    display: grid;
+    place-content: center;
+  }
+  .stick::before {
+    content: "";
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: rgba(255, 248, 230, 0.75);
+    transform: translate(var(--x, 0), var(--y, 0));
   }
   .menu {
     width: 100%;
+    padding-left: max(34px, env(safe-area-inset-left));
+    padding-right: max(34px, env(safe-area-inset-right));
+  }
+}
+@media (pointer: coarse) {
+  .keys.thumbs {
+    display: block;
+  }
+  .thumbs + .keys {
+    display: none;
+  }
+}
+/* A phone held sideways: everything between the two thumbs. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  :root {
+    --bottom: max(24px, env(safe-area-inset-bottom));
+  }
+  .hint {
+    top: var(--top);
+    max-width: calc(100% - 420px);
+    padding: 7px 12px;
+    font-size: 14px;
+  }
+  .toast {
+    top: 24%;
+    max-width: calc(100% - 330px);
+  }
+  .where {
+    left: 50%;
+    right: auto;
+    bottom: 24px;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 330px);
+    gap: 14px;
+    justify-content: center;
+  }
+  #place {
+    margin: 0;
+  }
+  .objective {
+    bottom: 54px;
+    width: max-content;
+    max-width: calc(100% - 330px);
+  }
+  .pad button {
+    height: 54px;
+  }
+  .menu {
+    padding-top: 18px;
+  }
+  .menu h1 {
+    font-size: 34px;
+    margin-bottom: 12px;
+  }
+  .menu h1 small {
+    display: inline;
+    font-size: 24px;
+  }
+  #play {
+    min-height: 48px;
+  }
+  .toggles {
+    grid-template-columns: repeat(4, 1fr);
+    margin-bottom: 14px;
+  }
+  .post {
+    display: none;
+  }
+  .post[open] {
+    display: flex;
+    width: min(700px, calc(100% - 24px));
+    align-items: center;
+  }
+  .post svg {
+    width: 46%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

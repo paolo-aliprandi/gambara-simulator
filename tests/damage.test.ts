@@ -239,3 +239,36 @@ test("missiles hit a helicopter in a straight line, not one that turns", () => {
   const outrun = fly(2, 0, TOP);
   assert.ok(outrun.fired > 0 && outrun.hits === 0, "flat out it gets away");
 });
+
+test("vehicles in the river sink, the one being driven only once left", () => {
+  const river: Point = [817, -190];
+  const other: Point = [812, -180];
+  assert.ok(nav.wet(river) && nav.wet(other));
+  const mine = traffic.park("berlina", "#fff", [840, -175], 0)!;
+  const pushed = traffic.park("utilitaria", "#fff", [845, -165], 0)!;
+  mine.motion.position = [...river];
+  pushed.motion.position = [...other];
+  const player = {
+    position: river,
+    vehicle: mine as Vehicle | null,
+    speed: 0,
+    airborne: false,
+    down: false,
+  };
+  const splashes: Vehicle[] = [];
+  traffic.onSplash = (v) => splashes.push(v);
+  const wait = () => {
+    for (let t = 0; t < 9; t += 0.05) {
+      mine.sync(player.vehicle ? 0.05 : 0);
+      traffic.update(0.05, player as Parameters<Traffic["update"]>[1], 0);
+    }
+  };
+  wait();
+  assert.deepEqual(new Set(splashes), new Set([mine, pushed]));
+  assert.equal(splashes.length, 2, "one splash each");
+  assert.ok(!traffic.vehicles.includes(pushed));
+  assert.ok(traffic.vehicles.includes(mine) && mine.sunk);
+  player.vehicle = null;
+  wait();
+  assert.ok(!traffic.vehicles.includes(mine));
+});
