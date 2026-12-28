@@ -5,14 +5,15 @@ import * as THREE from "three";
 import { carve, Effects } from "../src/damage";
 import type { Point } from "../src/geo";
 import { TOP } from "../src/helicopter";
+import { clearShot, Gunfire } from "../src/gunfire";
 import { Missiles, MORTARS } from "../src/mortars";
 import { Navigation } from "../src/navigation";
 import { Police } from "../src/police";
 import { RoadGraph } from "../src/roads";
-import { loadTerrain } from "../src/terrain";
+import { elevation, loadTerrain } from "../src/terrain";
 import { Traffic } from "../src/traffic";
 import type { WorldData } from "../src/types";
-import { PATROL, Vehicle } from "../src/vehicles";
+import { PATROL, SWAT, Vehicle } from "../src/vehicles";
 
 // What people say is drawn on a canvas.
 const pen = new Proxy(
@@ -206,6 +207,129 @@ test("a stolen patrol car leaves its carabiniere behind and the chase", () => {
   police.update(1, player as never);
   assert.deepEqual([...vehicle.position], still);
   assert.equal(new Vehicle("berlina", PATROL, along(5), 0).crewed, true);
+  police.forgive();
+  traffic.reset();
+});
+
+const chest = (p: Point) => new THREE.Vector3(p[0], elevation(p) + 0.95, p[1]);
+
+test("carabinieri open fire from the second star, unless one gives up", () => {
+  const shots = (crime: number, down = false) => {
+    const police = new Police(traffic, graph, nav, () => {});
+    // Never close enough to be taken, always in sight.
+    const position = along(30);
+    let fired = 0;
+    police.onShot = (from, way) => {
+      fired++;
+      const wide = way.angleTo(chest(position).sub(from));
+      assert.ok(wide < 0.1, `aimed ${wide} away`);
+      assert.ok(clearShot(nav, from, chest(position)));
+    };
+    police.crime(crime);
+    for (let i = 0; i < 60 * 30; i++)
+      if (
+        police.update(1 / 30, {
+          vehicle: null,
+          position,
+          speed: 3,
+          down,
+          aim: chest(position),
+        })
+      )
+        break;
+    police.forgive();
+    traffic.reset();
+    return fired;
+  };
+  assert.equal(shots(3), 0);
+  assert.equal(shots(8, true), 0);
+  assert.ok(shots(8) > 0);
+});
+
+test("bullets hit whoever stands still and stop against a house", () => {
+  const scene = new THREE.Scene();
+  let [x, z] = along(5);
+  while (nav.heightAt([x, z]) < 5) x += 1;
+  const shoot = (from: THREE.Vector3, to: THREE.Vector3) => {
+    const got: boolean[] = [];
+    const guns = new Gunfire(scene, nav, (_at, _way, hit) => got.push(hit));
+    guns.shoot(from, to.clone().sub(from).normalize());
+    for (let i = 0; i < 120; i++)
+      guns.update(1 / 60, (at) => at.distanceTo(to) < 0.5);
+    return got;
+  };
+  assert.deepEqual(shoot(chest(along(5)), chest(along(30))), [true]);
+  const [a, b] = [chest([x - 45, z]), chest([x + 45, z])];
+  assert.equal(clearShot(nav, a, b), false);
+  assert.deepEqual(shoot(a, b), [false]);
+  assert.equal(scene.children.length, 0);
+});
+
+test("past five stars the special forces come, get out and make an arrest", () => {
+  const police = new Police(traffic, graph, nav, () => {});
+  const position = along(30);
+  const player = { vehicle: null, position, speed: 0, aim: chest(position) };
+  police.crime(20);
+  assert.equal(police.stars, 5);
+  assert.equal(police.blue, false);
+  police.crime(3);
+  assert.equal(police.blue, true);
+  let troopers = 0,
+    taken = false;
+  // Ordinary patrols may get there first: that does not count.
+  for (let i = 0; i < 90 * 30 && !taken; i++) {
+    taken = police.update(1 / 30, player);
+    troopers = Math.max(troopers, police.squad.troopers.length);
+    if (taken && !troopers) taken = false;
+  }
+  assert.ok(police.units.some((u) => u.vehicle.livery === SWAT));
+  assert.ok(troopers >= 3, `${troopers} on foot`);
+  assert.equal(taken, true);
+  police.forgive();
+  assert.equal(police.blue, false);
+  assert.equal(police.units.length + police.squad.troopers.length, 0);
+  traffic.reset();
+});
+
+test("even the special forces lose whoever drives fast for long enough", () => {
+  const police = new Police(traffic, graph, nav, () => {});
+  const start = graph.nearest([0, 0]).point;
+  const ends: Point[] = [
+    [-1800, -900],
+    [1500, 1200],
+  ];
+  const lap = [
+    ...graph.route(start, ends[0]),
+    ...graph.route(ends[0], ends[1]),
+  ];
+  const car = new Vehicle("berlina", "#fff", start, 0);
+  police.crime(30);
+  let leg = 1,
+    seconds = 0;
+  for (; seconds < 240 && police.stars; seconds += 1 / 30) {
+    const p = car.position,
+      q = lap[leg % lap.length];
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d < 1.5) {
+      leg++;
+      continue;
+    }
+    car.motion.heading = car.motion.travel = Math.atan2(
+      q[0] - p[0],
+      q[1] - p[1],
+    );
+    car.motion.speed = 32;
+    const step = Math.min(d, 32 / 30);
+    p[0] += ((q[0] - p[0]) / d) * step;
+    p[1] += ((q[1] - p[1]) / d) * step;
+    police.update(1 / 30, {
+      vehicle: car,
+      position: [...p],
+      speed: 32,
+      aim: chest(p),
+    });
+  }
+  assert.equal(police.stars, 0);
   police.forgive();
   traffic.reset();
 });

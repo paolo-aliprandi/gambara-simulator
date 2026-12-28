@@ -5,14 +5,26 @@ import type { Point } from "./geo";
 import type { Navigation } from "./navigation";
 import type { RoadGraph } from "./roads";
 import { RANGE } from "./mortars";
+import { elevation } from "./terrain";
 import { STATION, type Threat, type Traffic } from "./traffic";
-import { PATROL, Vehicle } from "./vehicles";
+import { BULLET, clearShot } from "./gunfire";
+import { CREW, Squad } from "./swat";
+import { PATROL, SWAT, Vehicle } from "./vehicles";
 
 const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const clamp = THREE.MathUtils.clamp;
 /** Trouble put up with before anybody is sent. */
 const PATIENCE = 3;
 export const MAX_STARS = 5;
+/** The blue star comes on past all the others, and goes out well below. */
+const BLUE = PATIENCE + 4 * MAX_STARS,
+  RELIEF = BLUE - 4;
+/** Stars from which they shoot, and how far they and the special forces do. */
+const ARMED = 2,
+  AIM = 45,
+  AIM_SWAT = 65;
+const PATROLS = [0, 2, 4, 5, 6, 6],
+  VANS = 3;
 type Unit = {
   vehicle: Vehicle;
   light: THREE.Mesh;
@@ -25,14 +37,23 @@ type Unit = {
   /** Closest it has been to the player, and for how long it got no nearer. */
   best: number;
   lost: number;
+  swat: boolean;
+  /** Special forces still on board. */
+  crew: number;
+  /** Before the next burst, and what is left of this one. */
+  trigger: number;
+  rounds: number;
 };
 /** Flat out, in metres per second. */
-const PURSUIT = 23;
+const PURSUIT = 27;
 const beacon = new THREE.BoxGeometry(1.1, 0.16, 0.26);
 
 /** Carabinieri who come after the player when things get out of hand. */
 export class Police {
   readonly units: Unit[] = [];
+  readonly squad: Squad;
+  /** The blue star: the special forces are after the player. */
+  blue = false;
   private heat = 0;
   private calm = 0;
   private spawnClock = 0;
@@ -41,32 +62,44 @@ export class Police {
   private siren = 0;
   /** Between one blow to the player and the next. */
   private mercy = 0;
+  /** Where the player was, and how fast that changes. */
+  private seen: THREE.Vector3 | null = null;
+  private drift = new THREE.Vector3();
   /** Told when a car runs into the player, on foot or on the bicycle. */
   onHit: (velocity: Point) => void = () => {};
   /** Told when a car rams the player's, at p and at some speed. */
   onRam: (p: Point, speed: number) => void = () => {};
+  /** Told about every round fired at the player. */
+  onShot: (from: THREE.Vector3, way: THREE.Vector3) => void = () => {};
   constructor(
     private traffic: Traffic,
     private graph: RoadGraph,
     private nav: Navigation,
     private wail: (high: boolean, volume: number) => void,
-  ) {}
+  ) {
+    this.squad = new Squad(traffic, graph, nav);
+    this.squad.onKnock = () => this.crime(1);
+  }
   get stars() {
     return this.heat < PATIENCE
       ? 0
       : Math.min(MAX_STARS, 1 + Math.floor((this.heat - PATIENCE) / 4));
   }
   crime(weight: number) {
-    this.heat = Math.min(PATIENCE + 4 * MAX_STARS, this.heat + weight);
+    this.heat = Math.min(BLUE + 4, this.heat + weight);
+    if (this.heat >= BLUE) this.blue = true;
     this.calm = 0;
   }
   /** Lets the player go, whatever they did. */
   forgive() {
     this.heat = this.holding = 0;
+    this.blue = false;
     this.recall();
   }
   recall() {
     for (const u of [...this.units]) this.dismiss(u);
+    this.squad.clear();
+    this.seen = null;
   }
   /** The player has stolen one of the cars. */
   lose(vehicle: Vehicle) {
@@ -91,17 +124,25 @@ export class Police {
       Infinity,
       ...this.units.map((u) => gap(u.vehicle.position, player.position)),
     );
-    if (this.calm > 12 && closest > 60)
+    const lurking = this.squad.troopers.some(
+      (t) => gap(t.position, player.position) < 60,
+    );
+    if (this.calm > (this.blue ? 20 : 12) && closest > 60 && !lurking)
       this.heat = Math.max(0, this.heat - dt * 0.4);
+    if (this.heat < RELIEF) this.blue = false;
+    this.track(dt, player);
     this.spawnClock -= dt;
+    const vans = this.units.filter((u) => u.swat).length;
+    const swat = this.blue && vans < VANS;
     if (
-      this.units.length < Math.min(5, this.stars && this.stars + 1) &&
-      this.spawnClock < 0
+      this.spawnClock < 0 &&
+      (swat || this.units.length - vans < PATROLS[this.stars])
     ) {
-      this.spawnClock = 1.8;
-      this.send(player.position);
+      this.spawnClock = 1.3;
+      this.send(player, swat);
     }
     for (const u of [...this.units]) this.chase(u, dt, player);
+    this.deploy(dt, player);
     this.siren -= dt;
     if (this.stars && this.units.length && this.siren < 0) {
       this.siren = 0.6;
@@ -115,14 +156,117 @@ export class Police {
       this.stars > 0 &&
       !player.airborne &&
       (closest < 4.5 ? still || !player.vehicle : closest < 9 && still);
-    this.holding = caught ? this.holding + dt : 0;
-    return this.holding > 2.2;
+    const seized =
+      this.stars > 0 &&
+      !player.airborne &&
+      (still || !player.vehicle) &&
+      this.squad.troopers.some(
+        (t) =>
+          !t.fall &&
+          (player.vehicle?.distance(t.position) ??
+            gap(t.position, player.position)) < 1.8,
+      );
+    this.holding = caught || seized ? this.holding + dt : 0;
+    return this.holding > (seized ? 1.4 : 2.2);
   }
-  private send(p: Point) {
+  private track(dt: number, { aim }: Threat) {
+    if (aim && this.seen && dt)
+      this.drift.lerp(
+        aim.clone().sub(this.seen).divideScalar(dt),
+        1 - Math.exp(-5 * dt),
+      );
+    else if (!aim) this.drift.set(0, 0, 0);
+    this.seen = aim?.clone() ?? null;
+  }
+  /** Pulls the trigger when it is time and the player is in sight. */
+  private fire(
+    gun: { trigger: number; rounds: number },
+    from: THREE.Vector3,
+    dt: number,
+    { aim, down }: Threat,
+    swat: boolean,
+  ) {
+    gun.trigger -= dt;
+    // Whoever gives up is not shot at.
+    if (gun.trigger > 0 || !aim || down || this.holding || this.stars < ARMED)
+      return;
+    const away = from.distanceTo(aim);
+    if (away > (swat ? AIM_SWAT : AIM) || !clearShot(this.nav, from, aim)) {
+      gun.rounds = 0;
+      gun.trigger = 0.4;
+      return;
+    }
+    if (!gun.rounds) gun.rounds = swat ? 4 : 2;
+    gun.rounds--;
+    gun.trigger = gun.rounds
+      ? swat
+        ? 0.11
+        : 0.24
+      : (swat ? 1.5 : 2.9 - this.stars * 0.3) * (0.8 + Math.random() * 0.5);
+    const error = swat ? 0.05 : 0.07;
+    const way = aim
+      .clone()
+      .addScaledVector(this.drift, (away / BULLET) * (swat ? 0.9 : 0.6))
+      .sub(from)
+      .normalize();
+    way.x += (Math.random() - 0.5) * error;
+    way.y += (Math.random() - 0.5) * error * 0.6;
+    way.z += (Math.random() - 0.5) * error;
+    this.onShot(from, way.normalize());
+  }
+  /** Lets the special forces out of the vans, and back in once left behind. */
+  private deploy(dt: number, player: Threat) {
+    const { squad } = this;
+    for (const u of this.units) {
+      if (!u.swat || !u.crew || !this.blue || player.airborne) continue;
+      if (
+        gap(u.vehicle.position, player.position) < 26 &&
+        Math.abs(u.vehicle.motion.speed) < 7 &&
+        Math.abs(player.speed) < 8
+      ) {
+        u.crew = 0;
+        squad.drop(u.vehicle);
+      }
+    }
+    const muzzle = (p: Point) =>
+      new THREE.Vector3(p[0], elevation(p) + 1.35, p[1]);
+    for (const t of [...squad.troopers]) {
+      const away = gap(t.position, player.position);
+      if (away < (this.blue ? 75 : 40)) continue;
+      squad.dismiss(t);
+      const u = this.units.find((u) => u.vehicle === t.van);
+      if (u && !squad.troopers.some((o) => o.van === t.van)) u.crew = CREW;
+    }
+    squad.update(
+      dt,
+      player,
+      (t) =>
+        !!player.aim && clearShot(this.nav, muzzle(t.position), player.aim),
+    );
+    for (const t of squad.troopers)
+      if (!t.fall) this.fire(t, muzzle(t.position), dt, player, true);
+  }
+  /** An explosion at p. */
+  blast(p: Point) {
+    this.squad.blast(p);
+  }
+  private send(player: Threat, swat: boolean) {
+    const p = player.position;
+    // In the way of whoever is racing off, while they are in sight.
+    const cut =
+      player.vehicle &&
+      this.stars > 2 &&
+      this.calm < 12 &&
+      Math.abs(player.speed) > 8 &&
+      Math.random() < 0.6
+        ? direction(player.vehicle.motion.travel)
+        : null;
     const edges = this.graph.edges.filter((e) => {
       if (!e.traffic || e.length < 8) return false;
-      const d = gap([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2], p);
-      return d > 75 && d < 170;
+      const x = (e.a[0] + e.b[0]) / 2 - p[0],
+        z = (e.a[1] + e.b[1]) / 2 - p[1];
+      const d = Math.hypot(x, z);
+      return d > 75 && d < 170 && (!cut || (x * cut[0] + z * cut[1]) / d > 0.6);
     });
     for (let tries = 0; tries < 12 && edges.length; tries++) {
       const e = edges[Math.floor(Math.random() * edges.length)];
@@ -134,8 +278,8 @@ export class Police {
         (ahead[0] - spot[0]) * e.dir[0] + (ahead[1] - spot[1]) * e.dir[1] || 1,
       );
       const vehicle = this.traffic.park(
-        "berlina",
-        PATROL,
+        swat ? "furgone" : "berlina",
+        swat ? SWAT : PATROL,
         spot,
         Math.atan2(e.dir[0] * way, e.dir[1] * way),
         true,
@@ -145,7 +289,7 @@ export class Police {
         beacon,
         new THREE.MeshBasicMaterial({ color: "#2f6bff" }),
       );
-      light.position.y = 1.56;
+      light.position.set(0, swat ? 2.36 : 1.56, swat ? 0.5 : 0);
       vehicle.group.add(light);
       this.units.push({
         vehicle,
@@ -157,6 +301,10 @@ export class Police {
         bold: 0,
         best: Infinity,
         lost: 0,
+        swat,
+        crew: swat ? CREW : 0,
+        trigger: 1,
+        rounds: 0,
       });
       return;
     }
@@ -175,7 +323,11 @@ export class Police {
       u.lost = 0;
     } else u.lost += dt;
     // Another patrol is sent in place of one that cannot get through.
-    if (away > 320 || (!this.stars && away > 70) || (u.lost > 15 && away > 20))
+    if (
+      away > 320 ||
+      ((u.swat ? !this.blue : !this.stars) && away > 70) ||
+      (u.lost > 15 && away > 20)
+    )
       return this.dismiss(u);
     (u.light.material as THREE.MeshBasicMaterial).color.set(
       this.stars && Math.floor(this.time * 7) % 2 ? "#9cc4ff" : "#1238b8",
@@ -185,13 +337,25 @@ export class Police {
       u.replan = 1.2 + Math.random() * 0.4;
       u.path = this.graph.route(m.position, player.position).slice(2);
       if (this.stars && away < 25 && Math.random() < 0.25)
-        say(v.group, "Alt! Carabinieri!");
+        say(v.group, u.swat ? "Fermo! GIS!" : "Alt! Carabinieri!");
     }
+    const [mx, mz] = v.position;
+    this.fire(
+      u,
+      new THREE.Vector3(mx, v.group.position.y + (u.swat ? 2 : 1.5), mz),
+      dt,
+      player,
+      u.swat,
+    );
     while (u.path.length > 1 && gap(u.path[0], m.position) < 5) u.path.shift();
     const goal = away < 22 || !u.path.length ? player.position : u.path[0];
     // Straight at whoever is still standing.
     const charge =
-      this.stars > 0 && !player.vehicle && !player.airborne && !player.down;
+      this.stars > 0 &&
+      !u.swat &&
+      !player.vehicle &&
+      !player.airborne &&
+      !player.down;
     const ram =
       this.stars > 0 && !!player.vehicle && Math.abs(player.speed) > 3;
     const turn = angleDelta(
@@ -205,7 +369,8 @@ export class Police {
     else if (!charge && away < 24)
       speed = Math.min(
         speed,
-        Math.max(0, (away - 5.5) * 0.9) + Math.abs(player.speed) * 0.8,
+        Math.max(0, (away - (u.swat ? 11 : 5.5)) * 0.9) +
+          Math.abs(player.speed) * 0.8,
       );
     u.reverse -= dt;
     u.bold -= dt;
@@ -220,7 +385,7 @@ export class Police {
     const was = m.speed;
     const impact = drive(
       m,
-      v.spec,
+      u.swat ? { ...v.spec, maxSpeed: 42, acceleration: 9 } : v.spec,
       {
         throttle: back
           ? -1

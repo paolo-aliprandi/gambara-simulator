@@ -4,6 +4,7 @@ import {
   officerLook,
   randomLook,
   say,
+  swatLook,
   tumble,
   type Fall,
   type Person,
@@ -22,7 +23,7 @@ import { STOP } from "./railway";
 import type { Edge, RoadGraph } from "./roads";
 import { approaches, light, type Approach } from "./signals";
 import { elevation } from "./terrain";
-import { PATROL, Vehicle } from "./vehicles";
+import { PATROL, SWAT, Vehicle } from "./vehicles";
 
 /** Shouted at whoever nearly runs them over. */
 const NEARLY_HIT = [
@@ -108,6 +109,8 @@ export type Threat = {
   airborne?: boolean;
   /** On the ground, stunned. */
   down?: boolean;
+  /** Where to shoot at, or null while out of reach. */
+  aim?: THREE.Vector3 | null;
 };
 
 const pick = <T>(items: readonly T[]) =>
@@ -155,7 +158,7 @@ export class Traffic {
   private due = 0;
 
   constructor(
-    private scene: THREE.Scene,
+    readonly scene: THREE.Scene,
     private graph: RoadGraph,
     private nav: Navigation,
   ) {
@@ -267,7 +270,7 @@ export class Traffic {
       edge,
       Math.max(0, Math.min(edge.length, t)),
       1,
-      officerLook(),
+      vehicle.livery === SWAT ? swatLook() : officerLook(),
     );
     // He stays by the road rather than walking off.
     walker.pace = 0.1;

@@ -148,14 +148,18 @@ export class Sound {
     this.burst(700, volume);
     this.tone(48, 0, 0.6, "sine", 0.9 * volume);
   }
+  shot(volume: number) {
+    this.burst(3400, volume, 0.16);
+    this.tone(140, 0, 0.09, "triangle", 0.5 * volume);
+  }
   splash() {
     this.burst(2600, 0.35);
   }
   /** Noise that dies away. */
-  private burst(cutoff: number, volume: number) {
+  private burst(cutoff: number, volume: number, length = 0.7) {
     if (!this.ctx) return;
     const { currentTime } = this.ctx;
-    const noise = this.noise(0.7);
+    const noise = this.noise(length);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] *= (1 - i / data.length) ** 3;
     const source = this.ctx.createBufferSource(),

@@ -114,6 +114,41 @@ button.primary:focus-visible {
   letter-spacing: 2px;
   color: #f3c53c;
 }
+#wanted.blue::after {
+  content: "★";
+  color: #58a6ff;
+  animation: alarm 0.7s infinite alternate;
+}
+@keyframes alarm {
+  to {
+    color: #d9ebff;
+  }
+}
+#health {
+  display: block;
+  font-size: 18px;
+  letter-spacing: 2px;
+  color: #ff8a75;
+}
+#hurt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(transparent 55%, rgba(226, 88, 58, 0.6));
+}
+#hurt.on {
+  animation: hurt 0.45s ease-out;
+}
+@keyframes hurt {
+  from {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #wanted.blue::after {
+    animation: none;
+  }
+}
 #weather {
   display: block;
   font-size: 16px;

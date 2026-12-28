@@ -27,6 +27,8 @@ const lampMaterial = new THREE.MeshBasicMaterial({
 });
 /** Livery of the patrol car, in place of a colour. */
 export const PATROL = "carabinieri";
+/** Livery of the armoured van of the special forces. */
+export const SWAT = "gis";
 const bodies = new Map<string, THREE.BufferGeometry>();
 
 function lights(b: MeshBuilder, w: number, l: number, y: number) {
@@ -40,7 +42,8 @@ function buildBody(
   livery: string,
 ): [MeshBuilder, MeshBuilder] {
   const patrol = livery === PATROL;
-  const color = patrol ? "#1c2c4c" : livery;
+  const swat = livery === SWAT;
+  const color = patrol ? "#1c2c4c" : swat ? "#23292e" : livery;
   const b = new MeshBuilder(),
     lamp = new MeshBuilder();
   const { width: w, length: l } = FULL_SIZE[kind];
@@ -96,7 +99,40 @@ function buildBody(
     b.box(w - 0.08, 0.75, 1.1, 0, 1.12, 1.4, GLASS, 0.24, 0.12);
     b.box(w + 0.02, 0.2, l + 0.06, 0, 0.34, 0, DARK);
     for (const x of [-1, 1])
-      b.box(0.03, 0.35, 2.2, (x * w) / 2, 1.25, -0.9, "#e3b341");
+      b.box(
+        0.03,
+        swat ? 0.12 : 0.35,
+        swat ? 3.3 : 2.2,
+        (x * w) / 2,
+        swat ? 0.8 : 1.25,
+        -0.9,
+        swat ? "#d2322b" : "#e3b341",
+      );
+    if (swat) {
+      // GIS on both sides, a bull bar in front and lights on the roof.
+      ["111100101101111", "111010010010111", "111100111001111"].forEach(
+        (letter, i) =>
+          [...letter].forEach((dot, k) => {
+            if (dot === "0") return;
+            const along = -0.62 + i * 0.62 + (k % 3) * 0.15 - 0.15;
+            const y = 1.8 - Math.floor(k / 3) * 0.14;
+            for (const x of [-1, 1])
+              b.box(
+                0.03,
+                0.14,
+                0.15,
+                (x * w) / 2,
+                y,
+                -0.9 - x * along,
+                "#f1f1ec",
+              );
+          }),
+      );
+      b.box(w + 0.1, 0.5, 0.14, 0, 0.35, l / 2 + 0.1, "#12161a");
+      b.box(1.2, 0.08, 0.3, 0, 2.15, 0.5, DARK);
+      for (const x of [-1, 1])
+        lamp.box(0.45, 0.15, 0.26, x * 0.34, 2.22, 0.5, "#2f7dff");
+    }
     lights(lamp, w, l, 0.72);
     plate(0.5);
   } else if (kind === "ape") {
@@ -395,7 +431,7 @@ export class Vehicle {
     heading: number,
   ) {
     this.spec = SPECS[kind];
-    this.crewed = livery === PATROL;
+    this.crewed = livery === PATROL || livery === SWAT;
     this.motion = {
       position: [...position],
       heading,
@@ -436,7 +472,11 @@ export class Vehicle {
     lampMaterial.color.set(on ? "#ffffff" : "#c8c8c8");
   }
   get name() {
-    return this.livery === PATROL ? "Auto dei carabinieri" : this.spec.name;
+    return this.livery === PATROL
+      ? "Auto dei carabinieri"
+      : this.livery === SWAT
+        ? "Blindato dei GIS"
+        : this.spec.name;
   }
   get wrecked() {
     return this.damage >= 1;
@@ -449,6 +489,7 @@ export class Vehicle {
   hurt(p: Point, amount: number) {
     if (this.kind === "cannone" || this.wrecked || amount <= 0) return;
     if (!this.damage) this.shell.geometry = this.shell.geometry.clone();
+    if (this.livery === SWAT) amount *= 0.45;
     this.damage = Math.min(1, this.damage + amount);
     const [right, forward] = this.local(p);
     const { width, length } = this.spec;

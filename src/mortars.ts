@@ -78,8 +78,8 @@ export class Missiles {
     this.flying = [];
     this.clock = 2;
   }
-  private launch() {
-    const p = MORTARS[this.fired % MORTARS.length];
+  private launch(posts: Point[]) {
+    const p = posts[this.fired % posts.length];
     const mesh = new THREE.Mesh(this.geometry, this.material);
     mesh.position.set(p[0], elevation(p) + 1.8, p[1]);
     this.scene.add(mesh);
@@ -90,15 +90,24 @@ export class Missiles {
     this.effects.smoke(mesh.position, 8, 0.7, ["#ffcf6b", "#d2cfc6"]);
     this.onLaunch(mesh.position);
   }
-  /** `target` is the helicopter in flight; `stars` how badly it is wanted. */
-  update(dt: number, target: THREE.Vector3 | null, stars: number) {
+  /**
+   * `target` is the helicopter in flight; `stars` how badly it is wanted;
+   * `vans` those with a launcher on board, wherever the station is.
+   */
+  update(
+    dt: number,
+    target: THREE.Vector3 | null,
+    stars: number,
+    vans: Point[] = [],
+  ) {
     const [x, z] = MORTARS[0];
-    const seen =
-      target && stars && Math.hypot(target.x - x, target.z - z) < RANGE;
+    const near = target && Math.hypot(target.x - x, target.z - z) < RANGE;
+    const posts = [...(near ? MORTARS : []), ...vans];
+    const seen = target && stars && posts.length;
     this.clock = seen ? this.clock - dt : Math.max(this.clock, 1.5);
     if (this.clock < 0) {
       this.clock = 6 - stars * 0.7;
-      this.launch();
+      this.launch(posts);
     }
     this.flying = this.flying.filter((m) => {
       m.age += dt;

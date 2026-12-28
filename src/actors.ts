@@ -43,6 +43,13 @@ export const officerLook = (): Look => ({
   trousers: "#1b2336",
   hat: "#141f38",
 });
+/** Special forces, all in black. */
+export const swatLook = (): Look => ({
+  ...randomLook(),
+  shirt: "#23292e",
+  trousers: "#1d2226",
+  hat: undefined,
+});
 /** Guests of Ostello Corvione. */
 export const hostelLook = (): Look => ({
   ...randomLook(),
@@ -97,6 +104,10 @@ export function createPerson(look: Look) {
   return {
     group,
     body,
+    /** Both hands on something held in front, after animate. */
+    aim() {
+      for (const a of arms) a.rotation.x = -1.3;
+    },
     animate(dt: number, speed: number, cycling = false) {
       phase += dt * (cycling ? speed * 1.1 : 2.2 + speed * 2.1);
       const swing =
