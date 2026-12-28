@@ -364,6 +364,87 @@ test("missiles hit a helicopter in a straight line, not one that turns", () => {
   assert.ok(outrun.fired > 0 && outrun.hits === 0, "flat out it gets away");
 });
 
+test("bazookas hit a helicopter that hovers, less one that swerves", () => {
+  const scene = new THREE.Scene();
+  const shootDown = (swerve: number) => {
+    const police = new Police(traffic, graph, nav, () => {});
+    const missiles = new Missiles(
+      scene,
+      nav,
+      new Effects(scene),
+      () => {},
+      () => {},
+    );
+    police.onRocket = (from, way) => missiles.rocket(from, way);
+    police.crime(27);
+    const centre = along(30);
+    for (let i = 0; i < 120 * 30; i++) {
+      police.crime(0);
+      const t = i / 30;
+      const p: Point = [
+        centre[0] + Math.sin(t * 1.4) * swerve,
+        centre[1] + Math.cos(t * 1.4) * swerve,
+      ];
+      const aim = new THREE.Vector3(p[0], elevation(p) + 45, p[1]);
+      const player = { vehicle: null, position: p, speed: 0, airborne: true };
+      police.update(1 / 30, { ...player, aim });
+      missiles.update(1 / 30, aim, 0);
+    }
+    police.forgive();
+    traffic.reset();
+    return missiles;
+  };
+  const still = shootDown(0);
+  assert.ok(still.fired > 5, `${still.fired} fired`);
+  assert.ok(still.hits / still.fired > 0.5, `${still.hits}/${still.fired}`);
+  const swerving = shootDown(25);
+  assert.ok(swerving.fired > 5, `${swerving.fired} fired`);
+  assert.ok(
+    swerving.hits / swerving.fired < still.hits / still.fired / 2,
+    `${swerving.hits}/${swerving.fired}`,
+  );
+});
+
+test("their helicopter shoots from above, only in its airspace", () => {
+  const police = new Police(traffic, graph, nav, () => {});
+  const { chopper } = police;
+  let position = along(30);
+  let within = true,
+    fired = 0;
+  police.airspace = () => within;
+  police.onShot = (from) => {
+    if (from.y > elevation(position) + 12) fired++;
+  };
+  const run = (seconds: number) => {
+    for (let i = 0; i < seconds * 30; i++) {
+      police.crime(0);
+      police.update(1 / 30, {
+        vehicle: null,
+        position,
+        speed: 3,
+        aim: chest(position),
+      });
+      if (!chopper.active) continue;
+      const { position: p, y } = chopper.heli.flight;
+      assert.ok(y > elevation(p) + nav.heightAt(p), "clear of the roofs");
+    }
+  };
+  police.crime(8);
+  run(5);
+  assert.equal(chopper.active, false, "not for two stars");
+  police.crime(4);
+  run(40);
+  assert.equal(chopper.active, true);
+  assert.ok(fired > 5, `${fired} rounds`);
+  within = false;
+  fired = 0;
+  run(20);
+  assert.equal(chopper.active, false);
+  assert.equal(fired, 0);
+  police.forgive();
+  traffic.reset();
+});
+
 test("vehicles in the river sink, the one being driven only once left", () => {
   const river: Point = [817, -190];
   const other: Point = [812, -180];

@@ -139,13 +139,46 @@ button.primary:focus-visible {
 #hurt.on {
   animation: hurt 0.45s ease-out;
 }
+/* Arrows around the player, towards the carabinieri and the missiles. */
+#dangers {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+#dangers i {
+  position: absolute;
+  width: 30px;
+  height: 20px;
+  margin: -10px -15px;
+  background: #3f7dff;
+  clip-path: polygon(50% 0, 100% 100%, 50% 68%, 0 100%);
+}
+#dangers i.chopper {
+  width: 42px;
+  height: 28px;
+  margin: -14px -21px;
+  background: #9cc4ff;
+}
+#dangers i.missile {
+  width: 46px;
+  height: 34px;
+  margin: -17px -23px;
+  background: #ff3b26;
+  animation: alarm 0.24s steps(2, jump-none) infinite alternate;
+}
+@keyframes alarm {
+  to {
+    background: #ffd23c;
+  }
+}
 @keyframes hurt {
   from {
     opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #wanted.blue::after {
+  #wanted.blue::after,
+  #dangers i.missile {
     animation: none;
   }
 }

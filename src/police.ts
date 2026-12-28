@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { say } from "./actors";
+import { Chopper } from "./chopper";
 import { angleDelta, bodyPoints, direction, drive } from "./driving";
 import type { Point } from "./geo";
 import type { Navigation } from "./navigation";
 import type { RoadGraph } from "./roads";
-import { RANGE } from "./mortars";
+import { RANGE, ROCKET } from "./mortars";
 import { elevation } from "./terrain";
 import { STATION, type Threat, type Traffic } from "./traffic";
 import { BULLET, clearShot } from "./gunfire";
@@ -22,7 +23,17 @@ const BLUE = PATIENCE + 4 * MAX_STARS,
 /** Stars from which they shoot, and how far they and the special forces do. */
 const ARMED = 2,
   AIM = 45,
-  AIM_SWAT = 65;
+  AIM_SWAT = 65,
+  AIM_ROCKET = 170;
+/** How close the vans stop below a helicopter, and how far they let it go. */
+const BELOW = 120,
+  BEYOND = 180;
+/** Stars that call for their helicopter, and where it is based. */
+const AIRBORNE = 3,
+  BARRACKS: Point = [9478, 3597];
+/** Up in a helicopter, and well off the ground. */
+const flies = ({ airborne, aim, position }: Threat) =>
+  !!airborne && !!aim && aim.y - elevation(position) > 5;
 const PATROLS = [0, 2, 4, 5, 6, 6],
   VANS = 3;
 type Unit = {
@@ -52,6 +63,9 @@ const beacon = new THREE.BoxGeometry(1.1, 0.16, 0.26);
 export class Police {
   readonly units: Unit[] = [];
   readonly squad: Squad;
+  readonly chopper: Chopper;
+  /** Where they have a helicopter to send. */
+  airspace: (p: Point) => boolean = () => false;
   /** The blue star: the special forces are after the player. */
   blue = false;
   private heat = 0;
@@ -71,6 +85,8 @@ export class Police {
   onRam: (p: Point, speed: number) => void = () => {};
   /** Told about every round fired at the player. */
   onShot: (from: THREE.Vector3, way: THREE.Vector3) => void = () => {};
+  /** Told about every bazooka fired at the helicopter. */
+  onRocket: (from: THREE.Vector3, way: THREE.Vector3) => void = () => {};
   constructor(
     private traffic: Traffic,
     private graph: RoadGraph,
@@ -78,6 +94,7 @@ export class Police {
     private wail: (high: boolean, volume: number) => void,
   ) {
     this.squad = new Squad(traffic, graph, nav);
+    this.chopper = new Chopper(traffic.scene, nav);
     this.squad.onKnock = () => this.crime(1);
   }
   get stars() {
@@ -99,6 +116,7 @@ export class Police {
   recall() {
     for (const u of [...this.units]) this.dismiss(u);
     this.squad.clear();
+    this.chopper.clear();
     this.seen = null;
   }
   /** The player has stolen one of the cars. */
@@ -143,6 +161,7 @@ export class Police {
     }
     for (const u of [...this.units]) this.chase(u, dt, player);
     this.deploy(dt, player);
+    this.patrolSky(dt, player);
     this.siren -= dt;
     if (this.stars && this.units.length && this.siren < 0) {
       this.siren = 0.6;
@@ -214,25 +233,62 @@ export class Police {
     way.z += (Math.random() - 0.5) * error;
     this.onShot(from, way.normalize());
   }
+  /** Fires a bazooka where the helicopter will be if it keeps going. */
+  private launch(
+    gun: { trigger: number },
+    from: THREE.Vector3,
+    dt: number,
+    { aim }: Threat,
+  ) {
+    gun.trigger -= dt;
+    if (gun.trigger > 0 || !aim) return;
+    const away = from.distanceTo(aim);
+    if (away > AIM_ROCKET || !clearShot(this.nav, from, aim)) {
+      gun.trigger = 0.4;
+      return;
+    }
+    gun.trigger = 2.6 + Math.random() * 1.2;
+    const way = aim
+      .clone()
+      .addScaledVector(this.drift, away / ROCKET)
+      .sub(from)
+      .normalize();
+    way.x += (Math.random() - 0.5) * 0.04;
+    way.y += (Math.random() - 0.5) * 0.04;
+    way.z += (Math.random() - 0.5) * 0.04;
+    this.onRocket(from, way.normalize());
+  }
+  /** Their helicopter, which does not leave its airspace. */
+  private patrolSky(dt: number, player: Threat) {
+    const { chopper } = this;
+    const wanted = this.stars >= AIRBORNE && this.airspace(player.position);
+    if (wanted && !chopper.active) chopper.call(player.position, BARRACKS);
+    if (!chopper.active) return;
+    chopper.update(dt, player, !wanted);
+    if (wanted && chopper.active)
+      this.fire(chopper, chopper.muzzle, dt, player, true);
+  }
   /** Lets the special forces out of the vans, and back in once left behind. */
   private deploy(dt: number, player: Threat) {
     const { squad } = this;
+    const flying = flies(player);
     for (const u of this.units) {
-      if (!u.swat || !u.crew || !this.blue || player.airborne) continue;
+      if (!u.swat || !u.crew || !this.blue) continue;
+      if (player.airborne && !flying) continue;
       if (
-        gap(u.vehicle.position, player.position) < 26 &&
+        gap(u.vehicle.position, player.position) < (flying ? BELOW : 26) &&
         Math.abs(u.vehicle.motion.speed) < 7 &&
-        Math.abs(player.speed) < 8
+        (flying || Math.abs(player.speed) < 8)
       ) {
         u.crew = 0;
-        squad.drop(u.vehicle);
+        squad.drop(u.vehicle, flying);
       }
     }
     const muzzle = (p: Point) =>
       new THREE.Vector3(p[0], elevation(p) + 1.35, p[1]);
     for (const t of [...squad.troopers]) {
       const away = gap(t.position, player.position);
-      if (away < (this.blue ? 75 : 40)) continue;
+      if (away < (!this.blue ? 40 : flying ? BEYOND : 75)) continue;
       squad.dismiss(t);
       const u = this.units.find((u) => u.vehicle === t.van);
       if (u && !squad.troopers.some((o) => o.van === t.van)) u.crew = CREW;
@@ -244,7 +300,15 @@ export class Police {
         !!player.aim && clearShot(this.nav, muzzle(t.position), player.aim),
     );
     for (const t of squad.troopers)
-      if (!t.fall) this.fire(t, muzzle(t.position), dt, player, true);
+      if (t.fall) continue;
+      else if (t.bazooka && flying)
+        this.launch(
+          t,
+          muzzle(t.position).setY(muzzle(t.position).y + 0.5),
+          dt,
+          player,
+        );
+      else this.fire(t, muzzle(t.position), dt, player, true);
   }
   /** An explosion at p. */
   blast(p: Point) {
@@ -323,6 +387,9 @@ export class Police {
       u.lost = 0;
     } else u.lost += dt;
     // Another patrol is sent in place of one that cannot get through.
+    const below =
+      u.swat && flies(player) && away < (u.crew ? BELOW - 20 : BEYOND);
+    if (below) u.lost = 0;
     if (
       away > 320 ||
       ((u.swat ? !this.blue : !this.stars) && away > 70) ||
@@ -372,6 +439,7 @@ export class Police {
         Math.max(0, (away - (u.swat ? 11 : 5.5)) * 0.9) +
           Math.abs(player.speed) * 0.8,
       );
+    if (below) speed = 0;
     u.reverse -= dt;
     u.bold -= dt;
     const back = u.reverse > 0;

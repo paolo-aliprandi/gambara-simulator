@@ -6,6 +6,7 @@ export class Sound {
   private engineGain!: GainNode;
   private rainGain!: GainNode;
   private trainGain!: GainNode;
+  private bladesGain!: GainNode;
   private rain = 0;
   private muted = false;
 
@@ -48,6 +49,15 @@ export class Sound {
     this.trainGain.gain.value = 0;
     wheels.connect(dull).connect(this.trainGain).connect(this.master);
     wheels.start();
+    const blades = this.ctx.createOscillator();
+    blades.type = "sawtooth";
+    blades.frequency.value = 12;
+    this.bladesGain = this.ctx.createGain();
+    this.bladesGain.gain.value = 0;
+    const thud = this.ctx.createBiquadFilter();
+    thud.frequency.value = 340;
+    blades.connect(thud).connect(this.bladesGain).connect(this.master);
+    blades.start();
   }
   private noise(seconds: number) {
     const { sampleRate } = this.ctx!;
@@ -71,6 +81,15 @@ export class Sound {
     if (this.ctx)
       this.trainGain.gain.setTargetAtTime(
         volume * 0.9,
+        this.ctx.currentTime,
+        0.15,
+      );
+  }
+  /** Blades of somebody else's helicopter, from 0 to 1. */
+  setBlades(volume: number) {
+    if (this.ctx)
+      this.bladesGain.gain.setTargetAtTime(
+        volume * 0.3,
         this.ctx.currentTime,
         0.15,
       );

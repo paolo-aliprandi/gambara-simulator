@@ -22,6 +22,8 @@ const SPEED = 54,
   /** Straight up at first, clear of the roofs. */
   CLIMB = 0.9,
   FUSE = 2.8;
+/** From the shoulder: faster, but it only goes straight. */
+export const ROCKET = 100;
 const STEEL = "#46524a",
   DARK = "#2c3030";
 
@@ -44,6 +46,7 @@ type Missile = {
   way: THREE.Vector3;
   age: number;
   trail: number;
+  guided: boolean;
 };
 const NOSE = new THREE.Vector3(0, 0, 1);
 
@@ -59,7 +62,7 @@ export class Missiles {
     private scene: THREE.Scene,
     private nav: Navigation,
     private effects: Effects,
-    private onLaunch: (at: THREE.Vector3) => void,
+    private onLaunch: (at: THREE.Vector3, guided: boolean) => void,
     /** `hit` when it was the helicopter, rather than something in the way. */
     private onBurst: (at: THREE.Vector3, hit: boolean) => void,
   ) {
@@ -70,6 +73,10 @@ export class Missiles {
     b.box(0.05, 1, 0.3, 0, -0.5, -0.5, "#c23b2b");
     this.geometry = b.build();
   }
+  /** Where each one is, and which way it goes. */
+  get tracks() {
+    return this.flying.map(({ mesh, way }) => ({ at: mesh.position, way }));
+  }
   get count() {
     return this.flying.length;
   }
@@ -78,36 +85,38 @@ export class Missiles {
     this.flying = [];
     this.clock = 2;
   }
-  private launch(posts: Point[]) {
-    const p = posts[this.fired % posts.length];
+  private launch() {
+    const p = MORTARS[this.fired % MORTARS.length];
+    this.start(
+      new THREE.Vector3(p[0], elevation(p) + 1.8, p[1]),
+      new THREE.Vector3(0, 1, 0),
+      true,
+    );
+  }
+  /** Straight along `way`, whatever the helicopter does. */
+  rocket(from: THREE.Vector3, way: THREE.Vector3) {
+    this.start(from, way.clone(), false);
+  }
+  private start(from: THREE.Vector3, way: THREE.Vector3, guided: boolean) {
     const mesh = new THREE.Mesh(this.geometry, this.material);
-    mesh.position.set(p[0], elevation(p) + 1.8, p[1]);
+    mesh.position.copy(from);
+    if (!guided) mesh.scale.setScalar(0.6);
     this.scene.add(mesh);
-    const way = new THREE.Vector3(0, 1, 0);
     mesh.quaternion.setFromUnitVectors(NOSE, way);
-    this.flying.push({ mesh, way, age: 0, trail: 0 });
+    this.flying.push({ mesh, way, age: 0, trail: 0, guided });
     this.fired++;
     this.effects.smoke(mesh.position, 8, 0.7, ["#ffcf6b", "#d2cfc6"]);
-    this.onLaunch(mesh.position);
+    this.onLaunch(mesh.position, guided);
   }
-  /**
-   * `target` is the helicopter in flight; `stars` how badly it is wanted;
-   * `vans` those with a launcher on board, wherever the station is.
-   */
-  update(
-    dt: number,
-    target: THREE.Vector3 | null,
-    stars: number,
-    vans: Point[] = [],
-  ) {
+  /** `target` is the helicopter in flight; `stars` how badly it is wanted. */
+  update(dt: number, target: THREE.Vector3 | null, stars: number) {
     const [x, z] = MORTARS[0];
-    const near = target && Math.hypot(target.x - x, target.z - z) < RANGE;
-    const posts = [...(near ? MORTARS : []), ...vans];
-    const seen = target && stars && posts.length;
+    const seen =
+      target && stars && Math.hypot(target.x - x, target.z - z) < RANGE;
     this.clock = seen ? this.clock - dt : Math.max(this.clock, 1.5);
     if (this.clock < 0) {
       this.clock = 6 - stars * 0.7;
-      this.launch(posts);
+      this.launch();
     }
     this.flying = this.flying.filter((m) => {
       m.age += dt;
@@ -117,8 +126,8 @@ export class Missiles {
         m.trail = 0.06;
         this.effects.smoke(at, 1, 0.35, ["#e9e6dd"]);
       }
-      let pace = SPEED;
-      if (target && m.age > CLIMB) {
+      let pace = m.guided ? SPEED : ROCKET;
+      if (m.guided && target && m.age > CLIMB) {
         const aim = target.clone().sub(at).normalize();
         const off = m.way.angleTo(aim);
         // Slower in a bend, or it would circle a hovering target forever.

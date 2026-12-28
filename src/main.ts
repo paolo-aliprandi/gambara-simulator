@@ -388,6 +388,10 @@ async function boot() {
     effects.smoke(from, 1, 0.14, ["#ffe08a"]);
     sound.shot(0.5 * loudness([from.x, from.z], 140));
   };
+  police.onRocket = (from, way) => missiles.rocket(from, way);
+  // The boundary of Asola, the last, takes in the other two as well.
+  police.airspace = (p) =>
+    data.homes?.find((h) => inBoundary(p, h.boundary))?.name === "Asola";
   function flash() {
     const veil = element("hurt");
     if (reducedMotion.matches) return;
@@ -499,9 +503,12 @@ async function boot() {
     scene,
     nav,
     effects,
-    (at) => {
+    (at, guided) => {
       sound.boom(Math.max(0.08, 0.5 - gap([at.x, at.z], position) / 900));
-      if (missiles.count === 1) notify("Missile dalla caserma! Vira!");
+      if (missiles.count === 1)
+        notify(
+          guided ? "Missile dalla caserma! Vira!" : "Bazooka dei GIS! Scarta!",
+        );
     },
     (at, hit) => {
       const away = gap([at.x, at.z], position);
@@ -1051,6 +1058,7 @@ async function boot() {
     keys.clear();
     centreStick();
     sound.setEngine(null);
+    sound.setBlades(0);
     sound.setTrain(0);
     sound.setRain(0);
   }
@@ -1343,6 +1351,51 @@ async function boot() {
     ) * 0.88;
   const facing = () =>
     flying ? heli.flight.heading : (car?.motion.heading ?? heading);
+  type Danger = { point: Point; kind: "patrol" | "chopper" | "missile" };
+  /** Whatever is after the player, as far as it is worth knowing about. */
+  function dangers(): Danger[] {
+    const found: Danger[] = [];
+    if (police.stars)
+      for (const { vehicle } of police.units)
+        found.push({ point: vehicle.position, kind: "patrol" });
+    for (const { position: point } of police.squad.troopers)
+      found.push({ point, kind: "patrol" });
+    if (police.chopper.active)
+      found.push({
+        point: police.chopper.heli.flight.position,
+        kind: "chopper",
+      });
+    for (const { at, way } of missiles.tracks)
+      // Not those that have already gone past.
+      if ((position[0] - at.x) * way.x + (position[1] - at.z) * way.z > -4)
+        found.push({ point: [at.x, at.z], kind: "missile" });
+    return found.filter(({ point }) => gap(point, position) < 400);
+  }
+  const arrows: HTMLElement[] = [];
+  /** Turns an arrow around the player towards each danger. */
+  function pointAtDangers() {
+    const all = started ? dangers() : [];
+    while (arrows.length < all.length)
+      arrows.push(element("dangers").appendChild(document.createElement("i")));
+    const ring = Math.min(innerWidth, innerHeight) * 0.3;
+    arrows.forEach((arrow, i) => {
+      const danger = all[i];
+      arrow.hidden = !danger;
+      if (!danger) return;
+      const { point, kind } = danger;
+      const away = gap(point, position);
+      const bearing = Math.atan2(
+        point[0] - position[0],
+        point[1] - position[1],
+      );
+      const size = 1.25 - Math.min(0.65, away / 250);
+      const reach = ring - (kind === "missile" ? 36 : 0);
+      arrow.className = kind;
+      arrow.style.opacity =
+        kind === "missile" ? "1" : `${1 - Math.min(0.65, away / 250)}`;
+      arrow.style.transform = `rotate(${camYaw - bearing}rad) translateY(${-reach}px) scale(${size})`;
+    });
+  }
   const marks = () => ({
     player: position,
     heading: facing(),
@@ -1350,6 +1403,10 @@ async function boot() {
     goal: goal?.point ?? null,
     parked: car ? null : (mine?.position ?? null),
     helicopter: flying ? null : heli.flight.position,
+    dangers: dangers().map(({ point, kind }) => ({
+      point,
+      color: kind === "missile" ? "#ff3b26" : "#3f7dff",
+    })),
   });
   const drawMap = () => painter.draw(mapContext, view, marks(), true);
   function sizeMap() {
@@ -1799,7 +1856,7 @@ async function boot() {
     const impact = fly(
       flight,
       heli.failed
-        ? { throttle: 0, steer: 1.6, lift: -1.4 }
+        ? { throttle: 0, steer: 2.8, lift: 0, falling: true }
         : {
             throttle: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
             steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
@@ -2031,29 +2088,31 @@ async function boot() {
         car,
       );
       const stars = police.stars,
-        blue = special;
+        blue = special,
+        hunted = police.chopper.active;
       unhurt += dt;
       if (unhurt > 5) health = Math.min(1, health + dt * 0.12);
       if (police.update(dt, threat)) arrest();
       else if (stars && !police.stars) notify("Ti hanno perso di vista");
       else if (police.blue && !blue) notify("Stella blu: arrivano i GIS!");
+      else if (police.chopper.active && !hunted)
+        notify("Arriva l'elicottero dei carabinieri!");
       else if (stars && !wanted) notify("Arrivano i carabinieri!");
       else if (blue && !police.blue) notify("I GIS si ritirano");
       else if (police.stars > 1 && wanted === 1) notify("Ora sparano!");
       wanted = police.stars;
       special = police.blue;
       gunfire.update(dt, struck);
+      const { chopper } = police;
+      sound.setBlades(
+        chopper.active ? loudness(chopper.heli.flight.position, 220) : 0,
+      );
       missiles.update(
         dt,
         flying && height > 4 && !heli.failed
           ? heli.group.position.clone().setY(flight.y + 1.2)
           : null,
         police.stars,
-        police.blue
-          ? police.units
-              .filter((u) => u.swat && gap(u.vehicle.position, position) < 260)
-              .map((u) => u.vehicle.position)
-          : [],
       );
       if (flying) sound.setRotor(flight.rotor);
       else sound.setEngine(car ? car.motion.speed : null);
@@ -2068,6 +2127,7 @@ async function boot() {
     gem.rotation.y += dt * 2;
     gem.position.y = 7 + Math.sin(now * 0.002) * 0.4;
     updateCamera(dt);
+    pointAtDangers();
     world.update(position, clockTime);
     world.fall(paused ? 0 : dt, camera.position);
     if (real) {
@@ -2163,6 +2223,9 @@ async function boot() {
       health,
       bullets: { fired: gunfire.fired, hits: gunfire.hits },
       troopers: police.squad.troopers.map((t) => [...t.position]),
+      chopper: police.chopper.active
+        ? [...police.chopper.heli.flight.position, police.chopper.heli.flight.y]
+        : null,
       patrols: police.units.map((u) => [...u.vehicle.position]),
       damage: car?.damage ?? 0,
       missiles: { fired: missiles.fired, hits: missiles.hits },

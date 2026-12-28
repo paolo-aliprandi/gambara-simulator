@@ -57,3 +57,19 @@ test("the helicopter reaches 170 km/h", () => {
   run(f, { throttle: 1 }, 10, () => 0);
   assert.equal(Math.round(f.speed * 3.6), 170);
 });
+
+test("once shot down it falls faster and faster", () => {
+  const f = parked();
+  f.y = 80;
+  f.rotor = 1;
+  const drops: number[] = [];
+  let seconds = 0;
+  while (f.y > 0 && seconds < 10) {
+    const before = f.y;
+    run(f, { falling: true }, 0.5, () => 0);
+    seconds += 0.5;
+    if (f.y > 0) drops.push(before - f.y);
+  }
+  assert.ok(seconds <= 3.5, `${seconds} s`);
+  assert.ok(drops.every((d, i) => !i || d > drops[i - 1]));
+});

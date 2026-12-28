@@ -14,7 +14,16 @@ export type Flight = {
   /** 0 still, 1 fast enough to fly. */
   rotor: number;
 };
-export type Stick = { throttle: number; steer: number; lift: number };
+export type Stick = {
+  throttle: number;
+  steer: number;
+  lift: number;
+  /** Shot down: nothing holds it up any more. */
+  falling?: boolean;
+};
+/** Metres per second squared, a little more than gravity, and the limit. */
+const PLUNGE = 17,
+  TERMINAL = 65;
 /** Metres above the level of the town. */
 const CEILING = 160;
 /** 170 km/h. */
@@ -32,7 +41,10 @@ export function fly(
 ): number {
   f.rotor = Math.min(1, f.rotor + dt / 1.6);
   const lift = f.rotor < 1 ? 0 : stick.lift;
-  f.climb += (lift * (lift > 0 ? 9 : 7) - f.climb) * (1 - Math.exp(-3 * dt));
+  if (stick.falling)
+    f.climb = Math.max(-TERMINAL, Math.min(0, f.climb) - PLUNGE * dt);
+  else
+    f.climb += (lift * (lift > 0 ? 9 : 7) - f.climb) * (1 - Math.exp(-3 * dt));
   const landed = f.y <= floor(f.position) + 0.02 && lift <= 0;
   if (landed) f.speed = f.turn = f.climb = 0;
   else {
@@ -61,9 +73,7 @@ export function fly(
   return impact;
 }
 
-const RED = "#b8322a",
-  WHITE = "#eeeae0",
-  GLASS = "#33505c",
+const GLASS = "#33505c",
   DARK = "#2c3030";
 const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 function mesh(build: (b: MeshBuilder) => void) {
@@ -89,7 +99,10 @@ export class Helicopter {
   constructor(
     readonly home: { position: Point; heading: number },
     ground: number,
+    paint = { hull: "#b8322a", trim: "#eeeae0" },
   ) {
+    const RED = paint.hull,
+      WHITE = paint.trim;
     this.flight = {
       ...home,
       position: [...home.position],

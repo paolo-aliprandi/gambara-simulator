@@ -29,6 +29,21 @@ function gear() {
   }
   return new THREE.Mesh(kit, material);
 }
+let tube: THREE.BufferGeometry | null = null;
+/** On the right shoulder, pointing up a little. */
+function bazooka() {
+  if (!tube) {
+    const b = new MeshBuilder();
+    b.box(0.17, 0.17, 1.5, 0, 0, 0, "#55633f");
+    b.box(0.23, 0.23, 0.22, 0, -0.03, 0.75, "#3b4630");
+    b.box(0.23, 0.23, 0.16, 0, -0.03, -0.75, "#3b4630");
+    tube = b.build();
+  }
+  const mesh = new THREE.Mesh(tube, material);
+  mesh.position.set(-0.33, 1.52, 0.1);
+  mesh.rotation.x = -0.45;
+  return mesh;
+}
 export type Trooper = {
   person: Person;
   position: Point;
@@ -38,6 +53,8 @@ export type Trooper = {
   /** Before the next burst, and what is left of this one. */
   trigger: number;
   rounds: number;
+  /** One in each crew has a bazooka, for the helicopter. */
+  bazooka: boolean;
   path: Point[];
   replan: number;
   /** Which side of the player to make for. */
@@ -55,8 +72,9 @@ export class Squad {
     private nav: Navigation,
   ) {}
   /** Everybody out, wherever there is room beside the van. */
-  drop(van: Vehicle) {
+  drop(van: Vehicle, flying = false) {
     const w = van.spec.width / 2 + 0.7;
+    let armed = false;
     for (const [r, f] of [
       [w, 1],
       [-w, 1],
@@ -67,6 +85,7 @@ export class Squad {
       if (!this.nav.isFree(p, 0.32)) continue;
       const person = createPerson(swatLook());
       person.body.add(gear());
+      if (!armed) person.body.add(bazooka());
       this.traffic.scene.add(person.group);
       this.troopers.push({
         person,
@@ -76,12 +95,14 @@ export class Squad {
         fall: null,
         trigger: 0.6 + Math.random(),
         rounds: 0,
+        bazooka: !armed,
         path: [],
         replan: 0,
         side: Math.random() * Math.PI * 2,
       });
+      armed = true;
     }
-    say(van.group, "GIS! A terra!", 2500);
+    say(van.group, flying ? "GIS! Tiratelo giù!" : "GIS! A terra!", 2500);
   }
   dismiss(t: Trooper) {
     this.troopers.splice(this.troopers.indexOf(t), 1);
