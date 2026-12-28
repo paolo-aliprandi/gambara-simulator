@@ -26,6 +26,7 @@ export const KINDS: Record<string, Kind> = {
   mechanic: { group: "Officine e distributori", sign: "#27466b", garage: true },
   computer: { group: "Negozi", sign: "#1e3a78" },
   grocery: shop("#2f7d46"),
+  greengrocer: shop("#2f7d46", "#e7efd5"),
   butcher: shop("#a5332c"),
   clothes: shop("#6b5a86"),
   tobacco: shop("#27466b", "#27466b"),
@@ -41,7 +42,7 @@ export const KINDS: Record<string, Kind> = {
   bank: { group: "Scuole e servizi", sign: "#2b5d3f" },
   pharmacy: { group: "Scuole e servizi", awning: "#2f7d46", sign: "#e4f2e2" },
   post: { group: "Scuole e servizi", sign: "#f0cf3a" },
-  supermarket: { group: "Negozi" },
+  supermarket: { group: "Negozi", sign: "#c7362b" },
   vending_machine: { group: "Negozi" },
   drinking_water: { group: "Scuole e servizi" },
   company: { group: "Aziende" },
@@ -121,7 +122,7 @@ const LIST: [name: string, x: number, z: number, type: string][] = [
   ["Ottica Duezeta", 244, 8, "optician"],
   ["Gioielleria Angeli", 142, -69, "jeweller"],
   ["Mini Market", -4, -71, "grocery"],
-  ["Pakminimarket", -40, 151, "grocery"],
+  ["Pakminimarket Ortofrutta", -40, 151, "greengrocer"],
   ["Ferramenta Euroutensil", 608, 1004, "hardware"],
   ["Gabella fiori", -4, 592, "florist"],
   ["Fiorigabella", 30, 675, "florist"],
@@ -185,7 +186,13 @@ const plain = (name: string) =>
     .replace(/[^a-z0-9]/g, "");
 /** Adds the checked list to the places already named in OpenStreetMap. */
 export function withPlaces(mapped: Place[]): Place[] {
-  const places = mapped.filter((p) => !CLOSED.has(p.name));
+  const places = mapped
+    .filter((p) => !CLOSED.has(p.name))
+    .map((p) =>
+      p.name === "Pakminimarket"
+        ? { ...p, name: "Pakminimarket Ortofrutta", type: "greengrocer" }
+        : p,
+    );
   const known = new Set(places.map((p) => plain(p.name)));
   return [
     ...places,

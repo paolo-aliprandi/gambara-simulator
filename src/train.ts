@@ -222,7 +222,17 @@ function cabin(layers: Layers) {
     length = to - from,
     middle = (from + to) / 2;
   m.box(0, 0.95, middle, w * 2, 0.08, length, "#6b7075");
-  m.box(0, 3.45, middle, w * 2, 0.08, length, "#f0f1ee");
+  m.slab(
+    [
+      [-w, 3.45],
+      [w, 3.45],
+      [w, 3.53],
+      [-w, 3.53],
+    ],
+    from,
+    to,
+    "#f0f1ee",
+  );
   for (const z of [from, to]) {
     m.box(0, 1, z, w * 2, 2.5, 0.08, "#dfe3e0");
     m.box(0, 1.03, z, 0.8, 2, 0.12, GREEN);
@@ -393,7 +403,7 @@ export class Railway {
   seat(side: number): THREE.Vector3 {
     const [coach] = this.coaches;
     coach.updateMatrixWorld();
-    return coach.localToWorld(new THREE.Vector3(side * 0.6, EYES, 0.75));
+    return coach.localToWorld(new THREE.Vector3(side * 0.6, EYES, 1.35));
   }
   /** Which way it goes, as the heading of a vehicle. */
   get heading(): number | null {

@@ -188,9 +188,12 @@ function relief(spots, bounds, roads, boundary, neighbour) {
   const STEP = 20,
     LEVEL = 44,
     REACH = 6;
-  const origin =
-    neighbour?.terrain.origin ??
-    [bounds[0] - STEP, bounds[1] - STEP].map(Math.floor);
+  const origin = neighbour
+    ? neighbour.terrain.origin.map(
+        (v, c) =>
+          v + Math.min(0, Math.floor((bounds[c] - STEP - v) / STEP)) * STEP,
+      )
+    : [bounds[0] - STEP, bounds[1] - STEP].map(Math.floor);
   const columns = Math.ceil((bounds[2] + STEP - origin[0]) / STEP) + 1,
     rows = Math.ceil((bounds[3] + STEP - origin[1]) / STEP) + 1;
   const bins = new Map();
@@ -279,9 +282,11 @@ function relief(spots, bounds, roads, boundary, neighbour) {
     terrain.deltas.forEach((delta, i) => {
       cm += delta;
       const [x, z] = [i % terrain.columns, Math.floor(i / terrain.columns)];
-      const p = [origin[0] + x * STEP, origin[1] + z * STEP];
+      const p = [terrain.origin[0] + x * STEP, terrain.origin[1] + z * STEP];
       if (inBoundary(p, boundary) && !inBoundary(p, neighbour.boundary)) return;
-      const key = z * columns + x;
+      const u = Math.round((p[0] - origin[0]) / STEP),
+        v = Math.round((p[1] - origin[1]) / STEP);
+      const key = v * columns + u;
       heights[key] = cm / 100;
       unknown.delete(key);
     });

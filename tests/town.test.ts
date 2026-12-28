@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { STOPS } from "../src/stops";
-import { Scene } from "three";
+import { Mesh, Raycaster, Scene, Vector3 } from "three";
 import { readFileSync } from "node:fs";
 import { wings, type Layers } from "../src/buildings";
 import {
   nearestOnLine,
   pointInPolygon,
+  project,
   signedArea,
   type Point,
 } from "../src/geo";
@@ -30,7 +31,9 @@ import { CHAPEL, MADONNINA, SPEED_CAMERA } from "../src/madonnina";
 import { SAPLINGS } from "../src/remodel";
 import { RoadGraph } from "../src/roads";
 import { roundabouts } from "../src/roundabouts";
-import { PHARMACY_CARS } from "../src/parking";
+import { PHARMACY_CARS, MANGERI_BAYS, MANGERI_CARS } from "../src/parking";
+import { roadsideFixtures } from "../src/roadside";
+import { addRuralSites } from "../src/scenery";
 import { CAFFE, LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
 import { approaches, JUNCTIONS, light } from "../src/signals";
@@ -119,11 +122,216 @@ test("an L-shaped house is split into wings that keep its whole area", () => {
   assert.ok(Math.abs(total - 256) < 1e-6);
 });
 
+test("road ribbons join across bends without grass notches or long spikes", () => {
+  const b = new MeshBuilder();
+  b.ribbon(
+    [
+      [0, 0],
+      [10, 0],
+      [10, 0],
+      [10, 10],
+    ],
+    4,
+    "#888888",
+  );
+  const geometry = b.build();
+  const mesh = new Mesh(geometry);
+  const hits = (x: number, z: number) =>
+    new Raycaster(new Vector3(x, 5, z), new Vector3(0, -1, 0)).intersectObject(
+      mesh,
+    ).length;
+  assert.ok(hits(11.8, -1.8), "the outside of the corner stays paved");
+  assert.equal(hits(12.4, -2.4), 0, "the field beyond the join stays unpaved");
+  geometry.dispose();
+  const loop = new MeshBuilder();
+  loop.ribbon(
+    [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+      [0, 0],
+    ],
+    4,
+    "#888888",
+  );
+  const loopGeometry = loop.build();
+  assert.ok(
+    new Raycaster(
+      new Vector3(-1.8, 5, -1.8),
+      new Vector3(0, -1, 0),
+    ).intersectObject(new Mesh(loopGeometry)).length,
+    "the closing corner of a loop stays paved too",
+  );
+  loopGeometry.dispose();
+  const hairpin = new MeshBuilder();
+  hairpin.ribbon(
+    [
+      [0, 0],
+      [10, 0],
+      [0, 0.01],
+    ],
+    4,
+    "#888888",
+  );
+  const g = hairpin.build(),
+    positions = g.getAttribute("position");
+  for (let i = 0; i < positions.count; i++) {
+    assert.ok(Number.isFinite(positions.getX(i)));
+    assert.ok(Math.abs(positions.getZ(i)) <= 4.01, "miter reach is bounded");
+  }
+  g.dispose();
+});
+
 const extract = (town: string): WorldData =>
   JSON.parse(readFileSync(`public/data/${town}.json`, "utf8"));
-/** As the game loads it: Gambara and Fiesse on one map. */
+/** As the game loads it: Gambara, Fiesse, Asola and Gottolengo on one map. */
 const gambara = () =>
-  assemble(extract("world"), extract("fiesse"), extract("asola"));
+  assemble(
+    extract("world"),
+    extract("fiesse"),
+    extract("asola"),
+    extract("gottolengo"),
+    extract("scenery"),
+  );
+
+test("Italmark, Dion and the fruit shop have reachable dedicated shop fronts", () => {
+  const data = gambara(),
+    nav = new Navigation(data);
+  const fronts = planShops(data, nav);
+  for (const name of ["Italmark", "Dion", "Pakminimarket Ortofrutta"]) {
+    const front = fronts.find((f) => f.place.name === name);
+    assert.ok(front, `${name} has a facade, not only a map marker`);
+    const length = Math.hypot(front.b[0] - front.a[0], front.b[1] - front.a[1]);
+    const p: Point = [
+      front.p[0] + (front.b[1] - front.a[1]) / length,
+      front.p[1] - (front.b[0] - front.a[0]) / length,
+    ];
+    assert.ok(nav.isFree(p, 0.3), `${name} entrance`);
+  }
+  assert.equal(
+    data.places.filter((p) => /Pakminimarket/.test(p.name)).length,
+    1,
+  );
+});
+
+test("Mangeri parking bays and parked cars stay inside the surveyed car park", () => {
+  const data = gambara(),
+    nav = new Navigation(data);
+  const traffic = new Traffic(new Scene(), new RoadGraph(data.features), nav);
+  for (const bay of MANGERI_BAYS) {
+    assert.equal(nav.groundAt(bay.point), "parking");
+    for (const p of bodyPoints(bay.point, bay.heading, 4.5))
+      assert.equal(nav.groundAt(p), "parking", `${p} stays on the car park`);
+  }
+  for (const car of MANGERI_CARS)
+    assert.ok(traffic.park(...car), `car fits its bay at ${car[2]}`);
+  assert.ok(nav.isFree([9175, 3717.5], 1), "north aisle");
+  assert.ok(nav.isFree([9175, 3732.5], 1), "south aisle");
+});
+
+test("Torre Mangeri is surveyed, modelled and connected to Asola", () => {
+  const data = gambara(),
+    nav = new Navigation(data);
+  loadTerrain(data.terrain);
+  const tower = data.features.find((f) => f.tags.name === "Torre Mangeri");
+  assert.ok(tower);
+  assert.ok(parseFloat(tower.tags.height) > 14);
+  const destination = data.places.find(
+    (p) => p.name === "Torre Mangeri",
+  )!.point;
+  assert.equal(
+    data.homes!.find((h) => inBoundary(destination, h.boundary))?.name,
+    "Casalmoro",
+  );
+  const route = new RoadGraph(data.features).route([9317, 3466], destination);
+  assert.ok(
+    route.length > 10,
+    "a connected route, not a straight invented strip",
+  );
+  for (let i = 1; i < route.length; i++) {
+    const [a, b] = [route[i - 1], route[i]];
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2);
+    for (let j = 0; j <= n; j++) {
+      const p: Point = [
+        a[0] + ((b[0] - a[0]) * j) / Math.max(n, 1),
+        a[1] + ((b[1] - a[1]) * j) / Math.max(n, 1),
+      ];
+      assert.ok(inBoundary(p, data.boundary), `boundary at ${p}`);
+      assert.ok(nav.isFree(p, 0.6), `open road at ${p}`);
+    }
+  }
+  const mesh = new MeshBuilder();
+  const layers = new Proxy({} as Layers, { get: () => mesh });
+  addRuralSites(data, (_, lift = 0) => {
+    mesh.lift = lift;
+    return layers;
+  });
+  const geometry = mesh.build(),
+    model = new Mesh(geometry);
+  for (const f of [tower, data.features.find((f) => f.id === "v3657")!]) {
+    const ring = f.polygons![0][0].slice(0, -1);
+    const p = ring.reduce<Point>(
+      (p, q) => [p[0] + q[0] / ring.length, p[1] + q[1] / ring.length],
+      [0, 0],
+    );
+    assert.ok(
+      new Raycaster(
+        new Vector3(p[0], elevation(p) + 30, p[1]),
+        new Vector3(0, -1, 0),
+      ).intersectObject(model).length,
+      `roof at ${p}`,
+    );
+  }
+  geometry.dispose();
+});
+
+test("surveyed road signs and speed cameras leave the carriageways clear", () => {
+  const data = gambara(),
+    nav = new Navigation(data);
+  const fixtures = roadsideFixtures(data, nav);
+  assert.ok(fixtures.some((f) => f.kind === "camera"));
+  assert.ok(fixtures.some((f) => f.kind === "stop"));
+  assert.ok(fixtures.some((f) => f.kind === "give_way"));
+  for (const [i, f] of fixtures.entries()) {
+    assert.ok(nav.isFree(f.point, 0.4));
+    assert.ok(nav.roadClearance(f.point) > 0.5);
+    assert.ok(inBoundary(f.point, data.boundary));
+    assert.ok(
+      fixtures
+        .slice(0, i)
+        .every(
+          (g) =>
+            Math.hypot(f.point[0] - g.point[0], f.point[1] - g.point[1]) > 1,
+        ),
+    );
+  }
+});
+
+test("Gottolengo is the neighbouring surveyed town, not Solesino", () => {
+  const town = extract("gottolengo"),
+    data = gambara();
+  const centre = project(10.2698286, 45.2910328);
+  assert.equal(town.metadata.relation, 44634);
+  assert.ok(inBoundary(centre, data.boundary));
+  assert.ok(!inBoundary(project(11.7405, 45.1791), data.boundary));
+  assert.ok(town.features.some((f) => f.kind === "building"));
+  assert.ok(town.features.some((f) => f.kind === "surface"));
+  assert.ok(
+    data.places.some(
+      (p) => p.name === "Gottolengo" && p.group === "Gottolengo",
+    ),
+  );
+  assert.deepEqual(data.terrain, town.terrain);
+  const terrain = data.terrain!;
+  const rows = terrain.deltas.length / terrain.columns;
+  assert.ok(terrain.origin[0] <= data.bounds[0]);
+  assert.ok(terrain.origin[1] <= data.bounds[1]);
+  assert.ok(
+    terrain.origin[0] + (terrain.columns - 1) * terrain.step >= data.bounds[2],
+  );
+  assert.ok(terrain.origin[1] + (rows - 1) * terrain.step >= data.bounds[3]);
+});
 
 test("draping ends on slivers and on the step of the churchyard", () => {
   loadTerrain(gambara().terrain);
@@ -237,7 +445,7 @@ test("roundabouts, supermarkets and the memorial square match the town", () => {
   loadTerrain(data.terrain);
   const nav = new Navigation(data);
   const rounds = roundabouts(data.features);
-  assert.equal(rounds.length, 17);
+  assert.equal(rounds.length, 24);
   for (const r of rounds)
     for (const p of r.outline(0))
       assert.ok(nav.isFree(p, 1), `ring of ${r.centre} at ${p}`);
@@ -751,7 +959,7 @@ test("the geese have grass to walk on, across from the Madonna della Neve", () =
   assert.ok(nav.wet(POND.centre), "the river is to the west");
 });
 
-test("Fiesse joins Gambara without changing it", () => {
+test("the neighbouring towns join Gambara without changing it", () => {
   const alone = extract("world"),
     data = gambara();
   loadTerrain(data.terrain);
@@ -760,7 +968,7 @@ test("Fiesse joins Gambara without changing it", () => {
   retouch(alone);
   const kept = new Set(ids);
   assert.ok(alone.features.every((f) => kept.has(f.id)));
-  assert.ok(Math.abs(data.areaKm2 - 121.1) < 0.5, `${data.areaKm2} km²`);
+  assert.ok(Math.abs(data.areaKm2 - 150.4) < 0.5, `${data.areaKm2} km²`);
   assert.equal(
     new Set(data.places.map((p) => p.name)).size,
     data.places.length,
@@ -785,40 +993,49 @@ test("Fiesse joins Gambara without changing it", () => {
   }
 });
 
-test("the road from Gambara to Asola is open and even across the borders", () => {
-  const data = gambara();
-  loadTerrain(data.terrain);
-  const nav = new Navigation(data);
-  const route = new RoadGraph(data.features).route(START.point, [9317, 3466]);
-  assert.ok(route.length > 10);
-  let before = elevation(route[0]),
-    since = 0,
-    town = "";
-  const crossed: string[] = [];
-  for (let i = 1; i < route.length; i++) {
-    const [a, b] = [route[i - 1], route[i]];
-    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]));
-    for (let k = 1; k <= n; k++) {
-      const p: Point = [
-        a[0] + ((b[0] - a[0]) * k) / n,
-        a[1] + ((b[1] - a[1]) * k) / n,
-      ];
-      const y = elevation(p);
-      assert.ok(Math.abs(y - before) < 0.5, `step of ${y - before} m at ${p}`);
-      before = y;
-      const here =
-        data.homes!.find((h) => inBoundary(p, h.boundary))?.name ?? "";
-      if (here !== town) {
-        crossed.push(here);
-        since = 0;
-        town = here;
+for (const [name, destination, crossedTowns] of [
+  ["Asola", [9317, 3466], ["Gambara", "Fiesse", "Asola"]],
+  ["Gottolengo", [-1848, -3984], ["Gambara", "Gottolengo"]],
+] as const)
+  test(`the road from Gambara to ${name} is open and even across the borders`, () => {
+    const data = gambara();
+    loadTerrain(data.terrain);
+    const nav = new Navigation(data);
+    const route = new RoadGraph(data.features).route(START.point, [
+      ...destination,
+    ]);
+    assert.ok(route.length > 10);
+    let before = elevation(route[0]),
+      since = 0,
+      town = "";
+    const crossed: string[] = [];
+    for (let i = 1; i < route.length; i++) {
+      const [a, b] = [route[i - 1], route[i]];
+      const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]));
+      for (let k = 1; k <= n; k++) {
+        const p: Point = [
+          a[0] + ((b[0] - a[0]) * k) / n,
+          a[1] + ((b[1] - a[1]) * k) / n,
+        ];
+        const y = elevation(p);
+        assert.ok(
+          Math.abs(y - before) < 0.5,
+          `step of ${y - before} m at ${p}`,
+        );
+        before = y;
+        const here =
+          data.homes!.find((h) => inBoundary(p, h.boundary))?.name ?? "";
+        if (here !== town) {
+          crossed.push(here);
+          since = 0;
+          town = here;
+        }
+        if (since++ < 60)
+          assert.ok(nav.isFree(p, 0.45), `blocked at the border: ${p}`);
       }
-      if (since++ < 60)
-        assert.ok(nav.isFree(p, 0.45), `blocked at the border: ${p}`);
     }
-  }
-  assert.deepEqual(crossed, ["Gambara", "Fiesse", "Asola"]);
-});
+    assert.deepEqual(crossed, crossedTowns);
+  });
 
 test("houses stand only around the player, and stay once damaged", () => {
   const built: string[] = [],
@@ -930,7 +1147,12 @@ test("every town has a post office with a free doorstep", () => {
   );
   assert.deepEqual(
     posts.map((f) => f.place.name),
-    ["Poste Italiane", "Poste Italiane di Fiesse", "Poste Italiane di Asola"],
+    [
+      "Poste Italiane",
+      "Poste Italiane di Fiesse",
+      "Poste Italiane di Asola",
+      "Poste Italiane di Gottolengo",
+    ],
   );
 });
 
@@ -1019,6 +1241,44 @@ test("crossings shut before the train and open after it, while cars wait", () =>
     assert.ok(waited > 20, `${waited} waiting at ${at}`);
     assert.ok(bells > 10, `${bells} strokes at ${at}`);
     assert.ok(longest < 45, `shut for ${longest} s at ${at}`);
+  }
+});
+
+test("the train cabin has a solid ceiling and a clear view through both windows", () => {
+  const scene = new Scene();
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const railway = new Railway(scene, new Navigation(data));
+  for (let i = 0; i < 6000; i++) {
+    railway.update(0.05, [8542, 3888], () => false);
+    if (railway.run && railway.speed === 0) break;
+  }
+  assert.equal(railway.speed, 0);
+  assert.ok(railway.run);
+  railway.within = true;
+  scene.updateMatrixWorld(true);
+  const visible: Mesh[] = [];
+  scene.traverseVisible((o) => {
+    if (o instanceof Mesh) visible.push(o);
+  });
+  for (const side of [-1, 1]) {
+    const eye = railway.seat(side);
+    const up = new Raycaster(eye, new Vector3(0, 1, 0), 0, 1.5);
+    assert.ok(
+      up.intersectObjects(visible, false).length > 0,
+      "ceiling above the seat",
+    );
+    const heading = railway.heading!;
+    const out = new Vector3(
+      Math.cos(heading) * side,
+      0,
+      -Math.sin(heading) * side,
+    );
+    assert.equal(
+      new Raycaster(eye, out, 0, 2).intersectObjects(visible, false).length,
+      0,
+      "window is clear",
+    );
   }
 });
 

@@ -293,9 +293,68 @@ export class MeshBuilder {
       else this.tri(p[0], p[1], p[2], color);
     }
   }
-  /** Flat ribbon along a line; discs close the gaps at bends. */
+  /** Flat ribbon with bounded miter joins and round ends, or separate strips. */
   ribbon(line: Point[], width: number, color: string, discs = true) {
     const half = width / 2;
+    if (discs) {
+      const points = line.filter(
+        (p, i) =>
+          !i ||
+          Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) >= 0.001,
+      );
+      if (points.length < 2) return;
+      const normals = points.slice(1).map((b, i): Point => {
+        const a = points[i],
+          length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        return [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+      });
+      const closed =
+        Math.hypot(
+          points[0][0] - points.at(-1)![0],
+          points[0][1] - points.at(-1)![1],
+        ) < 0.001;
+      const offsets = points.map((_, i): Point => {
+        const a =
+            normals[
+              i === 0 && closed ? normals.length - 1 : Math.max(0, i - 1)
+            ],
+          b =
+            normals[
+              i === normals.length && closed
+                ? 0
+                : Math.min(i, normals.length - 1)
+            ];
+        const dot = Math.max(0.5, 1 + a[0] * b[0] + a[1] * b[1]);
+        const x = ((a[0] + b[0]) * half) / dot,
+          z = ((a[1] + b[1]) * half) / dot;
+        if (Math.hypot(x, z) < 0.001) return [b[0] * half, b[1] * half];
+        const scale = Math.min(1, width / Math.hypot(x, z));
+        return [x * scale, z * scale];
+      });
+      for (let i = 1; i < points.length; i++) {
+        const [a, b] = [points[i - 1], points[i]];
+        const [p, q] = [offsets[i - 1], offsets[i]];
+        this.quad(
+          [a[0] - p[0], 0, a[1] - p[1]],
+          [a[0] + p[0], 0, a[1] + p[1]],
+          [b[0] + q[0], 0, b[1] + q[1]],
+          [b[0] - q[0], 0, b[1] - q[1]],
+          color,
+        );
+      }
+      for (const [x, z] of closed ? [] : [points[0], points.at(-1)!])
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4,
+            b = ((i + 1) * Math.PI) / 4;
+          this.tri(
+            [x, 0, z],
+            [x + Math.sin(a) * half, 0, z + Math.cos(a) * half],
+            [x + Math.sin(b) * half, 0, z + Math.cos(b) * half],
+            color,
+          );
+        }
+      return;
+    }
     for (let i = 1; i < line.length; i++) {
       const [ax, az] = line[i - 1],
         [bx, bz] = line[i];
@@ -311,18 +370,6 @@ export class MeshBuilder {
         color,
       );
     }
-    if (!discs) return;
-    for (const [x, z] of line)
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4,
-          b = ((i + 1) * Math.PI) / 4;
-        this.tri(
-          [x, 0, z],
-          [x + Math.sin(a) * half, 0, z + Math.cos(a) * half],
-          [x + Math.sin(b) * half, 0, z + Math.cos(b) * half],
-          color,
-        );
-      }
   }
   /** Copies another mesh, moving its ground plane and standing it on `y`. */
   append(

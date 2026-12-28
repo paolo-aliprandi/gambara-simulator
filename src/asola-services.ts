@@ -9,6 +9,7 @@ import { dress, onWall, pane, planter, Site } from "./site";
 import { facing, fence, trimmed, type At, type Paving } from "./street";
 import { elevation } from "./terrain";
 import type { Feature, WorldData } from "./types";
+import type { FuelPumps } from "./fuel";
 
 type Works = {
   data: WorldData;
@@ -16,6 +17,7 @@ type Works = {
   nav: Navigation;
   signs: Signs;
   paving: Paving;
+  fuel: FuelPumps;
 };
 
 const RESTAURANT: Point[] = [
@@ -728,7 +730,7 @@ function hospital({ data, at, nav, signs, paving }: Works) {
 
 const ROAD_SIDE = Math.atan2(-0.584, -0.812),
   WEST = Math.atan2(-0.999, 0.046);
-function fuel({ data, at, nav, signs }: Works) {
+function fuel({ data, at, nav, signs, fuel: pumps }: Works) {
   const B = {
     name: "B-PETROL",
     heading: ROAD_SIDE,
@@ -758,6 +760,7 @@ function fuel({ data, at, nav, signs }: Works) {
     at,
     nav,
     signs,
+    pumps,
   );
   station(
     {
@@ -773,6 +776,7 @@ function fuel({ data, at, nav, signs }: Works) {
     at,
     nav,
     signs,
+    pumps,
   );
   // Lower roof joining the pumps to the bar.
   const p: Point = [7415.3, 5203.1];
@@ -846,6 +850,7 @@ function fuel({ data, at, nav, signs }: Works) {
     at,
     nav,
     signs,
+    pumps,
   );
   station(
     {
@@ -862,6 +867,7 @@ function fuel({ data, at, nav, signs }: Works) {
     at,
     nav,
     signs,
+    pumps,
   );
   station(
     {
@@ -889,6 +895,7 @@ function fuel({ data, at, nav, signs }: Works) {
     at,
     nav,
     signs,
+    pumps,
   );
   // Car wash, open at both ends.
   const q: Point = [9693.6, 2479.4];

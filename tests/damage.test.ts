@@ -14,6 +14,42 @@ import { elevation, loadTerrain } from "../src/terrain";
 import { Traffic } from "../src/traffic";
 import type { WorldData } from "../src/types";
 import { PATROL, SWAT, Vehicle } from "../src/vehicles";
+import { FuelPumps } from "../src/fuel";
+
+test("fuel pumps explode only on a hard contact, once per pump", () => {
+  const fuel = new FuelPumps();
+  fuel.add([0, 0]);
+  fuel.add([20, 0]);
+  const body: Point[] = [
+    [-1, 1],
+    [1, 1],
+  ];
+  assert.deepEqual(fuel.strike(body, 1.2, 6), []);
+  assert.deepEqual(
+    fuel.strike(
+      [
+        [8, 0],
+        [10, 0],
+      ],
+      1.2,
+      20,
+    ),
+    [],
+  );
+  assert.deepEqual(fuel.strike(body, 1.2, 12), [[0, 0]]);
+  assert.deepEqual(fuel.strike(body, 1.2, 20), []);
+  assert.deepEqual(
+    fuel.strike(
+      [
+        [21, 1],
+        [19, 1],
+      ],
+      1.2,
+      12,
+    ),
+    [[20, 0]],
+  );
+});
 
 // What people say is drawn on a canvas.
 const pen = new Proxy(

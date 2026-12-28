@@ -13,6 +13,8 @@ const data = assemble(
   await load("world.json"),
   await load("fiesse.json"),
   await load("asola.json"),
+  await load("gottolengo.json"),
+  await load("scenery.json"),
 );
 const nav = new Navigation(data);
 const rails = data.features

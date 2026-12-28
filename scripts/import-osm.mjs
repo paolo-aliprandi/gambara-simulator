@@ -9,6 +9,7 @@ import {
   signedArea,
 } from "../src/geo.ts";
 import { regional } from "./regional.mjs";
+import { joinRoads } from "./join-roads.ts";
 
 const target = new URL("../public/data/", import.meta.url);
 await mkdir(target, { recursive: true });
@@ -43,6 +44,17 @@ const TOWNS = {
     neighbours: ["world.json", "fiesse.json"],
     parts: 2,
     slack: { wild: 0.6, field: 0.6, green: 0.4, wood: 0.6, yard: 0.15 },
+  },
+
+  // Gottolengo extends the playable area to the northwest.
+  gottolengo: {
+    relation: 44634,
+    bbox: [10.2372, 45.2651, 10.3096, 45.3532],
+    folder: "dbgt-gottolengo",
+    suffix: "-gottolengo",
+    output: "gottolengo.json",
+    prefix: "go-",
+    neighbours: ["world.json", "fiesse.json", "asola.json"],
     originals: new URL("../data/", import.meta.url),
   },
 };
@@ -93,10 +105,6 @@ async function acquire(name, urls) {
 }
 
 const boundaryRaw = await acquire(`boundary${suffix}.osm.json`, [boundaryUrl]);
-const raw = await acquire(`map${suffix}.osm.json`, mapUrls);
-const acquiredAt = (
-  await stat(new URL(`map${suffix}.osm.json`, originals))
-).mtime.toISOString();
 const boundaryFeature = osmtogeojson(boundaryRaw).features.find(
   (f) => f.id === `relation/${relation}`,
 );
@@ -105,6 +113,15 @@ if (
   !["Polygon", "MultiPolygon"].includes(boundaryFeature.geometry.type)
 )
   throw new Error("Missing municipal polygon");
+if (
+  boundaryFeature.properties?.name?.toLowerCase() !==
+  (process.argv[2] ?? "gambara")
+)
+  throw new Error("Municipal boundary does not match the requested town");
+const raw = await acquire(`map${suffix}.osm.json`, mapUrls);
+const acquiredAt = (
+  await stat(new URL(`map${suffix}.osm.json`, originals))
+).mtime.toISOString();
 const projectPolygon = (polygon) =>
   polygon.map((ring) => ring.map(([lon, lat]) => project(lon, lat)));
 const toPolygons = (g) =>
@@ -146,12 +163,12 @@ for (const f of osmtogeojson(raw, { flatProperties: true }).features) {
     const point = project(...g.coordinates);
     if (
       inBoundary(point, boundary) &&
-      (tags.place || tags.amenity || tags.tourism)
+      (tags.place || tags.amenity || tags.shop || tags.tourism)
     )
       places.push({
         name: tags.name,
         point,
-        type: tags.place || tags.amenity || tags.tourism,
+        type: tags.place || tags.amenity || tags.shop || tags.tourism,
       });
     continue;
   }
@@ -183,7 +200,10 @@ for (const f of osmtogeojson(raw, { flatProperties: true }).features) {
         polygons,
       });
     } else features.push({ id: String(f.id), kind, tags, polygons });
-    if (tags.name && (tags.amenity || tags.place || tags.tourism)) {
+    if (
+      tags.name &&
+      (tags.amenity || tags.shop || tags.place || tags.tourism)
+    ) {
       const ring = polygons[0][0];
       const point = [
         ring.reduce((s, p) => s + p[0], 0) / ring.length,
@@ -193,7 +213,7 @@ for (const f of osmtogeojson(raw, { flatProperties: true }).features) {
         places.push({
           name: tags.name,
           point,
-          type: tags.amenity || tags.place || tags.tourism,
+          type: tags.amenity || tags.shop || tags.place || tags.tourism,
         });
     }
   } else if (g.type === "LineString" || g.type === "MultiLineString") {
@@ -218,7 +238,18 @@ const uniquePlaces = [...new Map(places.map((p) => [p.name, p])).values()].sort(
   (a, b) => a.name.localeCompare(b.name, "it"),
 );
 const survey = await regional(boundary, features, bounds, town);
-if (town.neighbour) joinRoads(survey.features, town.neighbour.features);
+if (
+  !survey.features.some((f) => f.kind === "building") ||
+  !survey.features.some((f) => f.kind === "surface")
+)
+  throw new Error("Incomplete regional survey: no buildings or road surfaces");
+if (town.neighbour)
+  joinRoads(
+    survey.features,
+    town.neighbour.features,
+    town.neighbour.boundary,
+    town.prefix,
+  );
 for (const f of survey.features) delete f.box;
 if (town.slack) lighten(survey.features);
 const world = {
@@ -293,47 +324,4 @@ function lighten(features) {
       )
       .filter((polygon) => polygon.length);
   }
-}
-
-/**
- * Both towns cut their roads at the border and then moved them onto their own
- * survey: the ends of the same road go back together.
- */
-function joinRoads(features, others) {
-  const REACH = 8;
-  const ends = new Map();
-  for (const f of others)
-    if (f.kind === "road") {
-      const id = f.id.replace(/^[a-z]+-/, "");
-      ends.set(id, [
-        ...(ends.get(id) ?? []),
-        ...f.lines.flatMap((line) => [line[0], line.at(-1)]),
-      ]);
-    }
-  const border = town.neighbour.boundary.flat();
-  const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  let joined = 0;
-  const moves = new Map();
-  for (const f of features) {
-    if (f.kind !== "road") continue;
-    for (const line of f.lines)
-      for (const p of [line[0], line.at(-1)]) {
-        if (!border.some((ring) => nearestOnLine(p, ring).distance < REACH))
-          continue;
-        const near = (ends.get(f.id.slice(town.prefix.length)) ?? [])
-          .filter((q) => gap(p, q) < REACH)
-          .sort((a, b) => gap(p, a) - gap(p, b))[0];
-        if (near) moves.set(p.join(), near);
-      }
-  }
-  for (const f of features)
-    if (f.kind === "road")
-      f.lines = f.lines.map((line) =>
-        line.map((p) => {
-          const q = moves.get(p.join());
-          if (q) joined++;
-          return q ?? p;
-        }),
-      );
-  console.log(`Roads joined across the border: ${joined} ends`);
 }

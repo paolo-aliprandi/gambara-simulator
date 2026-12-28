@@ -403,6 +403,9 @@ dialog::backdrop {
   min-height: 52px;
   font-size: 20px;
 }
+#post-destinations {
+  display: contents;
+}
 
 .map-dialog {
   width: 100vw;

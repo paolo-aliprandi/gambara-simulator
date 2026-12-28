@@ -1,6 +1,8 @@
 import type { VehicleKind } from "./driving";
 import type { Point } from "./geo";
 import type { MeshBuilder } from "./mesh";
+import type { Navigation } from "./navigation";
+import { sign, type At } from "./street";
 
 type Row = {
   /** Wall the cars point at, with the street on the side of `street`. */
@@ -87,6 +89,61 @@ export const PHARMACY_CARS = ROWS.flatMap((row) => {
         : [],
   );
 });
+
+/** Four rows visible in the regional orthophoto, with two central back-to-back rows. */
+export const MANGERI_BAYS = [3712.85, 3722.85, 3727.55, 3737.55].flatMap(
+  (z, row) =>
+    Array.from({ length: 20 }, (_, i) => ({
+      point: [9151.5 + (i + 0.5) * BAY, z] as Point,
+      heading: row % 2 ? Math.PI : 0,
+      accessible: row === 0 && i < 2,
+      occupied: i > 2 && (i + row * 3) % 7 === 0,
+    })),
+);
+export const MANGERI_CARS = MANGERI_BAYS.filter((b) => b.occupied).map(
+  ({ point, heading }, i): [VehicleKind, string, Point, number] => [
+    i % 2 ? "berlina" : "utilitaria",
+    ["#e6e5df", "#49647d", "#8c3d31"][i % 3],
+    point,
+    heading,
+  ],
+);
+
+export function addMangeriParking(
+  at: At,
+  nav: Navigation,
+  paving: { marks: MeshBuilder },
+) {
+  for (const {
+    point: [x, z],
+    heading,
+    accessible,
+  } of MANGERI_BAYS) {
+    const color = accessible ? "#3d82c4" : "#efede5";
+    const back = z - (Math.cos(heading) * DEPTH) / 2;
+    for (const side of [-1, 1])
+      paving.marks.ribbon(
+        [
+          [x + (side * BAY) / 2, z - DEPTH / 2],
+          [x + (side * BAY) / 2, z + DEPTH / 2],
+        ],
+        0.1,
+        color,
+        false,
+      );
+    paving.marks.ribbon(
+      [
+        [x - BAY / 2, back],
+        [x + BAY / 2, back],
+      ],
+      0.1,
+      color,
+      false,
+    );
+  }
+  sign(at, nav, [9149.2, 3710.5], -Math.PI / 2, "parking");
+  sign(at, nav, [9155, 3709.4], Math.PI, "disabled");
+}
 
 export function addPharmacyParking(paving: { marks: MeshBuilder }) {
   const paint = (a: Point, b: Point) =>

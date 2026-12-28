@@ -37,10 +37,26 @@ type State = {
   mine: { position: Point; heading: number };
   insideBoundary: boolean;
   clearOfBuildings: boolean;
+  aboard: boolean;
+  seated: boolean;
 };
 type Dev = {
   place(p: Point, heading: number): void;
   lane(p: Point): { point: Point; heading: number };
+  offices: { town: string; door: Point; step: Point; heading: number }[];
+  railway: {
+    timetable: unknown[];
+    run: { wait: number } | null;
+    speed: number;
+    heading: number;
+    update(dt: number, p: Point, blocked: () => boolean): void;
+    doors(): Point[];
+  };
+  fuel: { pumps: { point: Point; spent: boolean }[] };
+  fronts: { place: { name: string }; a: Point; b: Point; p: Point }[];
+  roadside: { point: Point; heading: number; kind: string; limit?: number }[];
+  traffic: { vehicles: { position: Point; motion: { speed: number } }[] };
+  look(yaw: number, pitch: number): void;
 };
 const state = (page: Page) =>
   page.evaluate(() => (window as unknown as { __gambara: State }).__gambara);
@@ -220,6 +236,143 @@ test("map destination, fast travel and a paid delivery", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("Gottolengo has a connected route and can be visited", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  const from = (await state(page)).position;
+  await page.keyboard.press("m");
+  await page.selectOption("#destinations", { label: "Gottolengo" });
+  expect((await state(page)).routeLength).toBeGreaterThan(3000);
+  await page.locator("#travel").click();
+  await expect(page.locator("#map-dialog")).toBeHidden();
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  const arrived = await state(page);
+  expect(gap(arrived.position, [-1848, -3984])).toBeLessThan(60);
+  expect(arrived.insideBoundary).toBe(true);
+  expect(arrived.clearOfBuildings).toBe(true);
+  expect(gap(arrived.position, from)).toBeGreaterThan(3000);
+  await hold(page, "w", 900);
+  expect(gap((await state(page)).position, arrived.position)).toBeGreaterThan(
+    1,
+  );
+  await page.screenshot({ path: "test-results/gottolengo.png" });
+  expect(errors).toEqual([]);
+});
+
+test("Asola shops, fruit displays and Mangeri parking can be visited", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  const fronts = await page.evaluate(
+    () => (window as unknown as { __gambaraDev: Dev }).__gambaraDev.fronts,
+  );
+  for (const [name, file] of [
+    ["Italmark", "italmark"],
+    ["Dion", "dion"],
+    ["Pakminimarket Ortofrutta", "fruit"],
+  ] as const) {
+    const front = fronts.find((f) => f.place.name === name)!;
+    expect(front).toBeTruthy();
+    const length = gap(front.a, front.b);
+    const out: Point = [
+      (front.b[1] - front.a[1]) / length,
+      -(front.b[0] - front.a[0]) / length,
+    ];
+    const heading = Math.atan2(-out[0], -out[1]);
+    await place(
+      page,
+      [front.p[0] + out[0] * 6, front.p[1] + out[1] * 6],
+      heading,
+    );
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `test-results/${file}-front.png` });
+    await place(page, [front.p[0] + out[0], front.p[1] + out[1]], heading);
+    expect((await state(page)).clearOfBuildings).toBe(true);
+    expect((await state(page)).insideBoundary).toBe(true);
+  }
+  await place(page, [9175, 3717.5], Math.PI);
+  await page.waitForTimeout(300);
+  const parked = await page.evaluate(
+    () =>
+      (
+        window as unknown as { __gambaraDev: Dev }
+      ).__gambaraDev.traffic.vehicles.filter(
+        (v) =>
+          v.position[0] > 9150 &&
+          v.position[0] < 9205 &&
+          v.position[1] > 3708 &&
+          v.position[1] < 3742,
+      ).length,
+  );
+  expect(parked).toBeGreaterThan(5);
+  const before = (await state(page)).position;
+  await hold(page, "d", 500);
+  expect(gap((await state(page)).position, before)).toBeGreaterThan(0.5);
+  await page.screenshot({ path: "test-results/mangeri-parking.png" });
+  expect(errors).toEqual([]);
+});
+
+test("Torre Mangeri, the bridge hut and roadside fixtures are present", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await place(page, [9317, 3466], 0);
+  await page.keyboard.press("m");
+  await page.selectOption("#destinations", { label: "Torre Mangeri" });
+  expect((await state(page)).routeLength).toBeGreaterThan(3000);
+  await page.locator("#travel").click();
+  await expect(page.locator("#map-dialog")).toBeHidden();
+  const arrived = await state(page);
+  expect(gap(arrived.position, [9290, 184])).toBeLessThan(30);
+  expect(arrived.insideBoundary && arrived.clearOfBuildings).toBe(true);
+  await place(page, [9291, 197], Math.PI);
+  await page.evaluate(() =>
+    (window as unknown as { __gambaraDev: Dev }).__gambaraDev.look(
+      Math.PI,
+      -0.14,
+    ),
+  );
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/torre-mangeri.png" });
+  await place(page, [1772, 2594], -0.99);
+  await page.evaluate(() =>
+    (window as unknown as { __gambaraDev: Dev }).__gambaraDev.look(-0.99, 0.12),
+  );
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/fiesse-bridge-hut.png" });
+  const fixtures = await page.evaluate(
+    () => (window as unknown as { __gambaraDev: Dev }).__gambaraDev.roadside,
+  );
+  for (const kind of ["camera", "stop", "give_way"]) {
+    const fixture = fixtures.find((f) => f.kind === kind)!;
+    expect(fixture).toBeTruthy();
+    await place(
+      page,
+      [
+        fixture.point[0] +
+          Math.sin(fixture.heading) * 7 +
+          Math.cos(fixture.heading) * 2.7,
+        fixture.point[1] +
+          Math.cos(fixture.heading) * 7 -
+          Math.sin(fixture.heading) * 2.7,
+      ],
+      fixture.heading + Math.PI,
+    );
+    await page.evaluate(
+      (heading) =>
+        (window as unknown as { __gambaraDev: Dev }).__gambaraDev.look(
+          heading,
+          0.12,
+        ),
+      fixture.heading + Math.PI,
+    );
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `test-results/roadside-${kind}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
 test("the cannon can be driven off and fired, with consequences", async ({
   page,
 }) => {
@@ -389,6 +542,123 @@ test("in by the post office of one town, out by that of the other", async ({
     .poll(async () => gap((await state(page)).position, [555.2, 28.2]))
     .toBeLessThan(3);
   await expect.poll(async () => (await state(page)).paused).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("all four post offices have visible fronts and working return journeys", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  const offices = await page.evaluate(
+    () => (window as unknown as { __gambaraDev: Dev }).__gambaraDev.offices,
+  );
+  expect(offices.map((o) => o.town)).toEqual([
+    "Gambara",
+    "Fiesse",
+    "Asola",
+    "Gottolengo",
+  ]);
+  const dialog = page.locator("#post");
+  for (const office of offices) {
+    const front: Point = [
+      office.door[0] + Math.sin(office.heading) * 6,
+      office.door[1] + Math.cos(office.heading) * 6,
+    ];
+    await place(page, front, office.heading + Math.PI);
+    await page.waitForTimeout(300);
+    await page.screenshot({
+      path: `test-results/post-front-${office.town}.png`,
+    });
+    await place(page, office.step, office.heading + Math.PI);
+    await expect(page.locator("#hint")).toContainText("Entra: Poste Italiane");
+    await page.keyboard.press("f");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button")).toHaveCount(4);
+    await expect(dialog).toHaveAccessibleName(`Poste di ${office.town}`);
+    const next = offices[(offices.indexOf(office) + 1) % offices.length];
+    await dialog.getByRole("button", { name: next.town, exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect
+      .poll(async () => gap((await state(page)).position, next.step))
+      .toBeLessThan(0.5);
+    await expect.poll(async () => (await state(page)).paused).toBe(false);
+    expect((await state(page)).clearOfBuildings).toBe(true);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("the train can be viewed from a seat and from outside", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await page.evaluate(() => {
+    const d = (window as unknown as { __gambaraDev: Dev }).__gambaraDev;
+    const r = d.railway;
+    r.timetable = [];
+    for (let i = 0; i < 6000; i++) {
+      r.update(0.05, [8542, 3888], () => false);
+      if (r.run && r.speed === 0) break;
+    }
+    if (!r.run || r.speed !== 0) throw new Error("Train did not stop");
+    r.run.wait = 3600;
+    d.place(r.doors()[0], r.heading);
+  });
+  await expect(page.locator("#hint")).toContainText("Sali: Treno");
+  await page.keyboard.press("f");
+  await expect.poll(async () => (await state(page)).aboard).toBe(true);
+  expect((await state(page)).seated).toBe(true);
+  await page.screenshot({ path: "test-results/train-interior.png" });
+  await page.evaluate(() => {
+    const d = (window as unknown as { __gambaraDev: Dev }).__gambaraDev;
+    d.look(d.railway.heading, -0.9);
+  });
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: "test-results/train-ceiling.png" });
+  await page.keyboard.press("v");
+  expect((await state(page)).seated).toBe(false);
+  await page.keyboard.press("v");
+  expect((await state(page)).seated).toBe(true);
+  await page.keyboard.press("f");
+  await expect.poll(async () => (await state(page)).aboard).toBe(false);
+  expect((await state(page)).clearOfBuildings).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("a real crash into a fuel pump causes an explosion and vehicle damage", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await enterCar(page);
+  await page.evaluate(() => {
+    const d = (window as unknown as { __gambaraDev: Dev }).__gambaraDev;
+    const pump = d.fuel.pumps.find(
+      ({ point: [x, z] }) => x > -250 && x < -180 && z > -320 && z < -250,
+    )!;
+    const heading = Math.atan2(0.6, -0.8) + Math.PI;
+    const point: Point = [
+      pump.point[0] - Math.sin(heading) * 4,
+      pump.point[1] - Math.cos(heading) * 4,
+    ];
+    d.place(point, heading);
+    const vehicle = d.traffic.vehicles.find(
+      (v) =>
+        Math.hypot(v.position[0] - point[0], v.position[1] - point[1]) < 0.1,
+    )!;
+    vehicle.motion.speed = 15;
+  });
+  await page.keyboard.down("w");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as { __gambaraDev: Dev }
+        ).__gambaraDev.fuel.pumps.some((p) => p.spent),
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.up("w");
+  expect((await state(page)).damage).toBeGreaterThan(0.3);
+  await page.screenshot({ path: "test-results/fuel-explosion.png" });
   expect(errors).toEqual([]);
 });
 

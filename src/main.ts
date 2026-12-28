@@ -132,17 +132,20 @@ type Delivery = { reward: number; bonus: number; timeLeft: number };
 type Goal = Place & { delivery: Delivery | null };
 
 async function boot() {
-  const [gambara, fiesse, asola, ditches] = await Promise.all(
-    ["world", "fiesse", "asola", "ditches"].map(async (name) => {
-      const response = await fetch(
-        `${import.meta.env.BASE_URL}data/${name}.json`,
-      );
-      if (!response.ok)
-        throw new Error("Dati OSM non disponibili. Esegui npm run data.");
-      return response.json();
-    }),
-  );
-  const data = assemble(gambara, fiesse, asola);
+  const [gambara, fiesse, asola, gottolengo, scenery, ditches] =
+    await Promise.all(
+      ["world", "fiesse", "asola", "gottolengo", "scenery", "ditches"].map(
+        async (name) => {
+          const response = await fetch(
+            `${import.meta.env.BASE_URL}data/${name}.json`,
+          );
+          if (!response.ok)
+            throw new Error("Dati OSM non disponibili. Esegui npm run data.");
+          return response.json();
+        },
+      ),
+    );
+  const data = assemble(gambara, fiesse, asola, gottolengo, scenery);
   addDitches(data, ditches);
   loadTerrain(data.terrain);
   loadPavements(data.features);
@@ -389,7 +392,7 @@ async function boot() {
     sound.shot(0.5 * loudness([from.x, from.z], 140));
   };
   police.onRocket = (from, way) => missiles.rocket(from, way);
-  // The boundary of Asola, the last, takes in the other two as well.
+  // Each imported boundary also includes the towns imported before it.
   police.airspace = (p) =>
     data.homes?.find((h) => inBoundary(p, h.boundary))?.name === "Asola";
   function flash() {
@@ -1020,6 +1023,12 @@ async function boot() {
   const menu = element<HTMLDialogElement>("menu");
   const mapDialog = element<HTMLDialogElement>("map-dialog");
   const postDialog = element<HTMLDialogElement>("post");
+  for (const town of new Set(offices.map((o) => o.town))) {
+    const button = document.createElement("button");
+    button.className = "primary";
+    button.dataset.town = button.textContent = town;
+    element("post-destinations").append(button);
+  }
   const busy = () => menu.open || mapDialog.open || postDialog.open;
   const down = (...codes: string[]) => Number(codes.some((c) => keys.has(c)));
   /** Thumb stick, from -1 to 1 rightwards and forwards. */
@@ -1326,7 +1335,7 @@ async function boot() {
   const { counts, fetchedAt } = data.metadata;
   const fetched = new Date(fetchedAt).toLocaleDateString("it-IT");
   element("data-info").textContent =
-    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json, e per Fiesse in data/fiesse.json, data/map-fiesse.osm.json e data/boundary-fiesse.osm.json; per Asola in data/asola.json.`;
+    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json, e per Fiesse in data/fiesse.json, data/map-fiesse.osm.json e data/boundary-fiesse.osm.json; per Asola in data/asola.json e per Gottolengo in data/gottolengo.json.`;
 
   // Full map
   const mapCanvas = element<HTMLCanvasElement>("map");
@@ -1757,6 +1766,26 @@ async function boot() {
     dazed = 0.3;
     crashes++;
     sound.thud();
+    const pumps = world.fuel.strike(
+      bodyPoints(m.position, m.heading, vehicle.spec.length),
+      vehicle.spec.width,
+      impact,
+    );
+    if (pumps.length) {
+      for (const p of pumps) {
+        const at = new THREE.Vector3(p[0], elevation(p) + 1, p[1]);
+        effects.smoke(at, 24, 2, ["#ffd16a", "#e2703a", "#3a3836", "#8b8880"]);
+        effects.shatter(at, new THREE.Vector3(0, 1, 0), 18, "#3a3836");
+        damage.burn(p);
+        traffic.blast(p, null);
+        crowd.blast(p);
+        police.blast(p);
+        sound.boom(Math.max(0.1, 1 - gap(p, position) / 160));
+      }
+      police.crime(2);
+      notify("Pompa di benzina esplosa! Allontanati!");
+      return;
+    }
     const other = traffic.vehicles.find(
       (v) =>
         v !== vehicle &&
@@ -2278,6 +2307,10 @@ async function boot() {
         heli,
         railway,
         scene,
+        offices,
+        fuel: world.fuel,
+        fronts: world.fronts,
+        roadside: world.roadside,
         place(p: Point, h: number) {
           if (car)
             Object.assign(car.motion, {

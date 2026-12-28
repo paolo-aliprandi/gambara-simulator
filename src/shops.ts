@@ -3,6 +3,7 @@ import { Wall, type Layers } from "./buildings";
 import { pointInPolygon, type Point } from "./geo";
 import { MeshBuilder, oriented, type V2 } from "./mesh";
 import { buildingHeight, type Navigation } from "./navigation";
+import { Prop } from "./monuments";
 import { KINDS, MODELLED, type Place } from "./places";
 import type { WorldData } from "./types";
 
@@ -27,7 +28,16 @@ export function planShops(data: WorldData, nav: Navigation): Front[] {
     const kind = KINDS[place.type];
     if (!kind?.sign || MODELLED.has(place.name)) continue;
     const { point } = place;
-    const half = kind.garage ? 1.6 : 1.35;
+    const half =
+      place.name === "Italmark"
+        ? 3.8
+        : place.name === "Dion"
+          ? 3.2
+          : place.type === "greengrocer"
+            ? 2.1
+            : kind.garage
+              ? 1.6
+              : 1.35;
     let best: Front | null = null,
       low = 34;
     for (const f of buildings)
@@ -83,6 +93,7 @@ export class Signs {
   private ctx: CanvasRenderingContext2D;
   readonly mesh = new MeshBuilder();
   private count = 0;
+  private labels = new Map<string, { index: number; pixels: number }>();
   constructor() {
     this.canvas.width = COLUMNS * CELL[0];
     this.canvas.height = ROWS * CELL[1];
@@ -101,23 +112,31 @@ export class Signs {
     height = 0.46,
     ink?: string,
   ) {
-    if (this.count >= COLUMNS * ROWS) return;
     const { ctx } = this;
-    const x = (this.count % COLUMNS) * CELL[0],
-      row = Math.floor(this.count / COLUMNS) * CELL[1];
-    this.count++;
-    const light = new THREE.Color(background).getHSL({ h: 0, s: 0, l: 0 }).l;
-    ctx.fillStyle = background;
-    ctx.fillRect(x, row, ...CELL);
-    ctx.fillStyle = ink ?? (light > 0.45 ? "#2c2a26" : "#fbf6e6");
-    ctx.textBaseline = "middle";
-    const font = (px: number) => `bold ${px}px system-ui, sans-serif`;
-    ctx.font = font(44);
-    const wanted = ctx.measureText(text).width + 36;
-    const pixels = Math.min(CELL[0], wanted);
-    if (wanted > CELL[0])
-      ctx.font = font((44 * (CELL[0] - 36)) / (wanted - 36));
-    ctx.fillText(text, x + 18, row + CELL[1] / 2 + 3);
+    const key = JSON.stringify([text, background, ink]);
+    let label = this.labels.get(key);
+    if (!label) {
+      if (this.count >= COLUMNS * ROWS) return;
+      const x = (this.count % COLUMNS) * CELL[0],
+        row = Math.floor(this.count / COLUMNS) * CELL[1];
+      const light = new THREE.Color(background).getHSL({ h: 0, s: 0, l: 0 }).l;
+      ctx.fillStyle = background;
+      ctx.fillRect(x, row, ...CELL);
+      ctx.fillStyle = ink ?? (light > 0.45 ? "#2c2a26" : "#fbf6e6");
+      ctx.textBaseline = "middle";
+      const font = (px: number) => `bold ${px}px system-ui, sans-serif`;
+      ctx.font = font(44);
+      const wanted = ctx.measureText(text).width + 36;
+      const pixels = Math.min(CELL[0], wanted);
+      if (wanted > CELL[0])
+        ctx.font = font((44 * (CELL[0] - 36)) / (wanted - 36));
+      ctx.fillText(text, x + 18, row + CELL[1] / 2 + 3);
+      label = { index: this.count++, pixels };
+      this.labels.set(key, label);
+    }
+    const { pixels } = label;
+    const x = (label.index % COLUMNS) * CELL[0],
+      row = Math.floor(label.index / COLUMNS) * CELL[1];
     let width = (height * pixels) / CELL[1];
     if (width > room) {
       height *= room / width;
@@ -161,6 +180,7 @@ export function addShops(
   at: (p: Point) => Layers,
   ground: (p: Point) => number,
   signs: Signs,
+  nav: Navigation,
 ) {
   for (const { place, a, b, t, height, half } of fronts) {
     const kind = KINDS[place.type];
@@ -170,30 +190,72 @@ export function addShops(
     const lift = ground(w.point(t, 0.6));
     for (const builder of Object.values(layers)) builder.lift = lift;
     const tall = Math.min(2.5, height - 0.75);
-    w.opening(
-      kind.garage ? "sectional" : "shop",
-      t,
-      0,
-      half * 2,
-      tall,
-      [1, 3, 0][Math.round(Math.abs(a[0])) % 3],
-      0.07,
-    );
-    const y = tall + 0.08;
     const post = place.type === "post";
+    const retail = place.name === "Italmark" || place.name === "Dion";
+    const frame = place.name === "Italmark" ? "#b83228" : "#343a3b";
+    if (post) {
+      w.slab(
+        [t - half - 0.15, t + half + 0.15, 0, tall + 0.65],
+        0.04,
+        "#f3efe3",
+        "plain",
+      );
+      w.slab([t - half - 0.15, t + half + 0.15, 0, 0.25], 0.1, "#777e7d");
+    }
+    if (!post && !retail)
+      w.opening(
+        kind.garage ? "sectional" : "shop",
+        t,
+        0,
+        half * 2,
+        tall,
+        [1, 3, 0][Math.round(Math.abs(a[0])) % 3],
+        0.07,
+      );
+    const y = tall + 0.08;
     signs.add(
-      post ? "Poste Italiane" : place.name,
+      post ? "Poste Italiane" : place.name === "Dion" ? "DION" : place.name,
       w,
       t,
       y,
-      Math.min(w.length - 0.2, 4.4),
+      Math.min(w.length - 0.2, retail ? half * 2 : 4.4),
       lift,
-      kind.sign!,
+      retail ? frame : kind.sign!,
       undefined,
       undefined,
       post ? "#1c3f94" : undefined,
     );
+    if (retail) {
+      w.slab([t - half, t + half, 0, tall], 0.08, frame);
+      for (let k = 0; k < 6; k++) {
+        const left = t - half + (k * half) / 3 + 0.06;
+        const right = t - half + ((k + 1) * half) / 3 - 0.06;
+        w.panel("detail", [left, right, 0.12, tall - 0.08], 0.12, "#90afb6");
+        w.panel("detail", [left, right, 0.65, 0.71], 0.14, "#dce2df");
+      }
+      for (const k of [-1, 1])
+        w.slab(
+          [t + k * 0.16 - 0.025, t + k * 0.16 + 0.025, 0.9, 1.3],
+          0.18,
+          "#e4e6df",
+        );
+      w.slab([t - half, t + half, y + 0.48, y + 0.62], 0.75, frame);
+      continue;
+    }
     if (post) {
+      for (const [left, right] of [
+        [t - half + 0.1, t - 0.65],
+        [t + 0.65, t + half - 0.1],
+      ]) {
+        w.slab([left - 0.04, right + 0.04, 0.8, tall], 0.12, "#1c3f94");
+        w.panel("detail", [left, right, 0.9, tall - 0.1], 0.14, "#9fc0c9");
+      }
+      // The central glazed door is framed in postal blue, not a random shop.
+      w.panel("detail", [t - 0.5, t + 0.5, 0.05, tall - 0.12], 0.14, "#9fc0c9");
+      for (const u of [t - 0.54, t, t + 0.54])
+        w.slab([u - 0.035, u + 0.035, 0, tall], 0.18, "#1c3f94");
+      w.slab([t - 0.57, t + 0.57, tall - 0.1, tall], 0.18, "#1c3f94");
+      w.slab([t + 0.12, t + 0.15, 0.85, 1.2], 0.22, "#dce1df");
       // Letterbox by the door.
       const k = t + half + 0.5 < w.length ? 1 : -1;
       const u = t + k * (half + 0.25);
@@ -203,6 +265,29 @@ export function addShops(
     }
     if (place.type === "computer")
       w.slab([t - half, t + half, y + 0.5, y + 0.62], 1.5, "#e8e4d8");
+    if (place.type === "greengrocer") {
+      const m = new Prop(
+        layers,
+        w.point(t, 0),
+        Math.atan2(w.dir[1], -w.dir[0]),
+        "detail",
+      );
+      for (const side of [-1, 1]) {
+        const x = side * (half - 0.4);
+        m.box(x, 0, 0.65, 0.7, 0.65, 0.65, "#745139");
+        m.box(x, 0.65, 0.65, 0.75, 0.1, 0.7, "#b08a54");
+        for (let i = 0; i < 3; i++)
+          for (let j = 0; j < 3; j++)
+            m.ball(
+              x + (i - 1) * 0.2,
+              0.8,
+              0.65 + (j - 1) * 0.2,
+              0.11,
+              side < 0 ? ["#d95132", "#e8b63b", "#d95132"][i] : "#6f9f3d",
+            );
+        nav.addObstacle(m.spot(x, 0.65), 0.4);
+      }
+    }
     if (!kind.awning) continue;
     const [near, far] = [tall + 0.02, tall - 0.42];
     for (const [i, stripe] of [kind.awning, "#efe8d6"].entries())

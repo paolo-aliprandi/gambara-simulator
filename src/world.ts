@@ -62,6 +62,10 @@ import { chosen, MOON, type Look } from "./sky";
 import * as textures from "./textures";
 import { TOWN_DOORS } from "./town";
 import type { Feature, WorldData } from "./types";
+import { FuelPumps } from "./fuel";
+import { addMangeriParking } from "./parking";
+import { addRoadside } from "./roadside";
+import { addRuralSites } from "./scenery";
 
 const CLOUDS = 16;
 const SECTOR = 320;
@@ -450,7 +454,8 @@ export function createWorld(
   }
   addLandmarks(layersAt, nav);
   const signs = new Signs();
-  addShops(fronts, layersAt, elevation, signs);
+  addShops(fronts, layersAt, elevation, signs, nav);
+  addRuralSites(data, layersAt);
   addMonuments(layersAt, nav, signs);
   addMortars(layersAt, nav);
   addFiesse(scene, layersAt, nav, signs);
@@ -458,11 +463,22 @@ export function createWorld(
   addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);
   const paving = { asphalt: kerbs, marks };
+  addMangeriParking(layersAt, nav, paving);
+  const fuel = new FuelPumps();
   addRailway(layersAt, nav, paving);
-  addAsolaWorks({ data, at: layersAt, nav, signs, paving });
+  addAsolaWorks({ data, at: layersAt, nav, signs, paving, fuel });
   addRoundabouts(data.features, layersAt, nav, paving);
-  const playFountain = addServices(data, scene, layersAt, nav, signs, paving);
+  const playFountain = addServices(
+    data,
+    scene,
+    layersAt,
+    nav,
+    signs,
+    paving,
+    fuel,
+  );
   const showLights = addSignals(scene, layersAt, nav, marks);
+  const roadside = addRoadside(data, layersAt, nav, signs);
   const boards = signs.build();
   boards.traverse((o) => (o.userData.breakable = true));
   scene.add(boards);
@@ -866,22 +882,33 @@ export function createWorld(
     if (DECKS.some((d) => d.id === f.id)) return;
     const highway = f.tags.highway,
       unpaved = UNPAVED.has(highway);
-    for (const [l, line] of (f.lines ?? []).entries())
+    for (const [l, line] of (f.lines ?? []).entries()) {
+      // Join contiguous fallback segments once, rather than cap every piece.
+      for (let from = 1; from < line.length;) {
+        const measured = f.widths?.[l]?.[from - 1] ?? 0;
+        const width = measured || roadWidth(highway);
+        let to = from + 1;
+        while (to < line.length && (f.widths?.[l]?.[to - 1] ?? 0) === measured)
+          to++;
+        if (unpaved || !measured)
+          (unpaved ? paths : lanes).ribbon(
+            line.slice(from - 1, to),
+            width,
+            unpaved
+              ? highway === "track"
+                ? "#b9a67c"
+                : "#c5b592"
+              : SURFACES.asphalt,
+          );
+        from = to;
+      }
       for (let i = 1; i < line.length; i++) {
         const measured = f.widths?.[l]?.[i - 1] ?? 0;
         const width = measured || roadWidth(highway);
         const [a, b] = [line[i - 1], line[i]];
         const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (length < 0.01) continue;
-        if (unpaved) {
-          paths.ribbon(
-            [a, b],
-            width,
-            highway === "track" ? "#b9a67c" : "#c5b592",
-          );
-          continue;
-        }
-        if (!measured) lanes.ribbon([a, b], width, SURFACES.asphalt);
+        if (unpaved) continue;
         if (!MAIN.has(highway)) continue;
         const [dx, dz] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
         const paint = (t0: number, t1: number, o: number) => {
@@ -914,6 +941,7 @@ export function createWorld(
           if (width > 5.2 && k % 2 === 0) paint(t0, t1, 0);
         }
       }
+    }
   }
 
   /** Low walls with railings, some with a hedge behind: none is tall or blank. */
@@ -1406,6 +1434,9 @@ export function createWorld(
 
   return {
     treeCount,
+    fuel,
+    fronts,
+    roadside,
     posts: fronts.filter((f) => f.place.type === "post"),
     setSky,
     setSimple,

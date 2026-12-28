@@ -34,6 +34,8 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Acquedotto di Asola", 9379, 3421, "monument"],
   ["Torre dell'Acquedotto di Asola", 8376, 3657, "monument"],
   ["Torre dell'Acquedotto di Castelnuovo", 12927, 692, "monument"],
+  ["Italmark", 9417.43, 3476.18, "supermarket"],
+  ["Parcheggio Piazza Mangeri", 9180, 3725, "monument"],
 ];
 /** Told apart from those of the other towns, or known by a better name. */
 const NAMES: Record<string, string> = {
@@ -62,6 +64,31 @@ export function retouchAsola(asola: WorldData) {
   retouchServices(asola);
   retouchCemetery(asola);
   asola.features.push(FORECOURT_PAVING);
+  // The mapped parking aisles cross the surveyed bays: run between the rows.
+  for (const [id, middle, keep] of [
+    [
+      "as-way/74574023",
+      [
+        [9149, 3717.5],
+        [9205, 3717.5],
+      ],
+      1,
+    ],
+    [
+      "as-way/1549004833",
+      [
+        [9205, 3732.5],
+        [9149, 3732.5],
+      ],
+      2,
+    ],
+  ] as [string, Point[], number][]) {
+    const f = asola.features.find((f) => f.id === id);
+    if (!f?.lines?.[0]) continue;
+    const line = f.lines[0];
+    f.lines = [[line[0], ...middle, ...line.slice(-keep)]];
+    f.widths = [f.lines[0].slice(1).map(() => 0)];
+  }
   asola.places = asola.places
     .filter((p) => !REPEATED.has(p.name))
     .map((p) => ({

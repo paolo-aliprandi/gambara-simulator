@@ -33,6 +33,7 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Biblioteca di Fiesse", 2165, 2655, "service"],
   ["Campo sportivo di Fiesse", 2131, 2740, "monument"],
   ["Isola ecologica di Fiesse", 2441, 2047, "monument"],
+  ["Casotto presso il ponte di Fiesse", 1757, 2606, "monument"],
 ];
 /** The parish church is surveyed with the roof as high as the front. */
 const HEIGHTS: Record<string, string> = { "fi-v667": "14.6" };

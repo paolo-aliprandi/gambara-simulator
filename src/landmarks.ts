@@ -472,19 +472,21 @@ const TOMBS: Record<string, Style> = {
   annex: { wall: CREAM, brick: false, windows: "none" },
 };
 export const landmarkStyle = (f: Feature) =>
-  STYLES.find(([p]) =>
-    f.polygons?.some((polygon) => pointInPolygon(p, polygon)),
-  )?.[1] ??
-  (f.tags.cemetery === "asola"
-    ? {
-        ...TOMBS.house,
-        wall: "#cfcabd",
-        // The gate carries its own roof.
-        flat: f.id.startsWith("as-gate"),
-      }
-    : f.tags.cemetery
-      ? TOMBS[f.tags.building]
-      : undefined);
+  f.tags.name === "Torre Mangeri" || f.id === "v3657"
+    ? { wall: "#b88b6d", skip: true }
+    : (STYLES.find(([p]) =>
+        f.polygons?.some((polygon) => pointInPolygon(p, polygon)),
+      )?.[1] ??
+      (f.tags.cemetery === "asola"
+        ? {
+            ...TOMBS.house,
+            wall: "#cfcabd",
+            // The gate carries its own roof.
+            flat: f.id.startsWith("as-gate"),
+          }
+        : f.tags.cemetery
+          ? TOMBS[f.tags.building]
+          : undefined));
 
 export function gable(
   w: Wall,

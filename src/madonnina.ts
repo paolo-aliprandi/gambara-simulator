@@ -158,9 +158,14 @@ function bench(at: At, nav: Navigation, p: Point, heading: number) {
   nav.addWall(m.spot(-0.85, 0), m.spot(0.85, 0));
 }
 
-function speedCamera(at: At, nav: Navigation) {
+export function addSpeedCamera(
+  at: At,
+  nav: Navigation,
+  point = SPEED_CAMERA,
+  heading = -0.49,
+) {
   // Its eyes look along the road, both ways.
-  const m = new Prop(at(SPEED_CAMERA), SPEED_CAMERA, -0.49);
+  const m = new Prop(at(point), point, heading);
   m.bar([0, 0, 0], [0, 0.12, 0], 0.42, 0.42, "#c94a22", 14);
   m.bar([0, 0.12, 0], [0, 1.85, 0], 0.36, 0.36, ORANGE, 14);
   m.bar([0, 1.85, 0], [0, 1.92, 0], 0.39, 0.39, "#c94a22", 14);
@@ -171,7 +176,7 @@ function speedCamera(at: At, nav: Navigation) {
     for (const y of [0.35, 0.55, 0.75])
       m.box(0, y, side * 0.34, 0.3, 0.09, 0.07, "#f6c62c");
   }
-  nav.addObstacle(SPEED_CAMERA, 0.4);
+  nav.addObstacle(point, 0.4);
 }
 
 export function addMadonnina(at: At, nav: Navigation) {
@@ -185,5 +190,5 @@ export function addMadonnina(at: At, nav: Navigation) {
   for (const k of [-1, 1])
     for (const z of [3, 5.2])
       bench(at, nav, place.spot(k * 3, z), HEADING - (k * Math.PI) / 2);
-  speedCamera(at, nav);
+  addSpeedCamera(at, nav);
 }

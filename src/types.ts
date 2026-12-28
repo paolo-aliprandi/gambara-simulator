@@ -29,6 +29,11 @@ export type WorldData = {
   lamps: Point[];
   pylons: Point[];
   places: { name: string; point: Point; type: string; group?: string }[];
+  roadside?: {
+    point: Point;
+    kind: "camera" | "stop" | "give_way";
+    limit?: number;
+  }[];
   metadata: {
     fetchedAt: string;
     osmTimestamp: string;

@@ -16,6 +16,7 @@ import { facing, outward, type At } from "./street";
 import { addBridges } from "./bridges";
 import { addParks, inFountain } from "./parks";
 import { addTown } from "./town";
+import type { FuelPumps } from "./fuel";
 
 /** Surveyed fences that are knee-high in reality. */
 const LOW_WALLS = new Set(["f7646", "f7593", "f3763"]);
@@ -615,7 +616,13 @@ export const STATIONS: Station[] = [
   },
 ];
 
-export function station(o: Station, at: At, nav: Navigation, signs: Signs) {
+export function station(
+  o: Station,
+  at: At,
+  nav: Navigation,
+  signs: Signs,
+  fuel: FuelPumps,
+) {
   const lift = elevation(o.centre);
   const layers = at(o.centre, lift);
   const m = new Prop(layers, o.centre, o.heading);
@@ -678,6 +685,7 @@ export function station(o: Station, at: At, nav: Navigation, signs: Signs) {
         );
       }
       nav.addObstacle(m.spot(x, z), 0.55);
+      fuel.add(m.spot(x, z));
     }
   }
   if (!o.sign) return;
@@ -945,12 +953,13 @@ export function addServices(
   nav: Navigation,
   signs: Signs,
   paving: { asphalt: MeshBuilder; marks: MeshBuilder },
+  fuel: FuelPumps,
 ) {
   corners(at, nav, signs);
   companies(data, at, nav, signs);
   conad(data, at, nav, signs);
   peroni(data, at, nav, signs);
-  for (const s of STATIONS) station(s, at, nav, signs);
+  for (const s of STATIONS) station(s, at, nav, signs, fuel);
   hedge([-202.6, -286.3], [-190.7, -277.4], at, nav);
   square(at, nav);
   addTown(data, at, nav, signs, paving);

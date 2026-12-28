@@ -1,5 +1,5 @@
 import { addBars } from "./bars";
-import { addPharmacyParking, PHARMACY_CARS } from "./parking";
+import { addPharmacyParking, PHARMACY_CARS, MANGERI_CARS } from "./parking";
 import { addKiosks } from "./kiosks";
 import { addMadonnina } from "./madonnina";
 import { Wall, type Taken } from "./buildings";
@@ -46,6 +46,7 @@ export const PARKED: [VehicleKind, string, Point, number, boolean?][] = [
   ["berlina", "#eceeec", [362.6, 39.8], Math.PI / 2],
   // In front of the chemist's, and in the little square beside it
   ...PHARMACY_CARS,
+  ...MANGERI_CARS,
   // School bus
   ["furgone", "#e9b52a", [-262, 24], Math.PI / 2],
   ...DEPOT_BUSES,
