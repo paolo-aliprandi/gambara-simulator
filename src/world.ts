@@ -578,6 +578,8 @@ export function createWorld(
       banks = new MeshBuilder();
     const first = order;
     order += 3;
+    // Long slivers of water would stand on edge above a dip in the road.
+    holes.finest = surface.finest = 0;
     holes.steps = BREAKS;
     holes.drape = (p) => soil(p) + (onPavement(p) ? KERB : 0);
     surface.drape = (p) => soil(p) - WATERLINE;

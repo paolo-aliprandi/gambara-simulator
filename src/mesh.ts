@@ -69,6 +69,8 @@ export class MeshBuilder {
   lift: number | ((p: Point) => number) = 0;
   /** Lays every triangle over a relief, splitting it where the ground bends. */
   drape: ((p: Point) => number) | null = null;
+  /** Triangles smaller than this are not split, in square metres. */
+  finest = 0.4;
   /** Steps of that relief, which triangles then follow exactly. */
   steps: Step[] = [];
   get empty() {
@@ -157,7 +159,7 @@ export class MeshBuilder {
         ? this.steps.find((s) => beside(s, [a, b, c]))
         : undefined;
     if (step && this.cut(step, [a, b, c], color)) return;
-    if (this.drape && area > 0.4) {
+    if (this.drape && area > this.finest) {
       const sides: [V3, V3, V3][] = [
         [a, b, c],
         [b, c, a],

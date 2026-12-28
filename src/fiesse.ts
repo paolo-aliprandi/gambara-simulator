@@ -42,10 +42,17 @@ const CEMETERY = [2978, 2805, 3050, 2885];
 const within = ([x, z]: Point, [w, n, e, s]: number[]) =>
   x > w && x < e && z > n && z < s;
 
+/** Walls at the crossroads of Cadimarco end here, not across the road. */
+const MOUTH = [4809, 2770, 4818, 2783.5];
+
 /** Corrections to the survey of Fiesse. */
 export function retouchFiesse(fiesse: WorldData) {
   for (const f of fiesse.features) {
     if (HEIGHTS[f.id]) f.tags.height = HEIGHTS[f.id];
+    if (f.kind === "wall" && f.lines?.flat().some((p) => within(p, MOUTH)))
+      f.lines = f.lines
+        .map((line) => line.filter((p) => !within(p, MOUTH)))
+        .filter((line) => line.length > 1);
     const p = f.polygons?.[0][0][0];
     if (f.kind === "building" && p && within(p, CEMETERY))
       f.tags.cemetery = "yes";

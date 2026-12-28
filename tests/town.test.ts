@@ -1125,3 +1125,27 @@ test("the avenue of Asola's cemetery is open from the gate to the chapel", () =>
   // Beside the passage the gate is solid.
   assert.ok(!nav.isFree([10010.4, 4459]));
 });
+
+test("no wall narrows the road from Cadimarco to Asola", () => {
+  const data = gambara();
+  const nav = new Navigation(data);
+  for (const f of data.features)
+    if (f.kind === "wall")
+      for (const line of f.lines ?? [])
+        for (const p of line)
+          if (Math.hypot(p[0] - 4813, p[1] - 2778) < 9)
+            assert.ok(nav.roadClearance(p) > -0.3, `${f.id} at ${p}`);
+});
+
+test("water stays below the ground however thin its triangles are", () => {
+  const water = new MeshBuilder();
+  // A dip half way along a sliver of water.
+  water.drape = ([, z]) => -Math.max(0, 1 - Math.abs(z - 20) / 20);
+  water.finest = 0;
+  water.tri([0, 0, 0], [0, 0, 40], [0.01, 0, 20], "#fff");
+  const { position } = water.build().attributes;
+  const middle = Array.from({ length: position.count }, (_, i) => i).filter(
+    (i) => Math.abs(position.getZ(i) - 20) < 0.01 && !position.getX(i),
+  );
+  assert.ok(middle.length, "the long side is split at the dip");
+});
