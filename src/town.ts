@@ -49,6 +49,13 @@ export const PARKED: [VehicleKind, string, Point, number, boolean?][] = [
   // School bus
   ["furgone", "#e9b52a", [-262, 24], Math.PI / 2],
   ...DEPOT_BUSES,
+  // Asola: barracks, hospital, bus station
+  ["berlina", "carabinieri", [9486.5, 3598.6], Math.PI / 2, true],
+  ["furgone", "#f4f3ee", [9235, 3496.4], 0.05, true],
+  ["furgone", "#f4f3ee", [9247, 3494], 0.6, true],
+  ["autobus", "#3f78b5", [9108.4, 3541.1], 1.19, true],
+  ["autobus", "#e4e8e6", [9104, 3548.9], 1.19, true],
+  ["autobus", "#3f78b5", [9107, 3533.4], 1.19, true],
 ];
 
 const BRICKWORK = "#cf9c7c";
@@ -168,7 +175,7 @@ export function arches(
 }
 
 /** Iron balcony on brackets. */
-function balcony(
+export function balcony(
   w: Wall,
   t: number,
   y: number,
@@ -193,7 +200,7 @@ function balcony(
 }
 
 /** Arched panel set in a wall: frame, then what fills it. */
-function arched(
+export function arched(
   w: Wall,
   [t, y0, half, spring]: [number, number, number, number],
   frame: string,
@@ -230,7 +237,7 @@ function arched(
   shape(half, fill, out + 0.03, y0 + 0.05);
 }
 
-function flags(m: Prop, x: number, y: number, z: number) {
+export function flags(m: Prop, x: number, y: number, z: number) {
   ["#2f8a4d", "#f4f3ee", "#c43a35"].forEach((color, i) =>
     m.box(x + i * 0.22, y, z, 0.22, 0.42, 0.03, color),
   );

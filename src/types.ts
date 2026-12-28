@@ -3,7 +3,14 @@ import type { Terrain } from "./terrain";
 export type Feature = {
   id: string;
   kind:
-    "building" | "road" | "surface" | "wall" | "water" | "land" | "waterway";
+    | "building"
+    | "road"
+    | "surface"
+    | "wall"
+    | "water"
+    | "land"
+    | "waterway"
+    | "railway";
   tags: Record<string, string>;
   polygons?: MultiPolygon;
   lines?: Point[][];

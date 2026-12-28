@@ -6,6 +6,7 @@ import { Prop } from "./monuments";
 import type { Navigation } from "./navigation";
 import { elevation } from "./terrain";
 
+export type Paving = { asphalt: MeshBuilder; marks: MeshBuilder };
 export type At = (p: Point, lift?: MeshBuilder["lift"]) => Layers;
 
 /** The wall between two corners, seen from the side of `outside`. */

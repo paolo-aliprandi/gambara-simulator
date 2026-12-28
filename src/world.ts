@@ -26,7 +26,7 @@ import { addServices, COMPANY_DOORS, CORNERS, PLATFORM } from "./services";
 import { addMortars } from "./mortars";
 import { inFountain } from "./parks";
 import { addShops, planShops, Signs } from "./shops";
-import { addAsola } from "./asola";
+import { addAsola, addAsolaWorks } from "./asola";
 import { addFiesse } from "./fiesse";
 import { addLandmarks, gardenWall, landmarkStyle } from "./landmarks";
 import { Nearby } from "./nearby";
@@ -34,13 +34,17 @@ import { MeshBuilder, textSprite } from "./mesh";
 import { hash, type Navigation } from "./navigation";
 import { roadWidth } from "./roads";
 import { addSignals } from "./signals";
+import { besideRails, DECKS } from "./earthworks";
 import { Pavements } from "./pavements";
+import { addRailway } from "./railway";
 import { Plots } from "./plots";
 import {
   banked,
-  bed,
+  soil,
   CANNON,
   elevation,
+  KERB,
+  onPavement,
   isRaised,
   raised,
   surveyed,
@@ -222,7 +226,7 @@ export function createWorld(
   const layer = (map: THREE.Texture | null, metres: number) => {
     const builder = new MeshBuilder(true),
       renderOrder = order++;
-    builder.drape = bed;
+    builder.drape = soil;
     return Object.assign(builder, {
       finish() {
         if (builder.empty) return;
@@ -293,7 +297,7 @@ export function createWorld(
 
   // Built-up ground, in full: the churchyard, its banks and the bridges.
   const cover = new MeshBuilder();
-  cover.lift = (p) => bed(p) - 0.06;
+  cover.lift = (p) => soil(p) - 0.06;
   const fill = (x: number, z: number, side: number) => {
     const inside = [
       [x, z],
@@ -318,7 +322,7 @@ export function createWorld(
     for (let z = -4; z < 50; z += 0.5) fill(x, z, 0.5);
   // Decks follow the road: a straight chord would hide the dips in it.
   // Deep enough to clear the road, and still above the water.
-  cover.drape = (p) => bed(p) - 0.3;
+  cover.drape = (p) => soil(p) - 0.3;
   for (const [a, b, width] of decks(data))
     cover.ribbon([a, b], width, "#fff", false);
 
@@ -431,6 +435,8 @@ export function createWorld(
   addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);
   const paving = { asphalt: kerbs, marks };
+  addRailway(layersAt, nav, paving);
+  addAsolaWorks({ data, at: layersAt, nav, signs, paving });
   addRoundabouts(data.features, layersAt, nav, paving);
   const playFountain = addServices(data, scene, layersAt, nav, signs, paving);
   const showLights = addSignals(scene, layersAt, nav, marks);
@@ -499,8 +505,8 @@ export function createWorld(
       banks = new MeshBuilder();
     const first = order;
     order += 3;
-    holes.drape = elevation;
-    surface.drape = (p) => bed(p) - WATERLINE;
+    holes.drape = (p) => soil(p) + (onPavement(p) ? KERB : 0);
+    surface.drape = (p) => soil(p) - WATERLINE;
     const inside = {
       vertexColors: true,
       stencilWrite: true,
@@ -560,7 +566,7 @@ export function createWorld(
           ];
           for (let k = 0; k < n; k++) {
             const [s, e] = [at(k), at(k + 1)];
-            const [g, h] = [bed(s), bed(e)];
+            const [g, h] = [soil(s), soil(e)];
             channels.banks.quad(
               [s[0], g - WATERLINE - 0.1, s[1]],
               [e[0], h - WATERLINE - 0.1, e[1]],
@@ -585,7 +591,7 @@ export function createWorld(
           continue;
         const r = 0.28 + noise(z, x, 6) * 0.22;
         if (nearestOnLine(p, ring).distance < r) continue;
-        const y = bed(p) - WATERLINE + 0.04;
+        const y = soil(p) - WATERLINE + 0.04;
         const color = ["#7fa35c", "#6a9150", "#93b06a"][
           Math.floor(noise(x, z, 8) * 3)
         ];
@@ -703,6 +709,7 @@ export function createWorld(
   }
 
   function paveRoad(f: Feature) {
+    if (DECKS.some((d) => d.id === f.id)) return;
     const highway = f.tags.highway,
       unpaved = UNPAVED.has(highway);
     for (const [l, line] of (f.lines ?? []).entries())
@@ -936,7 +943,7 @@ export function createWorld(
     if (roundAt(data.features, p, 0.5)) return;
     const young = SAPLINGS.includes(p) || ARCI_LIMES.includes(p);
     if (!young && nav.roadClearance(p) < 0.3) return;
-    if (!nav.isFree(p, 0.35)) return;
+    if (!nav.isFree(p, 0.35) || besideRails(p, 4.5)) return;
     push(trees, keyOf(p), {
       p,
       poplar,

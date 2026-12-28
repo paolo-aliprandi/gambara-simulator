@@ -14,6 +14,7 @@ import { Navigation } from "../src/navigation";
 import { MeshBuilder } from "../src/mesh";
 import { landmarkStyle } from "../src/landmarks";
 import { WHEEL } from "../src/dairy";
+import { CROSSINGS, paced, railHeight } from "../src/earthworks";
 import { DEPOT_BUSES } from "../src/depot";
 import { assemble } from "../src/towns";
 import { SHRINES } from "../src/monuments";
@@ -896,4 +897,27 @@ test("the dairy's giant wheel is solid and can be reached through the gate", () 
   assert.ok(yard[0] < 2439, `stopped at ${yard}`);
   const wheel = nav.move([2433, WHEEL[1]], 12, 0, 0.3);
   assert.ok(wheel[0] < WHEEL[0] - 1.6, `went to ${wheel}`);
+});
+
+test("the ring road of Asola runs level onto its bridges, clear of the rails", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const ring: Point[] = [
+    [8949, 3023],
+    [8802.4, 3075.1],
+    [8689.9, 3113.7],
+    [8535.4, 3168.5],
+    [8456.5, 3195.6],
+    [8306, 3248],
+  ];
+  let before = elevation(ring[0]);
+  for (const { p } of paced(ring, 1)) {
+    const y = elevation(p);
+    assert.ok(Math.abs(y - before) < 0.25, `step of ${y - before} m at ${p}`);
+    before = y;
+  }
+  const crossing: Point = [8489, 3184.4];
+  assert.ok(elevation(crossing) - railHeight(crossing) > 5.5);
+  for (const { at, height } of CROSSINGS)
+    assert.ok(Math.abs(railHeight(at) - height) < 0.3, `rails at ${at}`);
 });

@@ -75,7 +75,7 @@ export function planShops(data: WorldData, nav: Navigation): Front[] {
 }
 
 const COLUMNS = 4,
-  ROWS = 48,
+  ROWS = 64,
   CELL: V2 = [512, 64];
 /** All lettering in town, on one texture and one mesh. */
 export class Signs {

@@ -195,7 +195,7 @@ export class Wall {
 }
 
 /** Drops vertices that barely bend the outline. */
-function simplify(ring: Point[]): Point[] {
+export function simplify(ring: Point[]): Point[] {
   const points = ring.slice(0, -1);
   for (let i = 0; i < points.length && points.length > 3;) {
     const n = points.length;

@@ -1,3 +1,4 @@
+import { deckAt, layEarthworks, shaped } from "./earthworks";
 import {
   nearestOnLine,
   pointInPolygon,
@@ -160,16 +161,21 @@ let grid: (Omit<Terrain, "deltas"> & { rows: number; cm: Int16Array }) | null =
 
 export function loadTerrain(terrain: Terrain | undefined) {
   grid = null;
+  layEarthworks(null);
   if (!terrain) return;
   const cm = new Int16Array(terrain.deltas.length);
   let value = 0;
   terrain.deltas.forEach((d, i) => (cm[i] = value += d));
   const { origin, step, columns, level } = terrain;
   grid = { origin, step, columns, level, rows: cm.length / columns, cm };
+  // Only when the map reaches Asola.
+  if (origin[0] + columns * step > 9100) layEarthworks(measured);
 }
 
 /** Ground as surveyed, without the churchyard and its steps. */
-export function surveyed(p: Point): number {
+export const surveyed = (p: Point): number => shaped(p, measured(p));
+
+function measured(p: Point): number {
   if (!grid) return 0;
   const { origin, step, columns, rows, cm } = grid;
   const u = (p[0] - origin[0]) / step,
@@ -195,7 +201,7 @@ export function surveyed(p: Point): number {
 export const terrace = () => (grid ? CHURCHYARD.top - grid.level : 0);
 
 /** Whether p stands on something built up, with a drop at its edge. */
-export const raised = (p: Point) => bed(p) - surveyed(p) > 0.1;
+export const raised = (p: Point) => soil(p) - surveyed(p) > 0.1;
 
 /** Whether p is on the churchyard or on its banks, but not on the steps. */
 export function banked(p: Point): boolean {
@@ -269,7 +275,10 @@ export const elevation = (p: Point): number =>
   bed(p) + (onPavement(p) ? KERB : 0);
 
 /** The same, as if there were no pavements. */
-export function bed(p: Point): number {
+export const bed = (p: Point): number => deckAt(p) ?? soil(p);
+
+/** What lies under the bridges, where there are any. */
+export function soil(p: Point): number {
   const height = surveyed(p);
   // All that is built up is in the middle of Gambara.
   if (p[0] < -370 || p[0] > 520 || p[1] < -615 || p[1] > 400) return height;

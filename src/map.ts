@@ -30,6 +30,7 @@ const STYLE: Record<Feature["kind"], [string, number]> = {
   wall: ["", 0],
   building: ["#c9b797", 2],
   road: ["#f3eee0", 3],
+  railway: ["#5d574f", 4],
 };
 
 /** Buildings by surveyed use: public, worship, shops, industry, farms. */

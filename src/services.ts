@@ -382,7 +382,7 @@ function conad(data: WorldData, at: At, nav: Navigation, signs: Signs) {
   }
 }
 
-function totem(
+export function totem(
   p: Point,
   heading: number,
   at: At,
@@ -565,7 +565,10 @@ type Station = {
   pump: string;
   islands: { z: number; pumps: number[] }[];
   pillars: [number, number][];
-  sign: Point;
+  /** Where its totem goes, if it has one. */
+  sign: Point | null;
+  /** Colour of the totem. */
+  board?: string;
 };
 export const STATIONS: Station[] = [
   {
@@ -608,10 +611,11 @@ export const STATIONS: Station[] = [
       [0, -2.4],
     ],
     sign: [-421, -738],
+    board: "#f5f4ef",
   },
 ];
 
-function station(o: Station, at: At, nav: Navigation, signs: Signs) {
+export function station(o: Station, at: At, nav: Navigation, signs: Signs) {
   const lift = elevation(o.centre);
   const layers = at(o.centre, lift);
   const m = new Prop(layers, o.centre, o.heading);
@@ -676,6 +680,7 @@ function station(o: Station, at: At, nav: Navigation, signs: Signs) {
       nav.addObstacle(m.spot(x, z), 0.55);
     }
   }
+  if (!o.sign) return;
   const clear = [
     o.sign,
     m.spot(W / 2 + 1.6, D / 2 - 1),
@@ -685,7 +690,7 @@ function station(o: Station, at: At, nav: Navigation, signs: Signs) {
     totem(clear, o.heading + Math.PI / 2, at, nav, signs, {
       height: 5.6,
       text: o.name,
-      board: o.name === "ESSO" ? "#f5f4ef" : "#1d4f9c",
+      board: o.board ?? "#1d4f9c",
       base: "#e9ecec",
       note: "SELF 24h",
     });

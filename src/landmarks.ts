@@ -58,6 +58,8 @@ const BAGNASCHI: Style = {
 };
 
 /** Façade colours read by eye at street level; keyed by a point inside. */
+/** Panels on a flat roof; walls are drawn elsewhere. */
+const SOLAR = { frame: "", band: "", fascia: "", solar: true };
 const STYLES: [Point, Style][] = [
   // Conad and Peroni, see services.ts
   [[270, 640], { wall: CREAM, skip: true }],
@@ -280,6 +282,176 @@ const STYLES: [Point, Style][] = [
     { wall: "#c3dbe0", brick: false, shutter: 0, modelled: [1, 0] },
   ],
   [[9365, 3735], { wall: "#eee2c8", windows: "none" }],
+  // Asola, see asola-sites.ts and asola-services.ts
+  ...(
+    [
+      // School
+      [
+        [[9638, 3762.5]],
+        {
+          wall: "#d9c4a0",
+          brick: false,
+          windows: "none",
+          arcade: 5.1,
+          flat: true,
+          roof: "#b06045",
+        },
+      ],
+      [
+        [[9674.7, 3764.3]],
+        { wall: "#d9c4a0", brick: false, windows: "none", roof: "#b06045" },
+      ],
+      // Liberty houses
+      [[[9587.5, 3800.2]], { wall: "#eee3c9", brick: false, windows: "none" }],
+      [
+        [
+          [9594.5, 3808.5],
+          [9597.3, 3804.1],
+        ],
+        {
+          wall: "#eee3c9",
+          brick: false,
+          windows: "none",
+          flat: true,
+          roof: "#c4b8a2",
+        },
+      ],
+      [[[9568.4, 3798.4]], { wall: "#f2efe6", brick: false, windows: "none" }],
+      // Barracks
+      [
+        [[9495.3, 3571]],
+        { wall: "#e9e6ec", brick: false, windows: "none", roof: "#a85f48" },
+      ],
+      // Station
+      [
+        [
+          [8553.6, 3872.9],
+          [8550.3, 3853.8],
+          [8552.9, 3880.7],
+        ],
+        { wall: "#e2b45c", brick: false, windows: "none", roof: "#b5694c" },
+      ],
+      // Pools
+      [
+        [
+          [10038.7, 4112.2],
+          [10036.4, 4117.5],
+        ],
+        {
+          wall: "#eeeeea",
+          brick: false,
+          windows: "none",
+          flat: true,
+          roof: "#e3e4e1",
+          school: SOLAR,
+        },
+      ],
+      [
+        [
+          [10034.8, 4140.8],
+          [10051.3, 4137.9],
+        ],
+        {
+          wall: "#eeeeea",
+          brick: false,
+          windows: "none",
+          flat: true,
+          roof: "#dcdeda",
+          school: SOLAR,
+        },
+      ],
+      [
+        [
+          [10010.2, 4106.2],
+          [9998.4, 4157.9],
+          [10014, 4134.2],
+          [10065.9, 4141.2],
+          [10024.5, 4138.2],
+          [10066.3, 4107.2],
+          [9992.1, 4112.8],
+          [10017.3, 4125.5],
+          [9992.6, 4141.4],
+          [10018.3, 4139.9],
+          [10014.5, 4150.2],
+          [10005.5, 4162.3],
+          [10001.2, 4133.2],
+          [9983.9, 4158.4],
+          [9999.9, 4160.3],
+        ],
+        { wall: "#eeeeea", brick: false, flat: true, roof: "#e3e4e1" },
+      ],
+      [[[10002, 4190.2]], { wall: "#e9dfcb", brick: false, roof: "#a8453c" }],
+      // Hospital
+      [
+        [
+          [9194.6, 3523.6],
+          [9220.3, 3525.6],
+          [9276.1, 3561.3],
+          [9222.5, 3502.5],
+          [9220.6, 3493.2],
+          [9209.7, 3511.5],
+          [9221.1, 3542.5],
+          [9170.2, 3527.1],
+          [9231.8, 3520.8],
+          [9223.5, 3567.9],
+          [9224.9, 3578.3],
+        ],
+        {
+          wall: "#dd9f82",
+          brick: false,
+          windows: "none",
+          flat: true,
+          roof: "#b9beb8",
+        },
+      ],
+      [
+        [[9233.9, 3576.6]],
+        {
+          wall: "#e8cfa8",
+          brick: false,
+          windows: "none",
+          flat: true,
+          roof: "#b06a50",
+        },
+      ],
+      [
+        [[9296.1, 3585.2]],
+        { wall: "#e8cfa8", brick: false, windows: "none", roof: "#b06a50" },
+      ],
+      [
+        [[9235.4, 3491.3]],
+        {
+          wall: "#eeeeea",
+          brick: false,
+          windows: "none",
+          flat: true,
+          roof: "#f1f1ed",
+        },
+      ],
+      // McDonald's
+      [
+        [[9863, 4238]],
+        {
+          wall: "#6a665f",
+          brick: false,
+          windows: "none",
+          flat: true,
+          roof: "#d9d6cc",
+        },
+      ],
+      // B-Petrol
+      [
+        [[7427.8, 5199.2]],
+        {
+          wall: "#d9dad5",
+          brick: false,
+          windows: "none",
+          flat: true,
+          roof: "#a3a5a1",
+        },
+      ],
+    ] as [Point[], Style][]
+  ).flatMap(([points, style]) => points.map((p): [Point, Style] => [p, style])),
   // Castelnuovo: Santa Margherita with its bell tower
   [[12832, 1008], { wall: "#f3d596", windows: "church" }],
   [[12844.9, 1002], { wall: "#b98f72", skip: true }],

@@ -3,6 +3,9 @@ import type { Point } from "./geo";
 import { front, gable } from "./landmarks";
 import type { V3 } from "./mesh";
 import { BRONZE, Prop } from "./monuments";
+import { retouchRailway } from "./railway";
+import { addAsolaServices, retouchServices } from "./asola-services";
+import { addAsolaSites, FORECOURT_PAVING } from "./asola-sites";
 import type { Navigation } from "./navigation";
 import type { Signs } from "./shops";
 import { outward, type At } from "./street";
@@ -13,15 +16,21 @@ import type { WorldData } from "./types";
 /** Named by the municipality or OpenStreetMap; put on the map by hand. */
 export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Piazza XX Settembre", 9362, 3814, "monument"],
-  ["Cattedrale di Sant'Andrea", 9368, 3764, "place_of_worship"],
+  ["Cattedrale di Sant'Andrea", 9362, 3791, "place_of_worship"],
   ["Fontana di Ercole", 9361, 3832, "monument"],
   ["Monte dei Pegni e Museo Bellini", 9321, 3758, "monument"],
   ["Monumento a Garibaldi", 9483, 3612, "monument"],
-  ["Ospedale di Asola", 9223, 3534, "service"],
+  ["Ospedale di Asola", 9230, 3607, "service"],
   ["Stazione di Asola", 8544, 3871, "monument"],
   ["Autostazione di Asola", 9112, 3541, "monument"],
   ["Centro Sportivo Schiantarelli", 10022, 4130, "monument"],
   ["Istituto Falcone", 10002, 3245, "service"],
+  ["Ex Scuola Media di Asola", 9623, 3767, "monument"],
+  ["Palazzina Liberty di Via Libertà", 9595, 3813, "monument"],
+  ["Caserma dei Carabinieri di Asola", 9478, 3597, "service"],
+  ["Acquedotto di Asola", 9379, 3421, "monument"],
+  ["Torre dell'Acquedotto di Asola", 8376, 3657, "monument"],
+  ["Torre dell'Acquedotto di Castelnuovo", 12927, 692, "monument"],
 ];
 /** Told apart from those of the other towns, or known by a better name. */
 const NAMES: Record<string, string> = {
@@ -46,6 +55,9 @@ const REPEATED = new Set([
 
 /** Corrections to the survey of Asola. */
 export function retouchAsola(asola: WorldData) {
+  retouchRailway(asola);
+  retouchServices(asola);
+  asola.features.push(FORECOURT_PAVING);
   asola.places = asola.places
     .filter((p) => !REPEATED.has(p.name))
     .map((p) => ({
@@ -223,13 +235,38 @@ function cathedral(at: At) {
   const nave = wall([9344, 3775.9], [9341.9, 3760.9]);
   order(nave, 0, 22.9, [0.65, nave.length - 0.65]);
   oculus(nave, nave.length / 2, 15.5, 1.7);
-  nave.slab(
-    [nave.length / 2 - 1.8, nave.length / 2 + 1.8, 0, 6],
-    0.35,
-    STONE,
-    "plain",
-  );
-  nave.opening("woodDoor", nave.length / 2, 0, 2.8, 5.4, 0, 0.4);
+  const middle = nave.length / 2,
+    porch = facingWall(nave, middle);
+  for (const [r, z, color] of [
+    [1.75, 0.16, STONE],
+    [1.45, 0.2, "#d8c39f"],
+  ] as const)
+    porch.slab(
+      [
+        [-r, 0],
+        [r, 0],
+        [r, 4.6],
+        [r * 0.6, 5.5 + r * 0.4],
+        [0, 6 + r * 0.6],
+        [-r * 0.6, 5.5 + r * 0.4],
+        [-r, 4.6],
+      ],
+      0,
+      z,
+      color,
+    );
+  nave.slab([middle - 1.2, middle + 1.2, 0, 4.2], 0.26, STONE);
+  nave.opening("woodDoor", middle, 0.3, 1.9, 3.6, 0, 0.3);
+  for (let i = 0; i < 3; i++)
+    porch.box(
+      0,
+      -0.4,
+      0.3 + i * 0.15,
+      3.6 + i * 0.6,
+      0.7 - i * 0.1,
+      0.8 + i * 0.3,
+      "#cfc9bb",
+    );
   for (const [a, b, h] of [
     [[9345.1, 3783.6], [9344, 3775.9], 17.4],
     [[9341.9, 3760.9], [9340.8, 3753.4], 16.5],
@@ -237,6 +274,29 @@ function cathedral(at: At) {
     const aisle = wall(a, b);
     order(aisle, 0, h, [0.65, aisle.length - 0.65]);
     oculus(aisle, aisle.length / 2, 10, 1);
+  }
+
+  // North side, over the lane.
+  for (const [a, b, from, top] of [
+    [[9340.8, 3753.4], [9366.7, 3750.5], 0, 16.7],
+    [[9341.9, 3760.9], [9367.7, 3757.8], 16.7, 22.9],
+    [[9367.7, 3757.8], [9366.3, 3747.3], 0, 22.9],
+    [[9366.3, 3747.3], [9378.6, 3745.4], 0, 22.9],
+  ] as [Point, Point, number, number][]) {
+    const side = wall(a, b),
+      n = Math.max(1, Math.round((side.length - 1.3) / 8));
+    const at = (i: number) => 0.65 + ((side.length - 1.3) * i) / n;
+    order(
+      side,
+      from,
+      top,
+      Array.from({ length: n + 1 }, (_, i) => at(i)),
+      0.2,
+    );
+    if (n < 2) continue;
+    for (let i = 0; i < n; i++)
+      if (from) lancet(side, at(i + 0.5), 19, 1.7, 0.7);
+      else oculus(side, at(i + 0.5), 10, 0.9);
   }
 }
 
@@ -720,6 +780,12 @@ function santaMargherita(at: At) {
     );
     side.bar([1.7, 23, 1.7], [1.7, 24.3, 1.7], 0.18, 0.05, STONE, 6);
   }
+}
+
+/** What needs the survey at hand, or paints on the ground. */
+export function addAsolaWorks(works: Parameters<typeof addAsolaServices>[0]) {
+  addAsolaSites(works);
+  addAsolaServices(works);
 }
 
 export function addAsola(at: At, nav: Navigation, signs: Signs) {

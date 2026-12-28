@@ -88,7 +88,7 @@ function fascia(at: At, line: Point[], inside: Point, color: string) {
   }
 }
 
-function guardrail(at: At, nav: Navigation, a: Point, b: Point) {
+export function guardrail(at: At, nav: Navigation, a: Point, b: Point) {
   for (const [p, q] of [
     [a, b],
     [b, a],
