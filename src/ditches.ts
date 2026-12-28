@@ -2,18 +2,40 @@ import type { Point } from "./geo";
 import type { WorldData } from "./types";
 
 /** Width of the water in a ditch between a field and the road. */
-export const DITCH = 1.1;
+export const DITCH = 1.5;
+/** Depth of the water in ditches, less than in canals. */
+export const SHALLOW = 0.35;
 
 /** Width of a watercourse known only by its line. */
 export const waterWidth = (waterway: string) =>
   ({ river: 9, stream: 4.5, roadside: DITCH })[waterway] ?? 1.6;
 
-/** Adds the ditches drawn along the fields by `npm run ditches`. */
-export function addDitches(data: WorldData, lines: Point[][]) {
-  data.features.push({
-    id: "roadside-ditches",
-    kind: "waterway",
-    tags: { waterway: "roadside" },
-    lines,
-  });
+/** Made by `npm run ditches`, so that all water joins up. */
+export type Ditches = {
+  /** Water between surveyed canals that nearly touch. */
+  links: Point[][];
+  /** Surveyed ditches, without those that repeat a canal. */
+  streams: { id: string; tags: Record<string, string>; lines: Point[][] }[];
+  /** Ditches between fields and roads, which are not surveyed. */
+  roadside: Point[][];
+};
+
+/** Puts these in place of the ditches of the survey. */
+export function addDitches(data: WorldData, ditches: Ditches) {
+  data.features = data.features.filter((f) => f.kind !== "waterway");
+  data.features.push(
+    {
+      id: "canal-links",
+      kind: "water",
+      tags: {},
+      polygons: ditches.links.map((ring) => [ring]),
+    },
+    ...ditches.streams.map((f) => ({ ...f, kind: "waterway" as const })),
+    {
+      id: "roadside-ditches",
+      kind: "waterway",
+      tags: { waterway: "roadside" },
+      lines: ditches.roadside,
+    },
+  );
 }

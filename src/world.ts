@@ -6,7 +6,7 @@ import {
   type Layer,
   type Layers,
 } from "./buildings";
-import { DITCH, waterWidth } from "./ditches";
+import { DITCH, SHALLOW, waterWidth } from "./ditches";
 import { decks } from "./bridges";
 import { addCemetery, inFrontOfCemetery, nearCemetery } from "./cemetery";
 import {
@@ -214,7 +214,7 @@ function createSky() {
   return { group, range, clouds, night, paint };
 }
 
-/** Depth of canals, from the top of the bank to the water. */
+const WATER = "#5f8a84";
 /** A point in the castle moat, which is covered in water lilies. */
 const MOAT: Point = [690, -121];
 /** How far one sees with the simple graphics, where the haze closes in. */
@@ -258,7 +258,6 @@ export function createWorld(
     earth = textures.grass(),
     cobble = textures.cobbles();
   const land = layer(earth, 13),
-    water = layer(earth, 9),
     channels = createChannels(earth),
     paths = layer(earth, 5),
     lanes = layer(tarmac, 9),
@@ -434,6 +433,7 @@ export function createWorld(
     },
     raise,
   );
+  const watersNear = indexWaters();
   for (const f of data.features) {
     if (f.kind === "building" || f.kind === "wall") {
       const first = (f.polygons?.[0]?.[0] ?? f.lines?.[0])?.[0];
@@ -444,7 +444,7 @@ export function createWorld(
       const width = waterWidth(f.tags.waterway);
       for (const line of f.lines ?? []) {
         land.ribbon(line, width + (width === DITCH ? 1.2 : 1.8), "#71864a");
-        water.ribbon(line, width, "#5f8a84");
+        digDitch(line, width);
       }
     } else if (f.kind === "water") digCanal(f);
   }
@@ -466,17 +466,7 @@ export function createWorld(
   const boards = signs.build();
   boards.traverse((o) => (o.userData.breakable = true));
   scene.add(boards);
-  for (const b of [
-    land,
-    water,
-    channels,
-    paths,
-    lanes,
-    stone,
-    asphalt,
-    kerbs,
-    marks,
-  ])
+  for (const b of [land, channels, paths, lanes, stone, asphalt, kerbs, marks])
     b.finish();
   const solid = new THREE.Mesh(
     ground.build(1),
@@ -520,6 +510,66 @@ export function createWorld(
   covered.renderOrder = -21;
   covered.matrixAutoUpdate = false;
   scene.add(covered);
+
+  /** Finds the water within a few metres, other than `own`. */
+  function indexWaters() {
+    type Water = { own: unknown; depth: number; has: (p: Point) => boolean };
+    const SIZE = 16;
+    const cells = new Map<string, Water[]>();
+    /** Files it under the cells along its edges, where the banks are. */
+    const add = (line: Point[], water: Water) => {
+      const seen = new Set<string>();
+      for (let i = 1; i < line.length; i++) {
+        const [a, b] = [line[i - 1], line[i]];
+        const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8) || 1;
+        for (let k = 0; k <= n; k++)
+          for (const dx of [-6, 6])
+            for (const dz of [-6, 6])
+              seen.add(
+                `${Math.floor((a[0] + ((b[0] - a[0]) * k) / n + dx) / SIZE)},${Math.floor((a[1] + ((b[1] - a[1]) * k) / n + dz) / SIZE)}`,
+              );
+      }
+      for (const key of seen) {
+        const cell = cells.get(key);
+        if (cell) cell.push(water);
+        else cells.set(key, [water]);
+      }
+    };
+    for (const f of data.features) {
+      if (f.kind === "water")
+        for (const polygon of f.polygons ?? []) {
+          const [ring] = polygon;
+          const [xs, zs] = [0, 1].map((k) => ring.map((p) => p[k]));
+          const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+          const [z0, z1] = [Math.min(...zs), Math.max(...zs)];
+          add(ring, {
+            own: polygon,
+            depth: WATERLINE,
+            has: ([x, z]) =>
+              x >= x0 &&
+              x <= x1 &&
+              z >= z0 &&
+              z <= z1 &&
+              pointInPolygon([x, z], polygon),
+          });
+        }
+      if (f.kind !== "waterway") continue;
+      const half = waterWidth(f.tags.waterway) / 2;
+      for (const line of f.lines ?? [])
+        for (let i = 1; i < line.length; i++) {
+          const piece = [line[i - 1], line[i]];
+          add(piece, {
+            own: line,
+            depth: SHALLOW,
+            has: (p) => nearestOnLine(p, piece).distance < half,
+          });
+        }
+    }
+    return (p: Point, own: unknown) =>
+      (
+        cells.get(`${Math.floor(p[0] / SIZE)},${Math.floor(p[1] / SIZE)}`) ?? []
+      ).filter((w) => w.own !== own);
+  }
 
   /** Water below its banks, seen through a hole the stencil cuts in the ground. */
   function createChannels(map: THREE.Texture) {
@@ -579,28 +629,106 @@ export function createWorld(
     for (const polygon of f.polygons ?? []) {
       const moat = pointInPolygon(MOAT, polygon);
       channels.holes.cap(polygon, 0, "#fff");
-      channels.surface.cap(polygon, 0, moat ? "#4c6a50" : "#5f8a84");
-      for (const ring of polygon)
-        for (let i = 1; i < ring.length; i++) {
-          const [a, b] = [ring[i - 1], ring[i]];
-          const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5) || 1;
-          const at = (k: number): Point => [
-            a[0] + ((b[0] - a[0]) * k) / n,
-            a[1] + ((b[1] - a[1]) * k) / n,
-          ];
-          for (let k = 0; k < n; k++) {
-            const [s, e] = [at(k), at(k + 1)];
-            const [g, h] = [soil(s), soil(e)];
-            channels.banks.quad(
-              [s[0], g - WATERLINE - 0.1, s[1]],
-              [e[0], h - WATERLINE - 0.1, e[1]],
-              [e[0], h, e[1]],
-              [s[0], g, s[1]],
-              "#7f8a55",
-            );
-          }
-        }
+      channels.surface.cap(polygon, 0, moat ? "#4c6a50" : WATER);
+      for (const ring of polygon) {
+        // Water is on the left of outlines that turn this way.
+        const inside = (ring === polygon[0]) === signedArea(ring) > 0;
+        addBank(inside ? ring : [...ring].reverse(), polygon, WATERLINE);
+      }
       if (moat) growLilies(polygon[0]);
+    }
+  }
+
+  function digDitch(line: Point[], width: number) {
+    const course = line.filter(
+      (p, i) =>
+        !i || Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) > 0.05,
+    );
+    if (course.length < 2) return;
+    const sides = course.map((p, i): [Point, Point] => {
+      const [a, b] = [
+        course[Math.max(0, i - 1)],
+        course[Math.min(course.length - 1, i + 1)],
+      ];
+      const unit = (s: Point, e: Point): Point => {
+        const l = Math.hypot(e[0] - s[0], e[1] - s[1]) || 1;
+        return [(e[0] - s[0]) / l, (e[1] - s[1]) / l];
+      };
+      const before = unit(i ? a : p, i ? p : b),
+        after = unit(i < course.length - 1 ? p : a, b);
+      const x = before[0] + after[0],
+        z = before[1] + after[1];
+      // Corners stick out further, up to a point.
+      const reach = width / Math.max(x * x + z * z, 1);
+      return [
+        [p[0] - z * reach, p[1] + x * reach],
+        [p[0] + z * reach, p[1] - x * reach],
+      ];
+    });
+    for (let i = 1; i < sides.length; i++) {
+      const [[a, b], [d, c]] = [sides[i - 1], sides[i]];
+      for (const [builder, y] of [
+        [channels.holes, 0],
+        [channels.surface, WATERLINE - SHALLOW],
+      ] as const)
+        builder.quad(
+          [a[0], y, a[1]],
+          [d[0], y, d[1]],
+          [c[0], y, c[1]],
+          [b[0], y, b[1]],
+          WATER,
+        );
+    }
+    const left = sides.map((s) => s[0]),
+      right = sides.map((s) => s[1]);
+    addBank([...right, ...left.reverse(), right[0]], line, SHALLOW);
+  }
+
+  /** Bank around some water, open where it meets other water. */
+  function addBank(ring: Point[], own: unknown, depth: number) {
+    for (let i = 1; i < ring.length; i++) {
+      const [a, b] = [ring[i - 1], ring[i]];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (length < 0.01) continue;
+      const out: Point = [
+        ((b[1] - a[1]) / length) * 0.12,
+        ((a[0] - b[0]) / length) * 0.12,
+      ];
+      const at = (d: number): Point => [
+        a[0] + ((b[0] - a[0]) * d) / length,
+        a[1] + ((b[1] - a[1]) * d) / length,
+      ];
+      const n = Math.ceil(length / 5);
+      for (let k = 0; k < n; k++) {
+        const [from, to] = [(k * length) / n, ((k + 1) * length) / n];
+        const others = watersNear(at((from + to) / 2), own);
+        const parts = others.length ? Math.ceil((to - from) / 0.4) : 1;
+        /** Level of the water across each part, if there is any. */
+        const levels = Array.from({ length: parts }, (_, j) => {
+          const [x, z] = at(from + ((to - from) * (j + 0.5)) / parts);
+          const beyond: Point = [x + out[0], z + out[1]];
+          return Math.max(
+            0,
+            ...others.filter((w) => w.has(beyond)).map((w) => w.depth),
+          );
+        });
+        for (let j = 0, next = 0; j < parts; j = next) {
+          while (next < parts && levels[next] === levels[j]) next++;
+          // Shallow water falls into the deeper one.
+          if (levels[j] >= depth) continue;
+          const [s, e] = [j, next].map((v) =>
+            at(from + ((to - from) * v) / parts),
+          );
+          const [g, h] = [soil(s), soil(e)];
+          channels.banks.quad(
+            [s[0], g - depth - 0.1, s[1]],
+            [e[0], h - depth - 0.1, e[1]],
+            [e[0], h - levels[j], e[1]],
+            [s[0], g - levels[j], s[1]],
+            levels[j] ? WATER : "#7f8a55",
+          );
+        }
+      }
     }
   }
 

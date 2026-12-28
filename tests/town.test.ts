@@ -38,7 +38,7 @@ import { STATION, Traffic } from "../src/traffic";
 import { Plots } from "../src/plots";
 import { arrival, busLines, stopNear } from "../src/bus";
 import { BREDA, HEDGES } from "../src/parks";
-import { addDitches } from "../src/ditches";
+import { addDitches, type Ditches } from "../src/ditches";
 import { GEESE, POND } from "../src/geese";
 import { bodyPoints } from "../src/driving";
 import { Vehicle } from "../src/vehicles";
@@ -681,22 +681,64 @@ test("the houses by the cannon have a garden and the cannon stands on a kerb", (
   assert.ok(nav.move([221, 366], 5.2, 0)[0] > 226, "one can step onto it");
 });
 
-test("ditches run beside the fields, never across a road", () => {
+test("ditches run on one side of the road and join up", () => {
   const data = gambara();
   const nav = new Navigation(data);
-  const lines: Point[][] = JSON.parse(
+  const ditches: Ditches = JSON.parse(
     readFileSync("public/data/ditches.json", "utf8"),
   );
-  addDitches(data, lines);
+  addDitches(data, ditches);
   const wet = new Navigation(data);
-  assert.ok(lines.length > 500);
-  for (const line of lines)
-    for (let i = 1; i < line.length; i++) {
-      const [a, b] = [line[i - 1], line[i]];
-      const p: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      assert.ok(nav.roadClearance(p) > 0.5, `ditch on the road at ${p}`);
-      assert.ok(wet.inDitch(p) && wet.isFree(p), `cannot be crossed at ${p}`);
-    }
+  assert.ok(ditches.roadside.length > 300);
+  const canals = data.features
+    .filter((f) => f.kind === "water")
+    .flatMap((f) => f.polygons!);
+  const middles = (lines: Point[][]) =>
+    lines.flatMap((line) =>
+      line.slice(1).map((b, i): [Point, Point[]] => {
+        const a = line[i];
+        return [
+          [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+          [a, b],
+        ];
+      }),
+    );
+  const all = middles(ditches.roadside);
+  let along = 0;
+  for (const [p, [a, b]] of all) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // Water goes on in a pipe under roads and entrances.
+    const culvert = nav.roadClearance(p) <= 0.5 || nav.paved(p);
+    if (!culvert && !nav.wet(p))
+      assert.ok(
+        wet.inDitch(p) && wet.isFree(p, 0.45, true),
+        `cannot be crossed at ${p}`,
+      );
+    if (nav.roadClearance(p) < 0) assert.ok(!wet.inDitch(p), `on road ${p}`);
+    if (length < 20) continue;
+    along++;
+    const [x, z] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    const twin = all.some(
+      ([q, [c, d]]) =>
+        Math.hypot(q[0] - p[0], q[1] - p[1]) < 11 &&
+        q !== p &&
+        Math.abs((d[0] - c[0]) * x + (d[1] - c[1]) * z) >
+          0.9 * Math.hypot(d[0] - c[0], d[1] - c[1]) &&
+        Math.abs((q[0] - p[0]) * z - (q[1] - p[1]) * x) > 2,
+    );
+    assert.ok(!twin, `two ditches side by side at ${p}`);
+  }
+  assert.ok(along > 500);
+  // Surveyed lines no longer repeat the canals.
+  for (const [p] of middles(ditches.streams.flatMap((f) => f.lines)))
+    assert.ok(
+      !canals.some(
+        (polygon) =>
+          pointInPolygon(p, polygon) &&
+          nearestOnLine(p, polygon[0]).distance > 1,
+      ),
+      `ditch drawn over a canal at ${p}`,
+    );
 });
 
 test("the geese have grass to walk on, across from the Madonna della Neve", () => {

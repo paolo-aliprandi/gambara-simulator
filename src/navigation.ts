@@ -239,8 +239,12 @@ export class Navigation {
   }
   /** In the water of a ditch, which is shallow enough to walk through. */
   inDitch(p: Point): boolean {
-    return this.at(this.ditches, p).some(
-      ({ line, half }) => nearestOnLine(p, line).distance < half,
+    return (
+      this.at(this.ditches, p).some(
+        ({ line, half }) => nearestOnLine(p, line).distance < half,
+      ) &&
+      this.roadClearance(p) > 0.3 &&
+      !PAVED.has(this.groundAt(p))
     );
   }
   segmentsNear(p: Point): readonly Segment[] {

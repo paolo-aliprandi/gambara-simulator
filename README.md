@@ -38,7 +38,7 @@ Compila il gioco e lo pubblica su Cloudflare Pages, nel progetto `gambara-simula
 
 ## Dati
 
-I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) servono anche gli estratti regionali in `data/`, che non sono inclusi per dimensione. I fossi tra campi e strade (`ditches.json`) non sono rilevati ma calcolati: `npm run ditches` li ridisegna dopo una modifica alle strade o ai terreni.
+I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) servono anche gli estratti regionali in `data/`, che non sono inclusi per dimensione. `npm run ditches` ricompone la rete dei fossi (`ditches.json`) dopo una modifica alle strade o ai terreni: raccorda i canali rilevati, toglie i fossi OSM che li ripetono e ne aggiunge uno, calcolato e non rilevato, su un lato delle strade tra i campi.
 
 - Mappa © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licenza [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Il database derivato in `public/data/` è distribuito con la stessa licenza.
 - Orario ferroviario programmato: [Open Data di Regione Lombardia](https://www.dati.lombardia.it/d/4z9q-hrcb), CC0, letto dal browser quando si è vicini alla stazione. Non contiene i ritardi.

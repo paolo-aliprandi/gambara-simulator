@@ -16,7 +16,7 @@ import { feast, gameClock, isMarketDay, isMassTime } from "./calendar";
 import { Crowd, spotsAround, type Gathering } from "./crowd";
 import { angleDelta, bodyPoints, direction, drive } from "./driving";
 import { Damage, Effects } from "./damage";
-import { addDitches } from "./ditches";
+import { addDitches, SHALLOW } from "./ditches";
 import { assemble, GROUPS } from "./towns";
 import { fly, Helicopter } from "./helicopter";
 import { CANNON_HEADING, Shots } from "./cannon";
@@ -1735,7 +1735,10 @@ async function boot() {
     swimming = wet;
     // Up to the shoulders, and lower when out of breath.
     const deep = WATERLINE + 0.78 + 0.1 * Math.max(0, 4 - breath);
-    dip += ((wet ? deep : 0) - dip) * (1 - Math.exp(-9 * dt));
+    // Ditches only reach to the knees.
+    const wading = !height && !cycling && nav.inDitch(position);
+    const sunk = wet ? deep : wading ? SHALLOW + 0.15 : 0;
+    dip += (sunk - dip) * (1 - Math.exp(-9 * dt));
     avatar.group.position.set(
       position[0],
       bed(position) + kerbStep + height - dip,
