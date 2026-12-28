@@ -1,5 +1,7 @@
+import type { Scene } from "three";
 import { Wall } from "./buildings";
 import type { Point } from "./geo";
+import { addDairy } from "./dairy";
 import { addDepot } from "./depot";
 import { front, gable } from "./landmarks";
 import { punto } from "./kiosks";
@@ -29,6 +31,7 @@ const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Scuola Primaria di Fiesse", 2158, 2608, "service"],
   ["Poste Italiane di Fiesse", 2282, 2588, "post"],
   ["Deposito corriere di Fiesse", 2952, 2768, "monument"],
+  ["Caseificio Scala", 2446, 1868, "company"],
   ["Biblioteca di Fiesse", 2165, 2655, "service"],
   ["Campo sportivo di Fiesse", 2131, 2740, "monument"],
   ["Isola ecologica di Fiesse", 2441, 2047, "monument"],
@@ -333,7 +336,7 @@ function townHall(at: At, signs: Signs) {
 }
 
 /** What everybody in Fiesse would recognise, modelled by hand. */
-export function addFiesse(at: At, nav: Navigation, signs: Signs) {
+export function addFiesse(scene: Scene, at: At, nav: Navigation, signs: Signs) {
   sanLorenzo(at, signs);
   campanile(at);
   sanRocco(at);
@@ -344,5 +347,6 @@ export function addFiesse(at: At, nav: Navigation, signs: Signs) {
   stone([5008.4, 2655.4], 0, at, nav);
   stone([3010.6, 5464], 0, at, nav);
   addDepot(at, nav, signs);
+  addDairy(scene, at, nav);
   punto([2171.9, 2693.5], 0, at, nav, signs);
 }

@@ -462,3 +462,92 @@ export function cellUv(cell: Cell, shutter: number): [V2, V2, V2, V2] {
     [x0, y1],
   ];
 }
+
+/** Share of the height of the sheet below taken by the rind. */
+export const RIND = 0.4;
+/** A wheel of Grana Padano: the dotted rind, and a face with the mark. */
+export const grana = () =>
+  texture(
+    2048,
+    1024,
+    (ctx) => {
+      const high = 1024 * RIND;
+      ctx.fillStyle = "#e0ae52";
+      ctx.fillRect(0, 0, 2048, 1024);
+      for (let i = 0; i < 5000; i++) {
+        ctx.fillStyle = noise(i, 1) > 0.5 ? "#e9bd66" : "#d29f45";
+        ctx.fillRect(noise(i, 2) * 2048, noise(i, 3) * 1024, 7, 4);
+      }
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const ink = "#7d5220";
+      const mark = (x: number, y: number, s: number) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(s, s);
+        ctx.fillStyle = "#edc46c";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        for (const [px, py] of [
+          [0, -100],
+          [62, -38],
+          [62, 38],
+          [0, 100],
+          [-62, 38],
+          [-62, -38],
+        ])
+          ctx.lineTo(px, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ink;
+        ctx.font = "bold 38px system-ui, sans-serif";
+        ctx.fillText("G", 0, -56);
+        ctx.fillText("P", 0, 60);
+        ctx.font = "bold 29px system-ui, sans-serif";
+        ctx.fillText("GRANA", 0, -15, 108);
+        ctx.fillText("PADANO", 0, 17, 108);
+        ctx.restore();
+      };
+      ctx.fillStyle = ink;
+      ctx.font = "bold 25px system-ui, sans-serif";
+      for (let row = 0; row < 8; row++)
+        for (let k = 0; k < 8; k++)
+          ctx.fillText(
+            "GRANA  PADANO",
+            128 + k * 256 + (row % 2) * 128,
+            28 + row * 50,
+          );
+      for (let k = 0; k < 4; k++) mark(256 + k * 512, high / 2, 1.5);
+      // The face, half the sheet high.
+      ctx.strokeStyle = "#c08c38";
+      ctx.lineWidth = 5;
+      for (const r of [222, 205]) {
+        ctx.beginPath();
+        ctx.arc(256, 768, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      mark(256, 768, 1.75);
+    },
+    false,
+  );
+
+/** Words painted straight on a wall, ten times as wide as high. */
+export const painted = (text: string, ink: string) => {
+  const map = texture(
+    1280,
+    128,
+    (ctx) => {
+      ctx.fillStyle = ink;
+      ctx.font = "600 122px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 640, 70, 1270);
+    },
+    false,
+  );
+  map.magFilter = THREE.LinearFilter;
+  return map;
+};

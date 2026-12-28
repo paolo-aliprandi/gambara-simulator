@@ -404,7 +404,7 @@ export function createWorld(
   addShops(fronts, layersAt, elevation, signs);
   addMonuments(layersAt, nav, signs);
   addMortars(layersAt, nav);
-  addFiesse(layersAt, nav, signs);
+  addFiesse(scene, layersAt, nav, signs);
   addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);
   const paving = { asphalt: kerbs, marks };

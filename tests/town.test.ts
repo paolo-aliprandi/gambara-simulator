@@ -13,6 +13,7 @@ import {
 import { Navigation } from "../src/navigation";
 import { MeshBuilder } from "../src/mesh";
 import { landmarkStyle } from "../src/landmarks";
+import { WHEEL } from "../src/dairy";
 import { DEPOT_BUSES } from "../src/depot";
 import { assemble } from "../src/fiesse";
 import { SHRINES } from "../src/monuments";
@@ -824,4 +825,15 @@ test("both towns have a post office with a free doorstep", () => {
     posts.map((f) => f.place.name),
     ["Poste Italiane", "Poste Italiane di Fiesse"],
   );
+});
+
+test("the dairy's giant wheel is solid and can be reached through the gate", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  nav.addObstacle(WHEEL, 1.6);
+  const yard = nav.move([2450, 1864], -12, 0, 0.3);
+  assert.ok(yard[0] < 2439, `stopped at ${yard}`);
+  const wheel = nav.move([2433, WHEEL[1]], 12, 0, 0.3);
+  assert.ok(wheel[0] < WHEEL[0] - 1.6, `went to ${wheel}`);
 });

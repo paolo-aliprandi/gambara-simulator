@@ -502,7 +502,7 @@ function pitchedRoof(
 }
 
 /** Flat walls and a hipped cap, for towers and tiny volumes. */
-function hippedRoof(
+export function hippedRoof(
   ring: Point[],
   height: number,
   base: number,

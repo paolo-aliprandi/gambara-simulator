@@ -42,6 +42,6 @@ I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) s
 - Database topografico e altri dati territoriali di [Regione Lombardia](https://www.geoportale.regione.lombardia.it/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), rielaborati.
 - Meteo di [Open-Meteo.com](https://open-meteo.com/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), richiesto solo in modalità naturale.
 
-Fiesse e Cadimarco (`fiesse.json`) vengono importati a parte e uniti a Gambara all'avvio, in `src/fiesse.ts`. Chiese, municipio e monumento ai caduti sono modellati a mano su fotografie e descrizioni pubbliche.
+Fiesse e Cadimarco (`fiesse.json`) vengono importati a parte e uniti a Gambara all'avvio, in `src/fiesse.ts`. Chiese, municipio, monumento ai caduti e Caseificio Scala sono modellati a mano su fotografie e descrizioni pubbliche.
 
 Progetto amatoriale: edifici e insegne sono ricostruzioni semplificate. Nomi e marchi appartengono ai rispettivi proprietari.

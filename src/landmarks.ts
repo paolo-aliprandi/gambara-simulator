@@ -242,6 +242,8 @@ const STYLES: [Point, Style][] = [
   [[1974.9, 2408.4], { wall: "#b98a6b", skip: true }],
   [[2438, 2133], { wall: "#f1efe8", windows: "none" }],
   [[2435, 2123], { wall: "#efe6cf", windows: "none" }],
+  // Caseificio Scala, see dairy.ts
+  [[2428.5, 1849], { wall: "#efd58a", skip: true }],
   ...SEEN.map(([x, z, wall, shutter, brick = false]): [Point, Style] => [
     [x, z],
     // The castle is surveyed as a farm building.
