@@ -16,7 +16,7 @@ import { Crowd, spotsAround, type Gathering } from "./crowd";
 import { angleDelta, bodyPoints, direction, drive } from "./driving";
 import { Damage, Effects } from "./damage";
 import { addDitches } from "./ditches";
-import { assemble } from "./fiesse";
+import { assemble, GROUPS } from "./towns";
 import { fly, Helicopter } from "./helicopter";
 import { CANNON_HEADING, Shots } from "./cannon";
 import { createMarket, SQUARE } from "./market";
@@ -127,15 +127,18 @@ type Delivery = { reward: number; bonus: number; timeLeft: number };
 type Goal = Place & { delivery: Delivery | null };
 
 async function boot() {
-  const [response, neighbour, ditches] = await Promise.all(
-    ["world", "fiesse", "ditches"].map((name) =>
-      fetch(`${import.meta.env.BASE_URL}data/${name}.json`),
-    ),
+  const [gambara, fiesse, asola, ditches] = await Promise.all(
+    ["world", "fiesse", "asola", "ditches"].map(async (name) => {
+      const response = await fetch(
+        `${import.meta.env.BASE_URL}data/${name}.json`,
+      );
+      if (!response.ok)
+        throw new Error("Dati OSM non disponibili. Esegui npm run data.");
+      return response.json();
+    }),
   );
-  if (!response.ok || !neighbour.ok || !ditches.ok)
-    throw new Error("Dati OSM non disponibili. Esegui npm run data.");
-  const data = assemble(await response.json(), await neighbour.json());
-  addDitches(data, await ditches.json());
+  const data = assemble(gambara, fiesse, asola);
+  addDitches(data, ditches);
   loadTerrain(data.terrain);
   loadPavements(data.features);
   if (
@@ -655,7 +658,9 @@ async function boot() {
     const l = gap(a, b);
     const out: Point = [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
     return {
-      town: place.group === "Fiesse e Cadimarco" ? "Fiesse" : "Gambara",
+      town:
+        Object.entries(GROUPS).find(([, g]) => g === place.group)?.[0] ??
+        "Gambara",
       door: p,
       step: [p[0] + out[0], p[1] + out[1]] as Point,
       heading: Math.atan2(out[0], out[1]),
@@ -679,9 +684,10 @@ async function boot() {
     releasePointer();
     element("post-title").textContent = `Poste di ${office.town}`;
     postDialog.showModal();
-    // The way to the other town is the one people come in for.
-    for (const button of postDialog.querySelectorAll("button"))
-      if (button.dataset.town !== office.town) button.focus();
+    // The way to another town is the one people come in for.
+    [...postDialog.querySelectorAll("button")]
+      .find((button) => button.dataset.town !== office.town)
+      ?.focus();
   }
   function leaveOffice(town: string) {
     const office = offices.find((o) => o.town === town);
@@ -1072,7 +1078,7 @@ async function boot() {
   const { counts, fetchedAt } = data.metadata;
   const fetched = new Date(fetchedAt).toLocaleDateString("it-IT");
   element("data-info").textContent =
-    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json, e per Fiesse in data/fiesse.json, data/map-fiesse.osm.json e data/boundary-fiesse.osm.json.`;
+    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json, e per Fiesse in data/fiesse.json, data/map-fiesse.osm.json e data/boundary-fiesse.osm.json; per Asola in data/asola.json.`;
 
   // Full map
   const mapCanvas = element<HTMLCanvasElement>("map");
@@ -1117,8 +1123,9 @@ async function boot() {
     mapDialog.showModal();
     releasePointer();
     sizeMap();
-    view.center = [(minX + maxX) / 2, (minZ + maxZ) / 2];
-    view.scale = fitScale();
+    // The town around, or everything when there is somewhere to go.
+    view.center = goal ? [(minX + maxX) / 2, (minZ + maxZ) / 2] : [...position];
+    view.scale = fitScale() * (goal ? 1 : 2.5);
     destinations.value = "";
     drawMap();
   }

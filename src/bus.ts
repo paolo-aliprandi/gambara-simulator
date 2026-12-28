@@ -20,6 +20,13 @@ const FIESSE: Point[] = [
   [2187, 2578],
   [4981, 3915],
 ];
+/** From the road to Gambara to that for Mantova, along the edge of Asola. */
+const ASOLA: Point[] = [
+  [2560, 1488],
+  [2187, 2578],
+  [9317, 3466],
+  [10608, 3106],
+];
 
 /** One direction of the bus service along the main road. */
 export class Line {
@@ -78,7 +85,9 @@ export function busLines(graph: RoadGraph): Line[] {
     { through: GAMBARA, to: "Mantova" },
     { through: [...GAMBARA].reverse(), to: "Brescia" },
     { through: FIESSE, to: "Cadimarco" },
+    { through: ASOLA, to: "Asola" },
     { through: [...FIESSE].reverse(), to: "Gambara" },
+    { through: [...ASOLA].reverse(), to: "Gambara" },
   ].flatMap(({ through, to }) => {
     const ids = through
       .slice(1)

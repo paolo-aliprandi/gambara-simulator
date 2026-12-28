@@ -7,15 +7,13 @@ import { front, gable } from "./landmarks";
 import { punto } from "./kiosks";
 import { BRONZE, Prop, shrine } from "./monuments";
 import type { Navigation } from "./navigation";
-import { withPlaces, type Place } from "./places";
-import { retouch } from "./services";
 import type { Signs } from "./shops";
 import type { At } from "./street";
 import { elevation } from "./terrain";
 import type { WorldData } from "./types";
 
 /** Named by the municipality, the ANPI or OpenStreetMap; put on the map by hand. */
-const PLACES: [name: string, x: number, z: number, type: string][] = [
+export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Monumento ai Caduti di Fiesse", 2264.2, 2601.1, "monument"],
   ["Chiesa di San Rocco, Fiesse", 2433, 2140, "place_of_worship"],
   ["Santa Maria Maddalena, Cadimarco", 4886, 3183, "place_of_worship"],
@@ -44,46 +42,14 @@ const CEMETERY = [2978, 2805, 3050, 2885];
 const within = ([x, z]: Point, [w, n, e, s]: number[]) =>
   x > w && x < e && z > n && z < s;
 
-/** Gambara with its corrections, and the neighbouring Fiesse beside it. */
-export function assemble(gambara: WorldData, fiesse: WorldData): WorldData {
-  gambara.places = withPlaces(gambara.places);
-  retouch(gambara);
+/** Corrections to the survey of Fiesse. */
+export function retouchFiesse(fiesse: WorldData) {
   for (const f of fiesse.features) {
     if (HEIGHTS[f.id]) f.tags.height = HEIGHTS[f.id];
     const p = f.polygons?.[0][0][0];
     if (f.kind === "building" && p && within(p, CEMETERY))
       f.tags.cemetery = "yes";
   }
-  const both = <K extends "features" | "trees" | "lamps" | "pylons">(key: K) =>
-    [...gambara[key], ...fiesse[key]] as WorldData[K];
-  const counts = { ...gambara.metadata.counts };
-  for (const [kind, n] of Object.entries(fiesse.metadata.counts))
-    counts[kind] = (counts[kind] ?? 0) + n;
-  return {
-    boundary: fiesse.boundary,
-    home: gambara.boundary,
-    bounds: fiesse.bounds,
-    areaKm2: gambara.areaKm2 + fiesse.areaKm2,
-    terrain: fiesse.terrain,
-    features: both("features"),
-    trees: both("trees"),
-    lamps: both("lamps"),
-    pylons: both("pylons"),
-    places: [
-      ...gambara.places,
-      ...[
-        ...fiesse.places.map((p) =>
-          p.name === "Punto Acqua" ? { ...p, name: `${p.name} di Fiesse` } : p,
-        ),
-        ...PLACES.map(([name, x, z, type]) => ({
-          name,
-          point: [x, z] as Point,
-          type,
-        })),
-      ].map((p): Place => ({ ...p, group: "Fiesse e Cadimarco" })),
-    ],
-    metadata: { ...gambara.metadata, counts },
-  };
 }
 
 const CREAM = "#ead9b2",

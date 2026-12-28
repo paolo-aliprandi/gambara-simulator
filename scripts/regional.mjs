@@ -323,7 +323,7 @@ function relief(spots, bounds, roads, boundary, neighbour) {
 }
 
 /** Orthophoto at about 50 cm per pixel, read back by position in metres. */
-async function orthophoto({ bbox }) {
+async function orthophoto({ bbox }, boundary) {
   const TILE = 1000,
     metres = 111_320,
     k = metres * Math.cos((ORIGIN[1] * Math.PI) / 180);
@@ -335,6 +335,16 @@ async function orthophoto({ bbox }) {
     [x1, z0] = project(bbox[2], bbox[3]);
   for (let i = Math.floor(x0 / TILE); i * TILE < x1; i++)
     for (let j = Math.floor(z0 / TILE); j * TILE < z1; j++) {
+      const [w, e, n, s] = [i, i + 1, j, j + 1].map((v) => v * TILE);
+      const square = [
+        [
+          [w, n],
+          [e, n],
+          [e, s],
+          [w, s],
+        ],
+      ];
+      if (!clipping.intersection([square], boundary).length) continue;
       const box = [
         ORIGIN[0] + (i * TILE) / k,
         ORIGIN[1] - ((j + 1) * TILE) / metres,
@@ -490,7 +500,7 @@ export async function regional(boundary, osm, bounds, town) {
   const raw = {};
   for (const name of Object.keys(LAYERS)) raw[name] = await layer(name, town);
   const kinds = await buildingKinds(raw.buildings, town);
-  const colour = await orthophoto(town);
+  const colour = await orthophoto(town, boundary);
 
   const inside = (polygon) => polygon[0].every((p) => inBoundary(p, boundary));
   const polygonsOf = (name) =>

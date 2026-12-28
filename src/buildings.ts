@@ -577,7 +577,8 @@ export function addBuilding(
     const centre = outer[0];
     const old =
       Math.hypot(centre[0] - 300, centre[1] - 60) < 520 ||
-      Math.hypot(centre[0] - 2760, centre[1] + 1850) < 220;
+      Math.hypot(centre[0] - 2760, centre[1] + 1850) < 220 ||
+      Math.hypot(centre[0] - 9360, centre[1] - 3800) < 330;
     const brick =
       landmark?.brick ??
       (!industrial &&

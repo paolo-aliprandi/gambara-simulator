@@ -271,6 +271,8 @@ export const elevation = (p: Point): number =>
 /** The same, as if there were no pavements. */
 export function bed(p: Point): number {
   const height = surveyed(p);
+  // All that is built up is in the middle of Gambara.
+  if (p[0] < -370 || p[0] > 520 || p[1] < -615 || p[1] > 400) return height;
   if (!grid || p[0] < 435 || p[0] > 520 || p[1] < -5 || p[1] > 50)
     return height + (grid ? porchRise(p) + platformRise(p) + islandRise(p) : 0);
   const rise = terrace() - height;

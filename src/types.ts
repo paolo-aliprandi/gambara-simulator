@@ -12,8 +12,8 @@ export type Feature = {
 };
 export type WorldData = {
   boundary: MultiPolygon;
-  /** Gambara alone, without its neighbour. */
-  home?: MultiPolygon;
+  /** The towns in order, each with the area up to it: the first match counts. */
+  homes?: { name: string; boundary: MultiPolygon }[];
   bounds: [number, number, number, number];
   areaKm2: number;
   features: Feature[];

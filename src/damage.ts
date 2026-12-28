@@ -223,6 +223,7 @@ export function carve(
   if (last < 0) return false;
   attributes[0].addUpdateRange(first, last - first);
   attributes[0].needsUpdate = true;
+  mesh.userData.struck = true;
   if (left.length) {
     const rest = new THREE.BufferGeometry();
     let from = 0;

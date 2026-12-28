@@ -26,6 +26,7 @@ import { addServices, COMPANY_DOORS, CORNERS, PLATFORM } from "./services";
 import { addMortars } from "./mortars";
 import { inFountain } from "./parks";
 import { addShops, planShops, Signs } from "./shops";
+import { addAsola } from "./asola";
 import { addFiesse } from "./fiesse";
 import { addLandmarks, gardenWall, landmarkStyle } from "./landmarks";
 import { Nearby } from "./nearby";
@@ -34,6 +35,7 @@ import { hash, type Navigation } from "./navigation";
 import { roadWidth } from "./roads";
 import { addSignals } from "./signals";
 import { Pavements } from "./pavements";
+import { Plots } from "./plots";
 import {
   banked,
   bed,
@@ -58,6 +60,8 @@ const MAIN = new Set(["primary", "secondary", "tertiary"]);
 /** Garden walls stay low: railings go on top. */
 const LOW_WALL = 0.5;
 const CENTRE: Point = [300, 60];
+/** Middle of the walled town of Asola. */
+const ASOLA: Point = [9360, 3800];
 const SURFACES: Record<string, string> = {
   asphalt: "#a3a19c",
   junction: "#a3a19c",
@@ -251,23 +255,34 @@ export function createWorld(
     kerbs = layer(null, 1),
     marks = layer(tarmac, 9);
   const pavements = new Pavements((p) => nav.heightAt(p) > 0);
-  const E = 12000;
+  const E = 30000;
+  const [west, north, east, south] = data.bounds;
   // Tiles near the municipality, so that no side strides across the relief.
-  const rim = [-E, ...Array.from({ length: 50 }, (_, i) => (i - 20) * 200), E];
-  for (let i = 1; i < rim.length; i++)
-    for (let j = 1; j < rim.length; j++)
+  const rim = (from: number, to: number) => {
+    const first = Math.floor(from / 200) - 5,
+      count = Math.ceil(to / 200) + 5 - first;
+    return [
+      -E,
+      ...Array.from({ length: count }, (_, i) => (first + i) * 200),
+      E,
+    ];
+  };
+  const [columns, rows] = [rim(west, east), rim(north, south)];
+  for (let i = 1; i < columns.length; i++)
+    for (let j = 1; j < rows.length; j++)
       land.quad(
-        [rim[i - 1], 0, rim[j]],
-        [rim[i], 0, rim[j]],
-        [rim[i], 0, rim[j - 1]],
-        [rim[i - 1], 0, rim[j - 1]],
+        [columns[i - 1], 0, rows[j]],
+        [columns[i], 0, rows[j]],
+        [columns[i], 0, rows[j - 1]],
+        [columns[i - 1], 0, rows[j - 1]],
         "#97a262",
       );
   const ground = new MeshBuilder(true);
   // Steps are too sharp for its triangles, so it runs below them.
   ground.drape = (p) => surveyed(p) - 0.05;
-  for (let x = -5000; x < 5600; x += 100)
-    for (let z = -4000; z < 5900; z += 100)
+  const tile = (v: number) => Math.floor(v / 100) * 100;
+  for (let x = tile(west) - 300; x < east + 300; x += 100)
+    for (let z = tile(north) - 300; z < south + 300; z += 100)
       ground.quad(
         [x, 0, z + 100],
         [x + 100, 0, z + 100],
@@ -309,7 +324,7 @@ export function createWorld(
 
   const sectors = new Map<string, Layers>();
   const near = new Map<string, Sector>(),
-    far: Sector[] = [];
+    far = new Set<Sector>();
   const keyOf = (p: Point) =>
     `${Math.floor(p[0] / SECTOR)},${Math.floor(p[1] / SECTOR)}`;
   /** Mesh layers for something standing at p, on the ground there. */
@@ -373,10 +388,11 @@ export function createWorld(
       half: 3.6,
     },
   ];
-  for (const f of data.features) {
-    if (f.kind === "building") {
-      const ring = f.polygons?.[0]?.[0];
-      if (!ring) continue;
+  const plots = new Plots<Feature>(
+    SECTOR,
+    (f) => {
+      if (f.kind === "wall") return addBarrier(f);
+      const ring = f.polygons![0][0];
       const heights = ring.map(elevation);
       const floor = heights.reduce((s, h) => s + h, 0) / heights.length;
       addBuilding(
@@ -388,8 +404,14 @@ export function createWorld(
         floor - Math.min(...heights) + (ring.some(raised) ? 0 : 0.4),
         taken,
       );
+    },
+    raise,
+  );
+  for (const f of data.features) {
+    if (f.kind === "building" || f.kind === "wall") {
+      const first = (f.polygons?.[0]?.[0] ?? f.lines?.[0])?.[0];
+      if (first) plots.add(first, f);
     } else if (f.kind === "surface") paveSurface(f);
-    else if (f.kind === "wall") addBarrier(f);
     else if (f.kind === "road") paveRoad(f);
     else if (f.kind === "waterway") {
       const width = waterWidth(f.tags.waterway);
@@ -405,6 +427,7 @@ export function createWorld(
   addMonuments(layersAt, nav, signs);
   addMortars(layersAt, nav);
   addFiesse(scene, layersAt, nav, signs);
+  addAsola(layersAt, nav, signs);
   addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);
   const paving = { asphalt: kerbs, marks };
@@ -607,8 +630,9 @@ export function createWorld(
     const kind = f.tags.surface;
     for (const polygon of f.polygons ?? []) {
       const ring = polygon[0];
-      const central =
-        Math.hypot(ring[0][0] - CENTRE[0], ring[0][1] - CENTRE[1]) < 480;
+      const near = (p: Point) =>
+        Math.hypot(ring[0][0] - p[0], ring[0][1] - p[1]) < 480;
+      const central = near(CENTRE) || near(ASOLA);
       if (pointInPolygon(SQUARE.centre, polygon) && kind === "square") {
         // Asphalt, with a pale concrete end.
         asphalt.cap(polygon, 0, "#a9a7a1");
@@ -620,7 +644,9 @@ export function createWorld(
           (PLATFORM.has(f.id)
             ? "#d2cfc6"
             : kind === "square"
-              ? "#c39a88"
+              ? near(ASOLA)
+                ? "#a59a92"
+                : "#c39a88"
               : central
                 ? "#bfa294"
                 : "#c3bdb0");
@@ -858,21 +884,42 @@ export function createWorld(
     }
     return entry;
   };
-  for (const [key, layers] of sectors)
-    for (const [name, b] of Object.entries(layers) as [Layer, MeshBuilder][]) {
-      if (b.empty) continue;
-      const mesh = new THREE.Mesh(b.build(), materials[name]);
-      mesh.receiveShadow = true;
-      mesh.castShadow = name !== "opening";
-      mesh.userData.breakable = true;
-      mesh.matrixAutoUpdate = false;
-      const { group, x, z } = sector(key);
-      if (["opening", "rail", "detail"].includes(name)) group.add(mesh);
-      else {
-        scene.add(mesh);
-        far.push({ group: mesh, x, z });
+  /** Puts what is in the mesh layers into the scene. */
+  function raise() {
+    const meshes: THREE.Mesh[] = [];
+    for (const [key, layers] of sectors)
+      for (const [name, b] of Object.entries(layers) as [
+        Layer,
+        MeshBuilder,
+      ][]) {
+        if (b.empty) continue;
+        const mesh = new THREE.Mesh(b.build(), materials[name]);
+        mesh.receiveShadow = true;
+        mesh.castShadow = name !== "opening";
+        mesh.userData.breakable = true;
+        mesh.matrixAutoUpdate = false;
+        const { group, x, z } = sector(key);
+        if (["opening", "rail", "detail"].includes(name)) group.add(mesh);
+        else {
+          scene.add(mesh);
+          far.add({ group: mesh, x, z });
+        }
+        meshes.push(mesh);
       }
-    }
+    sectors.clear();
+    return {
+      altered: () => meshes.some((mesh) => mesh.userData.struck),
+      remove() {
+        for (const mesh of meshes) {
+          mesh.removeFromParent();
+          mesh.geometry.dispose();
+        }
+        for (const s of far)
+          if (meshes.includes(s.group as THREE.Mesh)) far.delete(s);
+      },
+    };
+  }
+  raise();
 
   type Tree = { p: Point; scale: number; poplar: boolean; tall: boolean };
   const trees = new Map<string, Tree[]>(),
@@ -994,7 +1041,7 @@ export function createWorld(
     const group = new THREE.Group();
     group.add(crowns, trunks);
     scene.add(group);
-    far.push({ group, x, z });
+    far.add({ group, x, z });
   }
   const pole = new MeshBuilder();
   pole.box(0.14, 5.4, 0.14, 0, 0, 0, "#4b5553");
@@ -1205,12 +1252,13 @@ export function createWorld(
     update(p: Point, seconds: number) {
       showLights(seconds);
       playFountain(seconds, p);
+      const reach = simple ? SHORT + SECTOR * 0.75 : 2500;
+      plots.update(p, reach);
       const away = (s: { x: number; z: number }) =>
         Math.hypot(s.x - p[0], s.z - p[1]);
       for (const s of near.values())
         s.group.visible = away(s) < (simple ? 420 : 560);
-      for (const s of far)
-        s.group.visible = away(s) < (simple ? SHORT + SECTOR * 0.75 : 2500);
+      for (const s of far) s.group.visible = away(s) < reach;
       if (simple && Math.hypot(p[0] - shownAt[0], p[1] - shownAt[1]) > 80) {
         shownAt = [...p];
         for (const part of nearby!) part.show(p, SHORT + 90);

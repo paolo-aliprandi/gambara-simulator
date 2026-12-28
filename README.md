@@ -1,8 +1,8 @@
 # Gambara Simulator
 
-Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quello della vicina Fiesse, a piedi, in bici, in auto, in trattore o in elicottero.
+Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quelli delle vicine Fiesse e Asola (MN), a piedi, in bici, in auto, in trattore o in elicottero.
 
-I danni restano fino al ricaricamento della pagina: muri e case si bucano, le auto si ammaccano e, una volta distrutte, esplodono. Chi esagera si ritrova i carabinieri alle calcagna: a piedi o in bici provano a investirlo, in elicottero gli sparano missili dai mortai della caserma. Le loro auto si possono rubare. Nei canali si può nuotare, ma dopo un quarto di minuto si annega, e i veicoli affondano. Gli uffici postali di Gambara e Fiesse sono collegati: si entra in uno e si può uscire dall'altro. C'è anche un easter egg nella piazzetta di Via Marconi.
+I danni restano fino al ricaricamento della pagina: muri e case si bucano, le auto si ammaccano e, una volta distrutte, esplodono. Chi esagera si ritrova i carabinieri alle calcagna: a piedi o in bici provano a investirlo, in elicottero gli sparano missili dai mortai della caserma. Le loro auto si possono rubare. Nei canali si può nuotare, ma dopo un quarto di minuto si annega, e i veicoli affondano. Gli uffici postali dei tre paesi sono collegati: si entra in uno e si può uscire da un altro. C'è anche un easter egg nella piazzetta di Via Marconi.
 
 ## Avvio
 
@@ -43,5 +43,7 @@ I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) s
 - Meteo di [Open-Meteo.com](https://open-meteo.com/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), richiesto solo in modalità naturale.
 
 Fiesse e Cadimarco (`fiesse.json`) vengono importati a parte e uniti a Gambara all'avvio, in `src/fiesse.ts`. Chiese, municipio, monumento ai caduti e Caseificio Scala sono modellati a mano su fotografie e descrizioni pubbliche.
+
+Asola (`asola.json`) segue la stessa strada, in `src/asola.ts`: a mano ci sono la cattedrale con il campanile, il municipio, la fontana di Ercole, il Monte dei Pegni, la chiesa dei Disciplini e Santa Margherita a Castelnuovo. L'altezza del campanile e i dettagli delle facciate sono stimati dalle foto. Case e recinzioni vengono costruite un po' alla volta attorno al giocatore (`src/plots.ts`), così la mappa più grande non pesa tutta insieme.
 
 Progetto amatoriale: edifici e insegne sono ricostruzioni semplificate. Nomi e marchi appartengono ai rispettivi proprietari.

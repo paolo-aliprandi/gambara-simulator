@@ -15,7 +15,7 @@ import { MeshBuilder } from "../src/mesh";
 import { landmarkStyle } from "../src/landmarks";
 import { WHEEL } from "../src/dairy";
 import { DEPOT_BUSES } from "../src/depot";
-import { assemble } from "../src/fiesse";
+import { assemble } from "../src/towns";
 import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
 import { planShops } from "../src/shops";
@@ -31,6 +31,7 @@ import { CAFFE, LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
 import { approaches, JUNCTIONS, light } from "../src/signals";
 import { STATION, Traffic } from "../src/traffic";
+import { Plots } from "../src/plots";
 import { arrival, busLines, stopNear } from "../src/bus";
 import { BREDA, HEDGES } from "../src/parks";
 import { addDitches } from "../src/ditches";
@@ -116,7 +117,8 @@ test("an L-shaped house is split into wings that keep its whole area", () => {
 const extract = (town: string): WorldData =>
   JSON.parse(readFileSync(`public/data/${town}.json`, "utf8"));
 /** As the game loads it: Gambara and Fiesse on one map. */
-const gambara = () => assemble(extract("world"), extract("fiesse"));
+const gambara = () =>
+  assemble(extract("world"), extract("fiesse"), extract("asola"));
 
 test("draping ends on slivers and on the step of the churchyard", () => {
   loadTerrain(gambara().terrain);
@@ -230,7 +232,7 @@ test("roundabouts, supermarkets and the memorial square match the town", () => {
   loadTerrain(data.terrain);
   const nav = new Navigation(data);
   const rounds = roundabouts(data.features);
-  assert.equal(rounds.length, 10);
+  assert.equal(rounds.length, 17);
   for (const r of rounds)
     for (const p of r.outline(0))
       assert.ok(nav.isFree(p, 1), `ring of ${r.centre} at ${p}`);
@@ -365,20 +367,30 @@ test("a blue bus passes now and then, calling at the stops on its side", () => {
   const lines = busLines(graph);
   assert.deepEqual(
     lines.map((l) => l.to),
-    ["Mantova", "Brescia", "Cadimarco", "Gambara"],
+    ["Mantova", "Brescia", "Cadimarco", "Asola", "Gambara", "Gambara"],
   );
-  const served = lines.slice(2).flatMap((l) => l.calls.map((c) => c.name));
+  const served = new Set(
+    lines.slice(2).flatMap((l) => l.calls.map((c) => c.p)),
+  );
   assert.deepEqual(
-    served.sort(),
+    STOPS.filter((s) => served.has(s.p))
+      .map((s) => s.name)
+      .sort(),
     [
       "CADIMARCO",
       "CADIMARCO CHIESA",
       "FIESSE CENTRO",
+      "SAN PIETRO",
+      "SERIOLE",
       "VIA CADIMARCO",
+      "VIA CARDUCCI PONTE",
+      "VIA CARDUCCI PONTE",
       "VIA SAN ROCCO",
       "VIA ZANARDELLI",
+      "VIALE DELLA VITTORIA",
+      "VIALE DELLA VITTORIA",
     ],
-    "every stop in Fiesse is on one of the two ways",
+    "every stop in Fiesse and Asola is on one of the two ways",
   );
   for (const { calls } of lines.slice(0, 2))
     assert.deepEqual(
@@ -701,7 +713,7 @@ test("Fiesse joins Gambara without changing it", () => {
   retouch(alone);
   const kept = new Set(ids);
   assert.ok(alone.features.every((f) => kept.has(f.id)));
-  assert.ok(Math.abs(data.areaKm2 - 47.6) < 0.5, `${data.areaKm2} km²`);
+  assert.ok(Math.abs(data.areaKm2 - 121.1) < 0.5, `${data.areaKm2} km²`);
   assert.equal(
     new Set(data.places.map((p) => p.name)).size,
     data.places.length,
@@ -726,14 +738,16 @@ test("Fiesse joins Gambara without changing it", () => {
   }
 });
 
-test("the road from Gambara to Fiesse is open and even across the border", () => {
+test("the road from Gambara to Asola is open and even across the borders", () => {
   const data = gambara();
   loadTerrain(data.terrain);
   const nav = new Navigation(data);
-  const route = new RoadGraph(data.features).route(START.point, [2264, 2601]);
+  const route = new RoadGraph(data.features).route(START.point, [9317, 3466]);
   assert.ok(route.length > 10);
   let before = elevation(route[0]),
-    crossed = 0;
+    since = 0,
+    town = "";
+  const crossed: string[] = [];
   for (let i = 1; i < route.length; i++) {
     const [a, b] = [route[i - 1], route[i]];
     const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]));
@@ -745,12 +759,58 @@ test("the road from Gambara to Fiesse is open and even across the border", () =>
       const y = elevation(p);
       assert.ok(Math.abs(y - before) < 0.5, `step of ${y - before} m at ${p}`);
       before = y;
-      if (inBoundary(p, data.home!)) crossed = 0;
-      else if (crossed++ < 40)
+      const here =
+        data.homes!.find((h) => inBoundary(p, h.boundary))?.name ?? "";
+      if (here !== town) {
+        crossed.push(here);
+        since = 0;
+        town = here;
+      }
+      if (since++ < 60)
         assert.ok(nav.isFree(p, 0.45), `blocked at the border: ${p}`);
     }
   }
-  assert.ok(crossed > 500, "it ends in Fiesse");
+  assert.deepEqual(crossed, ["Gambara", "Fiesse", "Asola"]);
+});
+
+test("houses stand only around the player, and stay once damaged", () => {
+  const built: string[] = [],
+    standing = new Set<string>(),
+    damaged = new Set<string>();
+  let fresh: string[] = [];
+  const plots = new Plots<string>(
+    100,
+    (name) => {
+      built.push(name);
+      fresh.push(name);
+    },
+    () => {
+      const mine = fresh;
+      fresh = [];
+      for (const n of mine) standing.add(n);
+      return {
+        remove: () => mine.forEach((n) => standing.delete(n)),
+        altered: () => mine.some((n) => damaged.has(n)),
+      };
+    },
+  );
+  plots.add([50, 50], "home");
+  plots.add([250, 50], "next door");
+  plots.add([950, 50], "far");
+  plots.add([5050, 50], "abroad");
+  // No time to spare: only what is close.
+  let clock = 0;
+  const slow = () => (clock += 10);
+  plots.update([50, 50], 1200, slow);
+  assert.deepEqual(built, ["home", "next door"]);
+  for (let i = 0; i < 3; i++) plots.update([50, 50], 1200, () => 0);
+  assert.deepEqual([...standing], ["home", "next door", "far"]);
+  damaged.add("next door");
+  plots.update([5050, 50], 1200, slow);
+  assert.deepEqual([...standing].sort(), ["abroad", "next door"]);
+  plots.update([50, 50], 1200, () => 0);
+  assert.equal(built.filter((n) => n === "home").length, 2, "built again");
+  assert.equal(built.filter((n) => n === "next door").length, 1);
 });
 
 test("pavements stand above the street, and only they do", () => {
@@ -816,14 +876,14 @@ test("every coach in the depot has its place and a way out to the road", () => {
   assert.ok(gate[1] > 2796, `stopped at ${gate}`);
 });
 
-test("both towns have a post office with a free doorstep", () => {
+test("every town has a post office with a free doorstep", () => {
   const data = gambara();
   const posts = planShops(data, new Navigation(data)).filter(
     (f) => f.place.type === "post",
   );
   assert.deepEqual(
     posts.map((f) => f.place.name),
-    ["Poste Italiane", "Poste Italiane di Fiesse"],
+    ["Poste Italiane", "Poste Italiane di Fiesse", "Poste Italiane di Asola"],
   );
 });
 

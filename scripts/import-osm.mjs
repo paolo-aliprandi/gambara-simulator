@@ -30,29 +30,61 @@ const TOWNS = {
     suffix: "-fiesse",
     output: "fiesse.json",
     prefix: "fi-",
+    neighbours: ["world.json"],
+  },
+  // Too large for one request, and for the original to be published.
+  asola: {
+    relation: 44416,
+    bbox: [10.3547, 45.169, 10.5053, 45.2741],
+    folder: "dbgt-asola",
+    suffix: "-asola",
+    output: "asola.json",
+    prefix: "as-",
+    neighbours: ["world.json", "fiesse.json"],
+    parts: 2,
+    slack: { wild: 0.6, field: 0.6, green: 0.4, wood: 0.6, yard: 0.15 },
+    originals: new URL("../data/", import.meta.url),
   },
 };
 const town = TOWNS[process.argv[2] ?? "gambara"];
 if (!town) throw new Error(`Choose one of: ${Object.keys(TOWNS).join(", ")}`);
-if (town.prefix) town.neighbour = await readData("world.json");
+if (town.neighbours) {
+  // The last one was joined to those before it.
+  const towns = await Promise.all(town.neighbours.map(readData));
+  town.neighbour = {
+    ...towns.at(-1),
+    features: towns.flatMap((t) => t.features),
+  };
+}
+const originals = town.originals ?? target;
 const { relation, suffix } = town;
 const boundaryUrl = `https://www.openstreetmap.org/api/0.6/relation/${relation}/full.json`;
-const mapUrl = `https://www.openstreetmap.org/api/0.6/map.json?bbox=${town.bbox}`;
+const mapUrls = Array.from({ length: town.parts ?? 1 }, (_, i) => {
+  const [west, south, east, north] = town.bbox;
+  const at = (k) => west + ((east - west) * k) / (town.parts ?? 1);
+  return `https://www.openstreetmap.org/api/0.6/map.json?bbox=${[at(i), south, at(i + 1), north]}`;
+});
 
-async function acquire(name, url) {
-  const path = new URL(name, target);
+async function acquire(name, urls) {
+  const path = new URL(name, originals);
   try {
     return JSON.parse(await readFile(path, "utf8"));
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(120_000),
-    headers: { "User-Agent": "GambaraSimulator/0.1 (local prototype)" },
-  });
-  if (!response.ok) throw new Error(`OSM ${response.status}: ${url}`);
-  const data = await response.json();
-  if (!data.elements?.length) throw new Error("Empty OSM response");
+  let data;
+  const elements = new Map();
+  for (const url of urls) {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(120_000),
+      headers: { "User-Agent": "GambaraSimulator/0.1 (local prototype)" },
+    });
+    if (!response.ok) throw new Error(`OSM ${response.status}: ${url}`);
+    data = await response.json();
+    if (!data.elements?.length) throw new Error("Empty OSM response");
+    for (const e of data.elements) elements.set(`${e.type}/${e.id}`, e);
+  }
+  data.elements = [...elements.values()];
   // Keep geometry and tags, not contributor identity fields.
   for (const element of data.elements)
     for (const key of ["user", "uid", "changeset"]) delete element[key];
@@ -60,10 +92,10 @@ async function acquire(name, url) {
   return data;
 }
 
-const boundaryRaw = await acquire(`boundary${suffix}.osm.json`, boundaryUrl);
-const raw = await acquire(`map${suffix}.osm.json`, mapUrl);
+const boundaryRaw = await acquire(`boundary${suffix}.osm.json`, [boundaryUrl]);
+const raw = await acquire(`map${suffix}.osm.json`, mapUrls);
 const acquiredAt = (
-  await stat(new URL(`map${suffix}.osm.json`, target))
+  await stat(new URL(`map${suffix}.osm.json`, originals))
 ).mtime.toISOString();
 const boundaryFeature = osmtogeojson(boundaryRaw).features.find(
   (f) => f.id === `relation/${relation}`,
@@ -188,6 +220,7 @@ const uniquePlaces = [...new Map(places.map((p) => [p.name, p])).values()].sort(
 const survey = await regional(boundary, features, bounds, town);
 if (town.neighbour) joinRoads(survey.features, town.neighbour.features);
 for (const f of survey.features) delete f.box;
+if (town.slack) lighten(survey.features);
 const world = {
   boundary: playable,
   bounds,
@@ -198,7 +231,7 @@ const world = {
     fetchedAt: acquiredAt,
     osmTimestamp: raw.osm3s?.timestamp_osm_base || "",
     relation,
-    source: `${boundaryUrl} ; ${mapUrl}`,
+    source: [boundaryUrl, ...mapUrls].join(" ; "),
     attribution: "© OpenStreetMap contributors",
     license: "https://opendatacommons.org/licenses/odbl/1-0/",
     regional: {
@@ -228,6 +261,40 @@ console.log(
   ),
 );
 
+/** Drops the corners that a straight side passes close to anyway. */
+function straighten(line, slack) {
+  if (line.length < 3) return line;
+  const [a, b] = [line[0], line.at(-1)];
+  let worst = 0,
+    at = 0;
+  for (let i = 1; i < line.length - 1; i++) {
+    const distance =
+      a[0] === b[0] && a[1] === b[1]
+        ? Math.hypot(line[i][0] - a[0], line[i][1] - a[1])
+        : nearestOnLine(line[i], [a, b]).distance;
+    if (distance > worst) [worst, at] = [distance, i];
+  }
+  if (worst < slack) return [a, b];
+  return [
+    ...straighten(line.slice(0, at + 1), slack).slice(0, -1),
+    ...straighten(line.slice(at), slack),
+  ];
+}
+/** The survey follows every bank within centimetres; nobody would notice. */
+function lighten(features) {
+  for (const f of features) {
+    if (!["land", "water", "surface"].includes(f.kind)) continue;
+    const slack = f.kind === "land" ? (town.slack[f.tags.cover] ?? 0.15) : 0.1;
+    f.polygons = f.polygons
+      .map((polygon) =>
+        polygon
+          .map((ring) => straighten(ring, slack))
+          .filter((ring) => ring.length > 3),
+      )
+      .filter((polygon) => polygon.length);
+  }
+}
+
 /**
  * Both towns cut their roads at the border and then moved them onto their own
  * survey: the ends of the same road go back together.
@@ -236,11 +303,13 @@ function joinRoads(features, others) {
   const REACH = 8;
   const ends = new Map();
   for (const f of others)
-    if (f.kind === "road")
-      ends.set(
-        f.id,
-        f.lines.flatMap((line) => [line[0], line.at(-1)]),
-      );
+    if (f.kind === "road") {
+      const id = f.id.replace(/^[a-z]+-/, "");
+      ends.set(id, [
+        ...(ends.get(id) ?? []),
+        ...f.lines.flatMap((line) => [line[0], line.at(-1)]),
+      ]);
+    }
   const border = town.neighbour.boundary.flat();
   const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   let joined = 0;

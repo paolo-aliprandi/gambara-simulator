@@ -244,6 +244,45 @@ const STYLES: [Point, Style][] = [
   [[2435, 2123], { wall: "#efe6cf", windows: "none" }],
   // Caseificio Scala, see dairy.ts
   [[2428.5, 1849], { wall: "#efd58a", skip: true }],
+  // Asola, see asola.ts: cathedral, town hall, Monte dei Pegni, Disciplini
+  ...(
+    [
+      [9360, 3768],
+      [9349, 3779],
+      [9367, 3777],
+      [9355, 3755],
+    ] as Point[]
+  ).map((p): [Point, Style] => [p, { wall: "#e6d8bf", windows: "none" }]),
+  ...(
+    [
+      [9386, 3763],
+      [9383, 3750],
+      [9385, 3774],
+    ] as Point[]
+  ).map((p): [Point, Style] => [
+    p,
+    { wall: "#b98f72", brick: true, windows: "none" },
+  ]),
+  [
+    [9379, 3820],
+    {
+      wall: "#f3dfa3",
+      brick: false,
+      arcade: 5.4,
+      windows: "none",
+      flat: true,
+      roof: "#a9a094",
+    },
+  ],
+  [[9387, 3825], { wall: "#f3dfa3", brick: false, windows: "public" }],
+  [
+    [9322, 3758],
+    { wall: "#c3dbe0", brick: false, shutter: 0, modelled: [1, 0] },
+  ],
+  [[9365, 3735], { wall: "#eee2c8", windows: "none" }],
+  // Castelnuovo: Santa Margherita with its bell tower
+  [[12832, 1008], { wall: "#f3d596", windows: "church" }],
+  [[12844.9, 1002], { wall: "#b98f72", skip: true }],
   ...SEEN.map(([x, z, wall, shutter, brick = false]): [Point, Style] => [
     [x, z],
     // The castle is surveyed as a farm building.

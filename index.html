@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#26302b" />
     <meta
       name="description"
-      content="Gira in terza persona per tutto il comune di Gambara e per la vicina Fiesse, ricostruiti in low-poly dai rilievi di Regione Lombardia e da OpenStreetMap."
+      content="Gira in terza persona per tutto il comune di Gambara e per le vicine Fiesse e Asola, ricostruiti in low-poly dai rilievi di Regione Lombardia e da OpenStreetMap."
     />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -239,15 +239,16 @@
           <p>Prego, numero 47! In che paese vuoi uscire?</p>
           <button class="primary" data-town="Gambara">Gambara</button>
           <button class="primary" data-town="Fiesse">Fiesse</button>
+          <button class="primary" data-town="Asola">Asola</button>
         </div>
       </dialog>
 
-      <dialog id="map-dialog" class="map-dialog" aria-label="Mappa del comune">
+      <dialog id="map-dialog" class="map-dialog" aria-label="Mappa dei comuni">
         <canvas
           id="map"
           tabindex="0"
           role="img"
-          aria-label="Mappa di tutto il comune. Clicca per impostare una destinazione; rotella per lo zoom. In alternativa usa il menu Destinazione."
+          aria-label="Mappa di Gambara, Fiesse e Asola. Clicca per impostare una destinazione; rotella per lo zoom. In alternativa usa il menu Destinazione."
         ></canvas>
         <div class="map-bar">
           <label for="destinations">Destinazione</label>
