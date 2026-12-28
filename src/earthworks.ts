@@ -112,6 +112,12 @@ export const UNDERPASSES: {
 ];
 /** Thickness of the abutments, which hide where the bank stops. */
 export const ABUTMENT = 1.8;
+/** Edges where the bank stops short, for whoever lays a mesh over it. */
+export const BREAKS = UNDERPASSES.map(({ at, dir, half }) => ({
+  at,
+  dir,
+  half: half + ABUTMENT,
+}));
 const LEVELS: { at: Point; height: number }[] = [
   ...CROSSINGS,
   ...UNDERPASSES,
@@ -343,6 +349,10 @@ export function shaped(p: Point, ground: number): number {
   }
   return Math.max(low, high);
 }
+
+/** Whether p may be on a bank or in a cutting. */
+export const nearEarthworks = (p: Point) =>
+  !!reaches?.has(keyOf(cell(p[0]), cell(p[1])));
 
 /** Height of the bridge at p, if there is one. */
 export function deckAt(p: Point): number | null {

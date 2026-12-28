@@ -5,7 +5,7 @@ import { Prop } from "./monuments";
 import type { Navigation } from "./navigation";
 import { station, totem } from "./services";
 import type { Signs } from "./shops";
-import { dress, onWall, pane, Site } from "./site";
+import { dress, onWall, pane, planter, Site } from "./site";
 import { facing, fence, trimmed, type At, type Paving } from "./street";
 import { elevation } from "./terrain";
 import type { Feature, WorldData } from "./types";
@@ -48,7 +48,7 @@ export function retouchServices(asola: WorldData) {
   asola.features = asola.features.filter((f) => !GONE.has(f.id));
   for (const f of asola.features)
     if (CANOPIES.has(f.id)) f.tags = { ...f.tags, color: "#aaa7a1" };
-  asola.features.push(...NEW_BUILDINGS, {
+  asola.features.push(...NEW_BUILDINGS, PORCH, {
     id: "as-mcdonalds-lot",
     kind: "surface",
     tags: { surface: "parking" },
@@ -1083,7 +1083,109 @@ function waterTowers({ at, nav }: Works) {
   }
 }
 
+/** Paving around the corner of the entrance, by the lawn. */
+const PORCH: Feature = {
+  id: "as-giani-porch",
+  kind: "surface",
+  tags: { surface: "pavement", tint: "#c9c4b8" },
+  polygons: [
+    [
+      [
+        [8007.3, 3373.5],
+        [8003.4, 3372.2],
+        [7995.2, 3397.4],
+        [8031.9, 3411],
+        [8033.1, 3407.9],
+        [7999.4, 3395.7],
+        [8007.3, 3373.5],
+      ],
+    ],
+  ],
+};
+/** Funeral home by the roundabout: grey storey on a white overhang. */
+function giani({ data, at, nav, signs }: Works) {
+  const PLASTER = "#efeeea",
+    GREY = "#a5a3a0",
+    FRAME = "#2b2c2e",
+    GLASS = "#5b7482";
+  const site = new Site(data, at, "as-v272");
+  const west = site.wall([8003.5, 3384.5]),
+    south = site.wall([8016, 3402]);
+  for (const w of site.walls()) {
+    if (w.length < 6) continue;
+    const front = w.a === west.a || w.a === south.a || w.length > 20;
+    w.slab([0, w.length, 5.2, 8.7], 0.05, GREY, "plain");
+    w.slab([-0.1, w.length + 0.1, 8.7, 9], 0.14, "#4a4b4d");
+    w.slab([0, w.length, 3.3, 5.2], front ? 1.5 : 0.1, PLASTER, "plain");
+    if (!front) continue;
+    w.slab([0, w.length, 5.2, 5.32], 1.56, "#4a4b4d");
+    // Ribbon windows in groups, up under the roof.
+    const n = Math.max(1, Math.round(w.length / 11));
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [(i * w.length) / n + 0.9, ((i + 1) * w.length) / n - 0.9];
+      w.slab([a, b, 6, 7.4], 0.12, FRAME);
+      const panes = Math.round((b - a) / 1.25);
+      for (let k = 0; k < panes; k++) {
+        const t = a + ((b - a) * k) / panes;
+        w.panel(
+          "detail",
+          [t + 0.06, t + (b - a) / panes - 0.06, 6.08, 7.32],
+          0.14,
+          GLASS,
+        );
+      }
+    }
+    // Glazed doors and big windows, set back below.
+    for (let t = 2.4; t < w.length - 1.5; t += 4.1)
+      pane(w, [t, 0.1, 2.5, 2.6], { frame: FRAME, glass: GLASS });
+    for (let t = 0.5; t < w.length; t += 8.2) {
+      const p = w.point(t, 1.1);
+      if (!nav.isFree(p, 0.3)) continue;
+      onWall(w, t, 1.1).box(0, -0.3, 0, 0.5, 3.65, 0.5, "#6e6d6b");
+      nav.addObstacle(p, 0.35);
+    }
+  }
+  for (const w of [west, south])
+    signs.add(
+      "CENTRO FUNERARIO GIANI",
+      w,
+      w.length / 2,
+      3.8,
+      Math.min(11, w.length - 3),
+      site.floor,
+      PLASTER,
+      1.55,
+      0.75,
+      "#3a3b3d",
+    );
+  // Roses and a few trees on the lawn.
+  for (const [x, z] of [
+    [7992, 3395],
+    [7990.5, 3393.5],
+    [7993, 3397.5],
+    [8009, 3405.5],
+    [8015, 3407.5],
+    [8021, 3409.8],
+  ] as Point[]) {
+    if (!nav.isFree([x, z], 0.7)) continue;
+    const bush = new Prop(at([x, z]), [x, z], x, "detail");
+    bush.ball(0, 0.45, 0, 0.65, "#4d7036");
+    for (let k = 0; k < 7; k++)
+      bush.ball(
+        Math.cos(k * 0.9) * 0.5,
+        0.65 + (k % 3) * 0.17,
+        Math.sin(k * 0.9) * 0.5,
+        0.13,
+        k % 2 ? "#f2c14e" : "#f6efd9",
+      );
+    nav.addObstacle([x, z], 0.6);
+  }
+  planter(at, nav, west.point(west.length - 5.6, 2));
+  planter(at, nav, west.point(west.length - 9.7, 2));
+}
+
 export function addAsolaServices(works: Works) {
+  giani(works);
   mcdonalds(works);
   schiantarelli(works);
   hospital(works);

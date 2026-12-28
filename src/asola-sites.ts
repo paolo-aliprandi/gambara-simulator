@@ -398,7 +398,7 @@ function garibaldi({ at, nav, signs }: Works) {
   nav.addObstacle(p, 3);
 }
 
-/** Station of the closed line to Parma and Brescia, with its platforms. */
+/** Station of the line from Brescia to Parma. */
 function railwayStation({ data, at, nav, signs }: Works) {
   const OCHRE = "#e2b45c",
     GREY = "#d9d5ca",

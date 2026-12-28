@@ -151,6 +151,7 @@ export const MODELLED = new Set([
   "McDonald's",
   "Caserma dei Carabinieri di Asola",
   "Ospedale di Asola",
+  "Centro Funerario Giani",
   "Elettrauto Ghidelli",
   "Farmacia Losio",
   "Non solo pane",

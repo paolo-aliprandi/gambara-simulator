@@ -116,9 +116,8 @@ export function addCemetery(
     }
 }
 
-/** Outward and leftward directions of the porch. */
-function axes(): { z: Point; x: Point } {
-  const { heading } = PORCH;
+/** Outward and leftward directions of an entrance. */
+function axes(heading = PORCH.heading): { z: Point; x: Point } {
   const z: Point = [Math.sin(heading), Math.cos(heading)];
   return { z, x: [z[1], -z[0]] };
 }
@@ -213,7 +212,7 @@ function crosses(w: Wall, height: number) {
 }
 
 /** Burial niches in rows, framed by pillars. */
-function niches(w: Wall, height: number) {
+export function niches(w: Wall, height: number) {
   const L = w.length,
     columns = Math.floor((L - 0.4) / 0.85),
     rows = Math.floor((height - 1.6) / 0.8);
@@ -247,13 +246,14 @@ function niches(w: Wall, height: number) {
 }
 
 /** Rows of graves, aligned with the avenue. */
-function buryIn(
+export function buryIn(
   polygon: Polygon,
   color = "#c8bfae",
   ground: (p: Point) => Layers,
   nav: Navigation,
+  heading = PORCH.heading,
 ) {
-  const { x, z } = axes();
+  const { x, z } = axes(heading);
   const [ring] = polygon;
   ground(ring[0]).detail.cap(polygon, 0.03, color);
   const across = ring.map((p) => p[0] * x[0] + p[1] * x[1]),
@@ -268,7 +268,7 @@ function buryIn(
       const pick = (salt: number, list: string[]) =>
         list[Math.floor(noise(p[0], p[1], salt) * list.length)];
       const marble = pick(1, ["#dcd9d2", "#c9c6c0", "#8d8c8b", "#6b6663"]);
-      const m = new Prop(ground(p), p, PORCH.heading + Math.PI / 2);
+      const m = new Prop(ground(p), p, heading + Math.PI / 2);
       const h = 0.75 + seed * 0.5;
       m.box(0, 0.03, 0.1, 0.85, 0.28, 1.9, marble);
       m.box(0, 0.31, -0.75, 0.8, h, 0.13, marble, 0.04);

@@ -40,6 +40,8 @@ const PIERS = [
   [30, 64],
 ];
 const THICK = 0.9;
+/** Where cars wait, from the middle of a crossing. */
+export const STOP = 6.6;
 
 /** Deck, sides, piers and guardrails of the bridges of the ring road. */
 function viaducts(at: At, nav: Navigation) {
@@ -296,14 +298,14 @@ function underpasses(at: At, nav: Navigation) {
   }
 }
 
-/** Raised barriers and crosses where a road runs over the rails. */
-function crossings(at: At, nav: Navigation) {
-  for (const c of CROSSINGS) {
-    if (!c.gated) continue;
+/** Where the barriers and the crosses of each gated crossing stand. */
+export function gatePosts(nav: Navigation) {
+  return CROSSINGS.filter((c) => c.gated).flatMap((crossing) => {
+    const { at: middle, road } = crossing;
     let best = Infinity,
       dir: Point = [1, 0];
-    for (const { line, half } of nav.segmentsNear(c.at)) {
-      const { distance } = nearestOnLine(c.at, line);
+    for (const { line, half } of nav.segmentsNear(middle)) {
+      const { distance } = nearestOnLine(middle, line);
       if (distance - half >= best) continue;
       best = distance - half;
       const [a, b] = line;
@@ -311,78 +313,69 @@ function crossings(at: At, nav: Navigation) {
       dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     }
     const spot = (s: number, u: number): Point => [
-      c.at[0] + dir[0] * s - dir[1] * u,
-      c.at[1] + dir[1] * s + dir[0] * u,
+      middle[0] + dir[0] * s - dir[1] * u,
+      middle[1] + dir[1] * s + dir[0] * u,
     ];
-    for (const way of [-1, 1]) {
-      // On the right of whoever comes up to the rails.
-      const p = spot(way * 5, -way * (c.road / 2 + 0.9));
-      const m = new Prop(
-        at(p, elevation(p)),
-        p,
-        Math.atan2(dir[0] * way, dir[1] * way),
-        "detail",
+    // On the right of whoever comes up to the rails.
+    return [-1, 1].map((way) => ({
+      crossing,
+      base: spot(way * 5, -way * (road / 2 + 0.9)),
+      post: spot(way * 5.6, -way * (road / 2 + 1.7)),
+      /** Across the lane that comes up to the rails. */
+      stop: [
+        spot(way * STOP, -way * (road / 2 - 0.25)),
+        spot(way * STOP, -way * 0.15),
+      ] as Point[],
+      heading: Math.atan2(dir[0] * way, dir[1] * way),
+    }));
+  });
+}
+
+/** Stands of the barriers, which train.ts moves, and crosses of the roads. */
+function crossings(at: At, nav: Navigation, paving: Paving) {
+  for (const { base, post: q, stop, heading } of gatePosts(nav)) {
+    paving.marks.ribbon(stop, 0.4, "#f1efe8", false);
+    const m = new Prop(at(base, elevation(base)), base, heading, "detail");
+    m.box(0, -0.2, 0, 0.45, 1.4, 0.45, "#d9d6cc");
+    nav.addObstacle(base, 0.35);
+    const post = new Prop(at(q, elevation(q)), q, heading, "detail");
+    post.bar([0, 0, 0], [0, 2.9, 0], 0.05, 0.05, "#9a9d9e", 6);
+    for (const k of [-1, 1]) {
+      post.bar(
+        [-0.55 * k, 2.35, 0.08],
+        [0.55 * k, 2.95, 0.08],
+        0.09,
+        0.09,
+        "#f3f1ea",
+        4,
       );
-      m.box(0, -0.2, 0, 0.45, 1.25, 0.45, "#d9d6cc");
-      const tip = 4.6;
-      for (let k = 0; k < 6; k++) {
-        const y = (j: number) => 1 + (j / 6) * tip,
-          x = (j: number) => ((j / 6) * tip) / 7;
-        m.bar(
-          [x(k), y(k), 0.1],
-          [x(k + 1), y(k + 1), 0.1],
-          0.06,
-          0.06,
-          k % 2 ? "#f3f1ea" : "#c4302b",
-          6,
-        );
-      }
-      nav.addObstacle(p, 0.35);
-      const q = spot(way * 5.6, -way * (c.road / 2 + 1.7));
-      const post = new Prop(
-        at(q, elevation(q)),
-        q,
-        Math.atan2(dir[0] * way, dir[1] * way),
-        "detail",
+      post.bar(
+        [-0.55 * k, 2.35, 0.1],
+        [-0.3 * k, 2.49, 0.1],
+        0.095,
+        0.095,
+        "#c4302b",
+        4,
       );
-      post.bar([0, 0, 0], [0, 2.9, 0], 0.05, 0.05, "#9a9d9e", 6);
-      for (const k of [-1, 1]) {
-        post.bar(
-          [-0.55 * k, 2.35, 0.08],
-          [0.55 * k, 2.95, 0.08],
-          0.09,
-          0.09,
-          "#f3f1ea",
-          4,
-        );
-        post.bar(
-          [-0.55 * k, 2.35, 0.1],
-          [-0.3 * k, 2.49, 0.1],
-          0.095,
-          0.095,
-          "#c4302b",
-          4,
-        );
-        post.bar(
-          [0.3 * k, 2.81, 0.1],
-          [0.55 * k, 2.95, 0.1],
-          0.095,
-          0.095,
-          "#c4302b",
-          4,
-        );
-        post.bar(
-          [k * 0.2, 1.9, 0],
-          [k * 0.2, 1.9, 0.12],
-          0.13,
-          0.13,
-          "#3a1f1d",
-          10,
-        );
-      }
-      post.box(0, 1.7, -0.02, 0.8, 0.4, 0.05, "#26282a");
-      nav.addObstacle(q, 0.1);
+      post.bar(
+        [0.3 * k, 2.81, 0.1],
+        [0.55 * k, 2.95, 0.1],
+        0.095,
+        0.095,
+        "#c4302b",
+        4,
+      );
+      post.bar(
+        [k * 0.2, 1.9, 0],
+        [k * 0.2, 1.9, 0.12],
+        0.13,
+        0.13,
+        "#3a1f1d",
+        10,
+      );
     }
+    post.box(0, 1.7, -0.02, 0.8, 0.4, 0.05, "#26282a");
+    nav.addObstacle(q, 0.1);
   }
 }
 
@@ -390,7 +383,7 @@ export function addRailway(at: At, nav: Navigation, paving: Paving) {
   viaducts(at, nav);
   for (const line of [TRACK, ...SIDINGS]) lay(line, at, paving);
   underpasses(at, nav);
-  crossings(at, nav);
+  crossings(at, nav, paving);
   // Buffers at the end of the disused track.
   const end = SIDINGS[1][SIDINGS[1].length - 1];
   const m = new Prop(at(end, railHeight(end)), end, 0, "detail");

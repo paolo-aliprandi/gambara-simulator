@@ -12,6 +12,7 @@ import {
 } from "../src/geo";
 import { Navigation } from "../src/navigation";
 import { MeshBuilder } from "../src/mesh";
+import { addAsolaCemetery } from "../src/asola-cemetery";
 import { landmarkStyle } from "../src/landmarks";
 import { WHEEL } from "../src/dairy";
 import { CROSSINGS, paced, railHeight } from "../src/earthworks";
@@ -19,6 +20,8 @@ import { DEPOT_BUSES } from "../src/depot";
 import { assemble } from "../src/towns";
 import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
+import { loadTimetable } from "../src/timetable";
+import { Railway } from "../src/train";
 import { planShops } from "../src/shops";
 import { SEEN } from "../src/colours";
 import { inBoundary } from "../src/geo";
@@ -37,6 +40,7 @@ import { arrival, busLines, stopNear } from "../src/bus";
 import { BREDA, HEDGES } from "../src/parks";
 import { addDitches } from "../src/ditches";
 import { GEESE, POND } from "../src/geese";
+import { bodyPoints } from "../src/driving";
 import { Vehicle } from "../src/vehicles";
 import {
   bed,
@@ -920,4 +924,162 @@ test("the ring road of Asola runs level onto its bridges, clear of the rails", (
   assert.ok(elevation(crossing) - railHeight(crossing) > 5.5);
   for (const { at, height } of CROSSINGS)
     assert.ok(Math.abs(railHeight(at) - height) < 0.3, `rails at ${at}`);
+});
+
+test("crossings shut before the train and open after it, while cars wait", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const graph = new RoadGraph(data.features);
+  const nav = new Navigation(data);
+  for (const { at } of CROSSINGS.filter((c) => c.gated)) {
+    const railway = new Railway(new Scene(), nav);
+    const traffic = new Traffic(new Scene(), graph, nav);
+    Object.assign(traffic, { quiet: Infinity });
+    traffic.gates = railway.gates;
+    const gate = railway.gates.find((g) => g.at === at)!;
+    const player = { position: [at[0] - 14, at[1] - 14] as Point, speed: 0 };
+    let bells = 0,
+      passes = 0,
+      waited = 0,
+      shut = 0,
+      longest = 0,
+      over = false;
+    // Close to the end of the track they all come from the other one.
+    const ways = new Set<number>();
+    railway.onBell = (p) => void (bells += Number(p === at));
+    for (let i = 0; i < 20 * 420; i++) {
+      railway.update(1 / 20, player.position, () => false);
+      traffic.update(1 / 20, player as never, 200);
+      const now = railway.distance(at) < 0;
+      if (now) {
+        assert.equal(gate.lowered, 1, `open under the train at ${at}`);
+        ways.add(railway.run!.dir);
+        if (!over) passes++;
+      }
+      over = now;
+      shut = gate.lowered > 0 ? shut + 1 / 20 : 0;
+      longest = Math.max(longest, shut);
+      for (const { vehicle: v, speed } of traffic.drivers) {
+        const touched = bodyPoints(
+          v.position,
+          v.motion.heading,
+          v.spec.length,
+        ).some((q) => railway.distance(q) < v.spec.width / 2);
+        assert.ok(!touched, `car hit at ${v.position}`);
+        const away = Math.hypot(v.position[0] - at[0], v.position[1] - at[1]);
+        if (gate.closed && speed < 0.2 && away < 14) waited++;
+      }
+    }
+    assert.ok(
+      passes >= 2 && ways.size === (at[1] > 7500 ? 1 : 2),
+      `${passes} trains at ${at}`,
+    );
+    assert.ok(waited > 20, `${waited} waiting at ${at}`);
+    assert.ok(bells > 10, `${bells} strokes at ${at}`);
+    assert.ok(longest < 45, `shut for ${longest} s at ${at}`);
+  }
+});
+
+test("trains call at the platforms of Asola", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const railway = new Railway(new Scene(), new Navigation(data));
+  const stops: Point[] = [];
+  let still = false;
+  for (let i = 0; i < 20 * 300; i++) {
+    railway.update(1 / 20, [8542, 3888], () => false);
+    const now = !!railway.run && railway.speed === 0;
+    if (now && !still) stops.push(railway.position!);
+    still = now;
+  }
+  assert.ok(stops.length >= 2, `${stops.length} stops`);
+  for (const p of stops)
+    assert.ok(Math.hypot(p[0] - 8537, p[1] - 3888) < 5, `stopped at ${p}`);
+});
+
+test("a train of the timetable leaves at its time, and the board foretells it", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const railway = new Railway(new Scene(), new Navigation(data));
+  const player: Point = [8545, 3872];
+  const departure = { at: 400_000, to: "Piadena", dir: 1 as const };
+  railway.timetable = [departure];
+  let foretold = 0,
+    arrived = 0,
+    left = 0;
+  for (let i = 0; i < 20 * 420 && !left; i++) {
+    const now = i * 50;
+    const { run } = railway;
+    if (now === 300_000) {
+      const next = railway.forecast(player, now)!;
+      assert.equal(next.run.departure, departure);
+      foretold = now + next.seconds * 1000;
+    }
+    if (run?.departure && run.speed === 0 && !arrived) arrived = now;
+    if (arrived && run!.speed > 0) left = now;
+    railway.update(1 / 20, player, () => false, now);
+  }
+  assert.ok(Math.abs(left - departure.at) < 3000, `left at ${left}`);
+  assert.ok(Math.abs(foretold - arrived) < 2000, `${foretold} ${arrived}`);
+});
+
+test("the timetable keeps the trains of the day, without buses", async () => {
+  const at = (h: string) => `1899-12-31T${h}:00.000`;
+  const call = (trip_id: string, stop_id: string, n: number, h: string) => ({
+    trip_id,
+    stop_id,
+    stop_sequence: `${n}`,
+    departure_time: at(h),
+  });
+  const stops = [
+    call("a", "S01847", 9, "15:10"),
+    call("a", "S09999", 18, "16:00"),
+    call("b", "S01847", 10, "06:42"),
+    call("b", "S05014", 9, "05:00"),
+    call("b", "S01919", 12, "07:00"),
+  ];
+  const seen: string[] = [];
+  const day = new Date(2026, 11, 31, 14);
+  const rows = await loadTimetable(day, async (table, where) => {
+    seen.push(where);
+    if (table === "4z9q-hrcb")
+      return where.startsWith("stop_id")
+        ? stops.filter((s) => s.stop_id === "S01847")
+        : stops;
+    if (table === "asyc-aywm")
+      return ["a", "b"].map((t) => ({ trip_id: t, service_id: `s${t}` }));
+    if (table === "ucn3-apr6")
+      return [
+        { service_id: "sa", date: "20261231" },
+        { service_id: "sb", date: "20270101" },
+      ];
+    return [
+      { stop_id: "S09999", stop_name: "Brescia" },
+      { stop_id: "S01919", stop_name: "Piadena" },
+    ];
+  });
+  assert.deepEqual(rows, [
+    { at: +new Date(2026, 11, 31, 15, 10), to: "Brescia", dir: -1 },
+    { at: +new Date(2027, 0, 1, 6, 42), to: "Piadena", dir: 1 },
+  ]);
+  assert.ok(seen.some((w) => w.includes("route_id='R8'")));
+  assert.ok(seen.some((w) => w.includes("('20261231','20270101')")));
+});
+
+test("the avenue of Asola's cemetery is open from the gate to the chapel", () => {
+  const data = gambara();
+  const nav = new Navigation(data);
+  const mesh = new MeshBuilder();
+  const layers = new Proxy({} as Layers, { get: () => mesh });
+  addAsolaCemetery(data, () => layers, nav);
+  let p: Point = [10010.5, 4446];
+  for (const [x, z] of [
+    [10029.8, 4505.4],
+    [10041, 4540.5],
+  ]) {
+    p = nav.move(p, x - p[0], z - p[1]);
+    assert.ok(Math.hypot(p[0] - x, p[1] - z) < 1, `stopped at ${p}`);
+  }
+  // Beside the passage the gate is solid.
+  assert.ok(!nav.isFree([10010.4, 4459]));
 });

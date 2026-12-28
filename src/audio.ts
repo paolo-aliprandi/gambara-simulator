@@ -5,6 +5,7 @@ export class Sound {
   private engine!: OscillatorNode;
   private engineGain!: GainNode;
   private rainGain!: GainNode;
+  private trainGain!: GainNode;
   private rain = 0;
   private muted = false;
 
@@ -38,6 +39,15 @@ export class Sound {
     this.rainGain.gain.value = this.rain * 0.12;
     drops.connect(soft).connect(this.rainGain).connect(this.master);
     drops.start();
+    const wheels = this.ctx.createBufferSource(),
+      dull = this.ctx.createBiquadFilter();
+    wheels.buffer = drops.buffer;
+    wheels.loop = true;
+    dull.frequency.value = 260;
+    this.trainGain = this.ctx.createGain();
+    this.trainGain.gain.value = 0;
+    wheels.connect(dull).connect(this.trainGain).connect(this.master);
+    wheels.start();
   }
   private noise(seconds: number) {
     const { sampleRate } = this.ctx!;
@@ -54,6 +64,15 @@ export class Sound {
         amount * 0.12,
         this.ctx.currentTime,
         0.4,
+      );
+  }
+  /** Rumble of the train, from 0 to 1. */
+  setTrain(volume: number) {
+    if (this.ctx)
+      this.trainGain.gain.setTargetAtTime(
+        volume * 0.9,
+        this.ctx.currentTime,
+        0.15,
       );
   }
   setMuted(muted: boolean) {
@@ -110,6 +129,16 @@ export class Sound {
     osc.connect(gain).connect(this.master);
     osc.start(start);
     osc.stop(start + length);
+  }
+  /** One stroke on the bell of a level crossing. */
+  bell(volume: number) {
+    this.tone(1180, 0, 0.5, "sine", 0.22 * volume);
+    this.tone(1180 * 2.42, 0, 0.22, "sine", 0.12 * volume);
+    this.tone(1180 * 4.1, 0, 0.07, "triangle", 0.08 * volume);
+  }
+  trainHorn(volume: number) {
+    this.tone(311, 0, 1.3, "sawtooth", 0.16 * volume);
+    this.tone(370, 0, 1.3, "sawtooth", 0.14 * volume);
   }
   horn() {
     this.tone(390, 0, 0.45, "square", 0.12);

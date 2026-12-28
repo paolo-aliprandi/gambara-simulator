@@ -285,6 +285,11 @@ const STYLES: [Point, Style][] = [
   // Asola, see asola-sites.ts and asola-services.ts
   ...(
     [
+      // Centro Funerario Giani
+      [
+        [[8020, 3392]],
+        { wall: "#8d8c8a", brick: false, windows: "none", flat: true },
+      ],
       // School
       [
         [[9638, 3762.5]],
@@ -469,7 +474,17 @@ const TOMBS: Record<string, Style> = {
 export const landmarkStyle = (f: Feature) =>
   STYLES.find(([p]) =>
     f.polygons?.some((polygon) => pointInPolygon(p, polygon)),
-  )?.[1] ?? (f.tags.cemetery ? TOMBS[f.tags.building] : undefined);
+  )?.[1] ??
+  (f.tags.cemetery === "asola"
+    ? {
+        ...TOMBS.house,
+        wall: "#cfcabd",
+        // The gate carries its own roof.
+        flat: f.id.startsWith("as-gate"),
+      }
+    : f.tags.cemetery
+      ? TOMBS[f.tags.building]
+      : undefined);
 
 export function gable(
   w: Wall,

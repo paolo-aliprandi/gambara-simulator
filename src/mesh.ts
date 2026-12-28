@@ -30,6 +30,19 @@ function bends(a: V3, b: V3, relief: (p: Point) => number): boolean {
   return false;
 }
 
+/** Where a relief steps: both sides of a cutting straight through a bank. */
+export type Step = { at: Point; dir: Point; half: number };
+/** How far from the middle of a step triangles are cut along it. */
+const STEPPED = 30;
+const beside = ({ at }: Step, points: V3[]) =>
+  [0, 1].every((i) => {
+    const along = points.map((p) => p[i * 2] - at[i]);
+    return Math.min(...along) < STEPPED && Math.max(...along) > -STEPPED;
+  });
+/** Distance of p from the middle of a cutting, to one side or the other. */
+const across = ({ at, dir }: Step, p: V3) =>
+  (p[2] - at[1]) * dir[0] - (p[0] - at[0]) * dir[1];
+
 const byte = (v: number) => Math.round(v * 127);
 const short = (v: number) => Math.round(v * 65535);
 /** Slots for looking up vertices to share; a clash only costs a duplicate. */
@@ -56,6 +69,8 @@ export class MeshBuilder {
   lift: number | ((p: Point) => number) = 0;
   /** Lays every triangle over a relief, splitting it where the ground bends. */
   drape: ((p: Point) => number) | null = null;
+  /** Steps of that relief, which triangles then follow exactly. */
+  steps: Step[] = [];
   get empty() {
     return !this.count;
   }
@@ -137,6 +152,11 @@ export class MeshBuilder {
       Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) /
       2;
     if (this.drape && area < 1e-6) return;
+    const step =
+      this.drape && this.steps.length
+        ? this.steps.find((s) => beside(s, [a, b, c]))
+        : undefined;
+    if (step && this.cut(step, [a, b, c], color)) return;
     if (this.drape && area > 0.4) {
       const sides: [V3, V3, V3][] = [
         [a, b, c],
@@ -172,13 +192,49 @@ export class MeshBuilder {
     if (length < 1e-9) return;
     const rgb = linear(color);
     for (const p of [a, b, c]) {
-      const y = p[1] + (typeof lift === "number" ? lift : lift([p[0], p[2]]));
+      let on: Point = [p[0], p[2]];
+      if (step) {
+        // On the edge of a step, the height is that of this side of it.
+        const off = across(step, p);
+        const middle =
+          (across(step, a) + across(step, b) + across(step, c)) / 3;
+        if (Math.abs(Math.abs(off) - step.half) < 0.01) {
+          const by = Math.sign(middle - off) * 0.02;
+          on = [p[0] - step.dir[1] * by, p[2] + step.dir[0] * by];
+        }
+      }
+      const y = p[1] + (typeof lift === "number" ? lift : lift(on));
       const [x, , z] = p;
       if (this.shared)
         this.corner(x, y, z, nx / length, ny / length, nz / length, rgb);
       else this.vertex(x, y, z, nx / length, ny / length, nz / length, rgb);
     }
     if (uv) this.uv.push(...uv[0], ...uv[1], ...uv[2]);
+  }
+  /** Splits a triangle by a step, once it is small; false if it is clear. */
+  private cut(step: Step, corners: V3[], color: string): boolean {
+    // Deciding from each side alone keeps neighbouring triangles joined.
+    const sides = [0, 1, 2]
+      .map((i) => [0, 1, 2].map((k) => corners[(i + k) % 3]))
+      .filter(([s, t]) => beside(step, [s, t]))
+      .sort((p, q) => span(q[0], q[1]) - span(p[0], p[1]));
+    for (const [s, t, o] of sides) {
+      let k = span(s, t) > 3 ? 0.5 : 0;
+      const [from, to] = [across(step, s), across(step, t)];
+      if (!k)
+        for (const edge of [-step.half, step.half])
+          if (
+            Math.min(from, to) < edge - 0.005 &&
+            Math.max(from, to) > edge + 0.005
+          )
+            k = (edge - from) / (to - from);
+      if (!k) continue;
+      const m = s.map((v, j) => v + (t[j] - v) * k) as V3;
+      this.tri(s, m, o, color);
+      this.tri(m, t, o, color);
+      return true;
+    }
+    return false;
   }
   /** Counter-clockwise when seen from the visible side. */
   quad(a: V3, b: V3, c: V3, d: V3, color: string, uv?: [V2, V2, V2, V2]) {

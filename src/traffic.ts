@@ -18,6 +18,7 @@ import {
 import { busLines, DWELL, type Line } from "./bus";
 import { nearestOnLine, noise, type Point } from "./geo";
 import type { Navigation } from "./navigation";
+import { STOP } from "./railway";
 import type { Edge, RoadGraph } from "./roads";
 import { approaches, light, type Approach } from "./signals";
 import { elevation } from "./terrain";
@@ -136,6 +137,8 @@ export class Traffic {
   onExplode: (vehicle: Vehicle) => void = () => {};
   onSplash: (v: Vehicle) => void = () => {};
   onSunk: (v: Vehicle) => void = (v) => this.discard(v);
+  /** Level crossings, closed while a train goes by. */
+  gates: readonly { at: Point; gated: boolean; closed: boolean }[] = [];
   /** Clock of the traffic light. */
   seconds = 0;
   private signals: Map<Edge, Approach>;
@@ -654,6 +657,14 @@ export class Traffic {
         (shown === "red" || (shown === "yellow" && room > d.speed ** 2 / 14));
       if (waiting) target = Math.min(target, Math.max(0, room * 0.9));
     }
+    for (const g of this.gates) {
+      if (!g.closed || !g.gated || gap(g.at, m.position) > 70) continue;
+      const [right, forward] = v.local(g.at);
+      const room = forward - STOP - v.spec.length / 2 - 0.4;
+      if (Math.abs(right) > 6 || room < -1.5) continue;
+      waiting = true;
+      target = Math.min(target, Math.max(0, room * 0.9));
+    }
     if (d.line && d.leg !== undefined) {
       const along = (d.line.starts[d.leg] ?? Infinity) + d.t;
       const call = d.line.calls.find((c) => c.along > along);
@@ -735,10 +746,20 @@ export class Traffic {
     m.speed = d.speed;
     v.sync(dt);
   }
+  /** People on foot wait for the train too, short of the barriers. */
+  private heldAtRails({ edge, position }: Walker) {
+    return this.gates.some((g) => {
+      if (!g.closed) return false;
+      const ahead =
+        (g.at[0] - position[0]) * edge.dir[0] +
+        (g.at[1] - position[1]) * edge.dir[1];
+      return ahead > 4 && ahead < STOP + 1 && gap(g.at, position) < 12;
+    });
+  }
   private walk(w: Walker, dt: number, player: Threat) {
     if (
       gap(w.position, player.position) > 230 ||
-      !this.advance(w, w.pace * dt)
+      !this.advance(w, this.heldAtRails(w) ? 0 : w.pace * dt)
     ) {
       this.scene.remove(w.person.group);
       this.walkers.splice(this.walkers.indexOf(w), 1);

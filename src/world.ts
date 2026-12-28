@@ -34,12 +34,19 @@ import { MeshBuilder, textSprite } from "./mesh";
 import { hash, type Navigation } from "./navigation";
 import { roadWidth } from "./roads";
 import { addSignals } from "./signals";
-import { besideRails, DECKS } from "./earthworks";
+import {
+  besideRails,
+  BREAKS,
+  DECKS,
+  nearEarthworks,
+  underRails,
+} from "./earthworks";
 import { Pavements } from "./pavements";
 import { addRailway } from "./railway";
 import { Plots } from "./plots";
 import {
   banked,
+  bankRise,
   soil,
   CANNON,
   elevation,
@@ -227,6 +234,7 @@ export function createWorld(
     const builder = new MeshBuilder(true),
       renderOrder = order++;
     builder.drape = soil;
+    builder.steps = BREAKS;
     return Object.assign(builder, {
       finish() {
         if (builder.empty) return;
@@ -284,6 +292,7 @@ export function createWorld(
   const ground = new MeshBuilder(true);
   // Steps are too sharp for its triangles, so it runs below them.
   ground.drape = (p) => surveyed(p) - 0.05;
+  ground.steps = BREAKS;
   const tile = (v: number) => Math.floor(v / 100) * 100;
   for (let x = tile(west) - 300; x < east + 300; x += 100)
     for (let z = tile(north) - 300; z < south + 300; z += 100)
@@ -298,14 +307,21 @@ export function createWorld(
   // Built-up ground, in full: the churchyard, its banks and the bridges.
   const cover = new MeshBuilder();
   cover.lift = (p) => soil(p) - 0.06;
-  const fill = (x: number, z: number, side: number) => {
+  const fill = (
+    x: number,
+    z: number,
+    side: number,
+    high: (p: Point) => boolean,
+    least: number,
+  ) => {
     const inside = [
       [x, z],
       [x + side, z],
       [x + side, z + side],
       [x, z + side],
-    ].filter((p) => banked(p as Point)).length;
-    if (inside === 4)
+    ].filter((p) => high(p as Point)).length;
+    // Against an abutment the mesh is cut to measure, so it may go beyond.
+    if (inside === 4 || (inside && side <= least && underRails([x, z], 3)))
       cover.quad(
         [x, 0, z + side],
         [x + side, 0, z + side],
@@ -313,16 +329,23 @@ export function createWorld(
         [x, 0, z],
         "#fff",
       );
-    else if (inside && side > 0.1)
+    else if (inside && side > least)
       // Finer along the edge, which would show as teeth.
       for (const dx of [0, side / 2])
-        for (const dz of [0, side / 2]) fill(x + dx, z + dz, side / 2);
+        for (const dz of [0, side / 2])
+          fill(x + dx, z + dz, side / 2, high, least);
   };
   for (let x = 436; x < 520; x += 0.5)
-    for (let z = -4; z < 50; z += 0.5) fill(x, z, 0.5);
+    for (let z = -4; z < 50; z += 0.5) fill(x, z, 0.5, banked, 0.1);
   // Decks follow the road: a straight chord would hide the dips in it.
   // Deep enough to clear the road, and still above the water.
   cover.drape = (p) => soil(p) - 0.3;
+  cover.steps = BREAKS;
+  // Lanes and canals behind a bank would otherwise be painted over it.
+  const bank = (p: Point) => bankRise(p) > 0.8;
+  for (let x = 7300; x < 9104; x += 4)
+    for (let z = 740; z < 8290; z += 4)
+      if (nearEarthworks([x + 2, z + 2])) fill(x, z, 4, bank, 0.6);
   for (const [a, b, width] of decks(data))
     cover.ribbon([a, b], width, "#fff", false);
 
@@ -505,6 +528,7 @@ export function createWorld(
       banks = new MeshBuilder();
     const first = order;
     order += 3;
+    holes.steps = BREAKS;
     holes.drape = (p) => soil(p) + (onPavement(p) ? KERB : 0);
     surface.drape = (p) => soil(p) - WATERLINE;
     const inside = {

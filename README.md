@@ -1,6 +1,8 @@
 # Gambara Simulator
 
-Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quelli delle vicine Fiesse e Asola (MN), a piedi, in bici, in auto, in trattore o in elicottero.
+Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quelli delle vicine Fiesse e Asola (MN), a piedi, in bici, in auto, in trattore, in elicottero o in treno.
+
+Sulla ferrovia Brescia-Parma passa un treno ogni pochi minuti: i passaggi a livello si chiudono con luci e campanella e si riaprono dopo il passaggio. Alla stazione di Asola si può salire (F) e guardare fuori dal finestrino (V per la vista esterna), e il tabellone dice tra quanto arriva il prossimo treno e quali sono le corse vere.
 
 I danni restano fino al ricaricamento della pagina: muri e case si bucano, le auto si ammaccano e, una volta distrutte, esplodono. Chi esagera si ritrova i carabinieri alle calcagna: a piedi o in bici provano a investirlo, in elicottero gli sparano missili dai mortai della caserma. Le loro auto si possono rubare. Nei canali si può nuotare, ma dopo un quarto di minuto si annega, e i veicoli affondano. Gli uffici postali dei tre paesi sono collegati: si entra in uno e si può uscire da un altro. C'è anche un easter egg nella piazzetta di Via Marconi.
 
@@ -39,11 +41,12 @@ Compila il gioco e lo pubblica su Cloudflare Pages, nel progetto `gambara-simula
 I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) servono anche gli estratti regionali in `data/`, che non sono inclusi per dimensione. I fossi tra campi e strade (`ditches.json`) non sono rilevati ma calcolati: `npm run ditches` li ridisegna dopo una modifica alle strade o ai terreni.
 
 - Mappa © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licenza [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Il database derivato in `public/data/` è distribuito con la stessa licenza.
+- Orario ferroviario programmato: [Open Data di Regione Lombardia](https://www.dati.lombardia.it/d/4z9q-hrcb), CC0, letto dal browser quando si è vicini alla stazione. Non contiene i ritardi.
 - Database topografico e altri dati territoriali di [Regione Lombardia](https://www.geoportale.regione.lombardia.it/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), rielaborati.
 - Meteo di [Open-Meteo.com](https://open-meteo.com/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), richiesto solo in modalità naturale.
 
 Fiesse e Cadimarco (`fiesse.json`) vengono importati a parte e uniti a Gambara all'avvio, in `src/fiesse.ts`. Chiese, municipio, monumento ai caduti e Caseificio Scala sono modellati a mano su fotografie e descrizioni pubbliche.
 
-Asola (`asola.json`) segue la stessa strada, in `src/asola.ts`: a mano ci sono la cattedrale con il campanile, il municipio, la fontana di Ercole, il Monte dei Pegni, la chiesa dei Disciplini, Santa Margherita a Castelnuovo (`src/asola.ts`), l'ex scuola media, la palazzina Liberty, la caserma, il monumento a Garibaldi e la stazione (`src/asola-sites.ts`), l'ospedale, le piscine, McDonald's, i distributori, l'autostazione e gli acquedotti (`src/asola-services.ts`). La ferrovia Brescia-Parma e i viadotti della tangenziale sono in `src/railway.ts`, il terreno corretto attorno a loro in `src/earthworks.ts`. Altezza del campanile e degli acquedotti, colori e dettagli delle facciate sono stimati. Case e recinzioni vengono costruite un po' alla volta attorno al giocatore (`src/plots.ts`), così la mappa più grande non pesa tutta insieme.
+Asola (`asola.json`) segue la stessa strada, in `src/asola.ts`: a mano ci sono la cattedrale con il campanile, il municipio, la fontana di Ercole, il Monte dei Pegni, la chiesa dei Disciplini, Santa Margherita a Castelnuovo (`src/asola.ts`), l'ex scuola media, la palazzina Liberty, la caserma, il monumento a Garibaldi e la stazione (`src/asola-sites.ts`), l'ospedale, le piscine, McDonald's, i distributori, l'autostazione e gli acquedotti (`src/asola-services.ts`), il cimitero monumentale (`src/asola-cemetery.ts`: facciata da una foto di VisitAsola, campi e gallerie dall'ortofoto, tombe e cappella inventate). La ferrovia Brescia-Parma e i viadotti della tangenziale sono in `src/railway.ts`, il terreno corretto attorno a loro in `src/earthworks.ts`. Altezza del campanile e degli acquedotti, colori e dettagli delle facciate sono stimati. Case e recinzioni vengono costruite un po' alla volta attorno al giocatore (`src/plots.ts`), così la mappa più grande non pesa tutta insieme.
 
 Progetto amatoriale: edifici e insegne sono ricostruzioni semplificate. Nomi e marchi appartengono ai rispettivi proprietari.

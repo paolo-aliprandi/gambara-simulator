@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import "./style.css";
+import { DepartureBoard } from "./board";
 import {
   createBicycle,
   createPerson,
@@ -43,6 +44,9 @@ import { groupOf, START } from "./places";
 import { Vehicle } from "./vehicles";
 import { fetchWeather, type Weather } from "./weather";
 import { createWorld } from "./world";
+import { railHeight } from "./earthworks";
+import { loadTimetable, type Departure } from "./timetable";
+import { Railway, STATION as PLATFORM } from "./train";
 
 function element<T extends HTMLElement>(id: string): T {
   const result = document.getElementById(id);
@@ -229,6 +233,10 @@ async function boot() {
   let car: Vehicle | null = null;
   let flying = false;
   let cycling = false;
+  /** Riding on the train. */
+  let aboard = false;
+  /** Seen from a seat of the coach, rather than from behind the train. */
+  let seated = true;
   /** While the player lies on the ground after an explosion. */
   let stunned: Fall | null = null;
   let camYaw = START.heading;
@@ -326,6 +334,106 @@ async function boot() {
     sound.thud();
     car.hurt(p, speed / 260);
   };
+  const railway = new Railway(scene, nav);
+  traffic.gates = railway.gates;
+  const departures = new DepartureBoard(scene, nav);
+  let trains: Departure[] | null = null,
+    timetableDay = "",
+    timetableDue = 0,
+    boardDue = 0;
+  async function readTimetable(day: Date) {
+    timetableDue = Date.now() + 60_000;
+    try {
+      trains = await loadTimetable(day);
+      timetableDay = day.toDateString();
+      railway.timetable = trains;
+    } catch {
+      // The board says so, and it is asked for again in a minute.
+    }
+  }
+  function updateBoard(dt: number) {
+    if (gap(position, PLATFORM) > 1500) return;
+    const now = clock();
+    if (now.toDateString() !== timetableDay && Date.now() > timetableDue)
+      void readTimetable(now);
+    boardDue -= dt;
+    if (boardDue > 0 || !departures.inSight(position)) return;
+    boardDue = 0.25;
+    const next = railway.forecast(position, now.getTime());
+    const to = next?.run.departure?.to;
+    departures.show(
+      now,
+      next && {
+        to: to ?? (next.run.dir > 0 ? "Parma" : "Brescia"),
+        seconds: next.seconds,
+      },
+      trains,
+    );
+  }
+  /** How loud something is from where the player stands. */
+  const loudness = (p: Point, reach: number) =>
+    Math.max(0, 1 - gap(p, position) / reach) ** 2;
+  railway.onBell = (p) => {
+    const volume = loudness(p, 160);
+    if (volume > 0.01) sound.bell(volume);
+  };
+  railway.onHorn = (p) => {
+    const volume = loudness(p, 500);
+    if (volume > 0.01) sound.trainHorn(volume);
+  };
+  /** Whatever the train meets on the rails is thrown aside. */
+  function updateRailway(dt: number) {
+    railway.update(
+      dt,
+      position,
+      (p) => {
+        if (!flying && !aboard && gap(p, position) < 2.2) return true;
+        return traffic.vehicles.some((v) => gap(v.position, p) < 2.5);
+      },
+      clock().getTime(),
+    );
+    const at = railway.position;
+    const { speed } = railway;
+    if (aboard) {
+      if (at && inBoundary(at, data.boundary)) position = [...at];
+      else {
+        teleport(nav.safeDestination(PLATFORM) ?? START.point);
+        notify("Qui finisce la mappa: sei di nuovo ad Asola");
+      }
+    }
+    sound.setTrain(at ? loudness(at, 260) * (0.15 + speed / 33) : 0);
+    if (!at || speed < 2) return;
+    for (const v of [...traffic.vehicles]) {
+      if (gap(v.position, at) > 40) continue;
+      const touched = bodyPoints(
+        v.position,
+        v.motion.heading,
+        v.spec.length,
+      ).some((q) => railway.distance(q) < v.spec.width / 2);
+      if (!touched || !railway.strikes(v)) continue;
+      const { out, along } = railway.aside(v.position);
+      traffic.strike(
+        v,
+        v.position,
+        [
+          out[0] * 32 + along[0] * speed * 0.6,
+          out[1] * 32 + along[1] * speed * 0.6,
+        ],
+        speed / 24,
+      );
+      sound.boom(0.7 * loudness(v.position, 200));
+      if (v === car) notify("Il treno! Scendi, sta per esplodere!");
+    }
+    if (car || flying || aboard || stunned) return;
+    if (railway.distance(position) > 0.32) return;
+    const { out, clear, along } = railway.aside(position);
+    if (nav.isFree(clear, 0.32)) position = clear;
+    sound.thud();
+    knockDown(
+      [out[0] * 6 + along[0] * 3, out[1] * 6 + along[1] * 3],
+      "Ocio al treno! Sei stordito",
+    );
+  }
   const missiles = new Missiles(
     scene,
     nav,
@@ -427,7 +535,7 @@ async function boot() {
   }
   /** Thrown to the ground by an explosion at p. */
   function stun(p: Point, away: number) {
-    if (car || flying || stunned || swimming || away > 7) return;
+    if (car || flying || aboard || stunned || swimming || away > 7) return;
     const [dx, dz] =
       away > 0.1
         ? [(position[0] - p[0]) / away, (position[1] - p[1]) / away]
@@ -528,6 +636,7 @@ async function boot() {
     if (
       !goal ||
       (flying && height > 1) ||
+      (aboard && railway.speed > 5) ||
       gap(position, goal.point) > 7 ||
       Math.abs(car?.motion.speed ?? 0) > 5
     )
@@ -556,9 +665,15 @@ async function boot() {
     const besideHeli = bodyPoints(m.position, m.heading, length).some(
       (q) => heli.distance(q) <= width / 2,
     );
+    const held = bodyPoints(m.position, m.heading, length).some(
+      (q) => railway.distance(q) <= width / 2 || railway.barred(q, width / 2),
+    );
     return (p: Point, h: number) =>
       bodyPoints(p, h, length).every(
         (q) =>
+          (held ||
+            (railway.distance(q) > width / 2 &&
+              !railway.barred(q, width / 2))) &&
           nav.isFree(q, width / 2, true) &&
           // Once in the water it does not climb out.
           (vehicle.sinking === null || nav.wet(p)) &&
@@ -586,6 +701,7 @@ async function boot() {
   function landing(p: Point): number {
     if (!inBoundary(p, data.boundary)) return Infinity;
     const ground = elevation(p);
+    if (railway.distance(p) < 1.2) return railHeight(p) + 4.4;
     const around: Point[] = [
       p,
       [p[0] + 1.5, p[1]],
@@ -669,7 +785,7 @@ async function boot() {
   type Office = (typeof offices)[number];
   let inside: Office | null = null;
   function officeNear(): Office | null {
-    if (car || flying || stunned) return null;
+    if (car || flying || aboard || stunned) return null;
     const near = Math.min(
       REACH,
       reachable()?.distance(position) ?? REACH,
@@ -702,8 +818,53 @@ async function boot() {
     postDialog.close();
     void lockPointer();
   }
+  const trainNear = () =>
+    !!railway.run && railway.speed === 0 && railway.distance(position) < 4;
+  function sit(on: boolean) {
+    seated = on;
+    heading = railway.heading ?? heading;
+    // Towards the window, and a little ahead.
+    camYaw = heading + (on ? 1.15 : 0);
+    camPitch = on ? 0.03 : 0.2;
+    updateCamera(0, true);
+  }
+  function boardTrain() {
+    if (cycling) toggleBike();
+    aboard = true;
+    position = [...railway.position!];
+    pace = height = lift = 0;
+    sit(true);
+    const { dir, departure } = railway.run!;
+    notify(`Treno per ${departure?.to ?? (dir > 0 ? "Parma" : "Brescia")}`);
+  }
+  /** Down on whichever side has room; from a moving train one rolls. */
+  function leaveTrain() {
+    const { speed } = railway;
+    const spots = railway
+      .doors()
+      .filter((p) => nav.isFree(p, 0.32) && !nav.wet(p));
+    const spot = spots.find((p) => onPavement(p)) ?? spots[0];
+    if (!spot) return notify("Qui non si può scendere");
+    const { out, along } = railway.aside(spot);
+    aboard = false;
+    position = spot;
+    heading = Math.atan2(out[0], out[1]);
+    camPitch = 0.17;
+    if (speed < 3) return;
+    sound.thud();
+    knockDown(
+      [out[0] * 5 + along[0] * 4, out[1] * 5 + along[1] * 4],
+      "Sceso al volo! Sei stordito",
+    );
+  }
   function enterOrExit() {
     if (stunned) return;
+    if (aboard || (!car && !flying && trainNear())) {
+      if (aboard) leaveTrain();
+      else boardTrain();
+      lookIdle = 9;
+      return updateHud();
+    }
     const office = officeNear();
     if (office) return enterOffice(office);
     if (flying) alight();
@@ -757,7 +918,7 @@ async function boot() {
     updateHud();
   }
   function toggleBike() {
-    if (car || flying || stunned || swimming) return;
+    if (car || flying || aboard || stunned || swimming) return;
     cycling = !cycling;
     bicycle.group.visible = cycling;
   }
@@ -768,6 +929,7 @@ async function boot() {
       setFlying(false);
       heli.reset(elevation(heli.home.position));
     }
+    aboard = false;
     stunned = null;
     swimming = false;
     dip = 0;
@@ -823,6 +985,7 @@ async function boot() {
     keys.clear();
     centreStick();
     sound.setEngine(null);
+    sound.setTrain(0);
     sound.setRain(0);
   }
   function resume() {
@@ -857,9 +1020,20 @@ async function boot() {
     KeyM: () => openMap(),
     Escape: openMenu,
     KeyH: () => sound.horn(),
+    KeyV: () => {
+      if (aboard) sit(!seated);
+    },
     Space: () => {
       fire();
-      if (!car && !flying && !cycling && !stunned && !swimming && height === 0)
+      if (
+        !car &&
+        !flying &&
+        !aboard &&
+        !cycling &&
+        !stunned &&
+        !swimming &&
+        height === 0
+      )
         lift = 3.8;
     },
   };
@@ -1232,7 +1406,7 @@ async function boot() {
   }
   /** When the next bus comes, for those who read the sign of the stop. */
   function timetable(): string {
-    const stop = flying ? null : stopNear(position);
+    const stop = flying || aboard ? null : stopNear(position);
     const bus = stop && traffic.nextBus(stop.p);
     return bus ? arrival(bus.to, bus.seconds) : "";
   }
@@ -1244,6 +1418,8 @@ async function boot() {
       return height > 0.2
         ? ""
         : `${coarse ? "Su" : "Spazio"} · Decolla    F · Scendi`;
+    if (aboard)
+      return `F · ${railway.speed < 3 ? "Scendi" : "Scendi al volo"}    V · ${seated ? "Da fuori" : "Dal vagone"}`;
     if (car?.kind === "cannone")
       return coarse
         ? "Trascina lo schermo per mirare"
@@ -1251,6 +1427,7 @@ async function boot() {
     if (car && (goal || delivered)) return "";
     if (car)
       return `${coarse ? "Consegna" : "T"} · Fai una consegna e guadagna`;
+    if (trainNear()) return "F · Sali: Treno";
     if (officeNear()) return "F · Entra: Poste Italiane";
     if (heliNear()) return "F · Sali: Elicottero";
     const near = reachable();
@@ -1259,13 +1436,15 @@ async function boot() {
   function updateHud() {
     document.body.dataset.mode = flying
       ? "fly"
-      : car
-        ? car.kind === "cannone"
-          ? "gun"
-          : "car"
-        : cycling
-          ? "bike"
-          : "foot";
+      : aboard
+        ? "train"
+        : car
+          ? car.kind === "cannone"
+            ? "gun"
+            : "car"
+          : cycling
+            ? "bike"
+            : "foot";
     const delivery = goal?.delivery;
     const left = Math.max(0, Math.ceil(delivery?.timeLeft ?? 0));
     const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -1278,7 +1457,9 @@ async function boot() {
         ? `${Math.round(Math.abs(heli.flight.speed) * 3.6)} km/h · ${Math.round(height)} m`
         : car
           ? `${Math.round(Math.abs(car.motion.speed) * 3.6)} km/h`
-          : "",
+          : aboard
+            ? `${Math.round(railway.speed * 3.6)} km/h`
+            : "",
     );
     setText(
       "weather",
@@ -1397,6 +1578,8 @@ async function boot() {
     }
     const beside = heli.distance(position);
     if (beside < 0.3 && beside <= heli.distance(before)) position = before;
+    const train = railway.distance(position);
+    if (train < 0.32 && train <= railway.distance(before)) position = before;
     for (const v of traffic.vehicles) {
       if (gap(v.position, position) > 5 || v.distance(position) >= 0.3)
         continue;
@@ -1481,6 +1664,12 @@ async function boot() {
     teleport(nav.safeDestination(STATION) ?? position);
     resetCannon();
     notify(fine ? `Arrestato! Multa di € ${fine}` : "Arrestato!");
+  }
+  function followTrain(dt: number) {
+    const turned = angleDelta(heading, railway.heading ?? heading);
+    heading += turned;
+    if (seated) camYaw += turned;
+    else if (lookIdle > 1.5) camYaw += angleDelta(camYaw, heading) * dt * 1.4;
   }
   function moveCar(vehicle: Vehicle, dt: number) {
     const m = vehicle.motion;
@@ -1594,7 +1783,7 @@ async function boot() {
     if (market.open !== isMarketDay(now)) {
       market.open = !market.open;
       if (market.open) news.push("oggi c'è il mercato in Piazza Avis");
-      if (!car && !flying && !nav.isFree(position, 0.32, true))
+      if (!car && !flying && !aboard && !nav.isFree(position, 0.32, true))
         position = nav.safeDestination(position) ?? position;
     }
     if (mass !== isMassTime(now)) {
@@ -1608,27 +1797,52 @@ async function boot() {
   }
   const pivot = new THREE.Vector3();
   let kerbStep = 0;
+  let seat = 1;
   function updateCamera(dt: number, instant = false) {
+    railway.within = aboard && seated;
+    if (aboard && seated) {
+      avatar.group.visible = false;
+      // The seat is on the side one looks at.
+      const side = Math.sin(camYaw - heading) < 0 ? -1 : 1;
+      seat += (side - seat) * (instant ? 1 : 1 - Math.exp(-5 * dt));
+      camera.position.copy(railway.seat(seat));
+      const [dx, dz] = direction(camYaw);
+      const flat = Math.cos(camPitch);
+      camera.lookAt(
+        camera.position.x + dx * flat,
+        camera.position.y - Math.sin(camPitch),
+        camera.position.z + dz * flat,
+      );
+      if (camera.fov !== 60) {
+        camera.fov = 60;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
     const speed = Math.abs(
       flying ? heli.flight.speed : (car?.motion.speed ?? 0),
     );
-    const wanted = flying
-      ? 9.5 + speed * 0.05
-      : car
-        ? car.spec.length + 1.9 + speed * 0.03
-        : cycling
-          ? 3.3
-          : 2.75;
+    const wanted = aboard
+      ? 17
+      : flying
+        ? 9.5 + speed * 0.05
+        : car
+          ? car.spec.length + 1.9 + speed * 0.03
+          : cycling
+            ? 3.3
+            : 2.75;
     // Kerbs are climbed smoothly, by the player and by the camera.
     kerbStep +=
       ((onPavement(position) ? KERB : 0) - kerbStep) *
       (instant ? 1 : 1 - Math.exp(-18 * dt));
     pivot.set(
       position[0],
-      bed(position) +
-        kerbStep +
-        (flying ? 1.8 + height : (car ? 1.2 : 1.15) + height * 0.6) -
-        (car || flying ? 0 : dip * 0.5),
+      aboard
+        ? railHeight(position) + 3
+        : bed(position) +
+            kerbStep +
+            (flying ? 1.8 + height : (car ? 1.2 : 1.15) + height * 0.6) -
+            (car || flying ? 0 : dip * 0.5),
       position[1],
     );
     const [dx, dz] = direction(camYaw);
@@ -1657,7 +1871,10 @@ async function boot() {
     );
     camera.lookAt(pivot);
     avatar.group.visible =
-      (!car || car.kind === "cannone") && !flying && camDistance > 0.65;
+      (!car || car.kind === "cannone") &&
+      !flying &&
+      !aboard &&
+      camDistance > 0.65;
     const fov = 60 + (reducedMotion.matches ? 0 : Math.min(16, speed * 0.45));
     if (Math.abs(camera.fov - fov) > 0.05) {
       camera.fov = fov;
@@ -1682,6 +1899,7 @@ async function boot() {
       }
       if (flying) pilot(dt);
       else if (car) moveCar(car, dt);
+      else if (aboard) followTrain(dt);
       else moveOnFoot(dt);
       breath = inWater() ? breath - dt : Math.min(BREATH, breath + 4 * dt);
       if (breath < 0) drown();
@@ -1721,16 +1939,24 @@ async function boot() {
               [v.wrecked ? "#3a3836" : "#a9a7a1"],
             );
       }
+      updateRailway(dt);
+      updateBoard(dt);
       traffic.seconds = clockTime;
       const threat = {
         vehicle: car,
         position,
         speed: car?.motion.speed ?? pace,
-        airborne: flying,
+        airborne: flying || aboard,
         down: !!stunned,
       };
       traffic.update(dt, threat, camYaw);
-      crowd.update(dt, position, !car && !flying, traffic.vehicles, car);
+      crowd.update(
+        dt,
+        position,
+        !car && !flying && !aboard,
+        traffic.vehicles,
+        car,
+      );
       const stars = police.stars;
       if (police.update(dt, threat)) arrest();
       else if (stars && !police.stars) notify("Ti hanno perso di vista");
@@ -1824,6 +2050,8 @@ async function boot() {
       vehicle: car?.kind ?? null,
       speed: car?.motion.speed ?? pace,
       flying,
+      aboard,
+      seated: aboard && seated,
       helicopter: [...heli.flight.position],
       market: market.open,
       mass,
@@ -1865,6 +2093,14 @@ async function boot() {
         speed: d.speed,
       })),
       people: traffic.walkers.map((w) => [...w.position]),
+      train: railway.position && {
+        position: railway.position,
+        speed: railway.speed,
+      },
+      board: departures.lines,
+      crossings: railway.gates
+        .filter((g) => g.gated)
+        .map((g) => ({ closed: g.closed, lowered: g.lowered })),
       parked: traffic.vehicles.length - traffic.drivers.length,
       trees: world.treeCount,
       mine: mine && {
@@ -1884,6 +2120,7 @@ async function boot() {
         traffic,
         police,
         heli,
+        railway,
         scene,
         place(p: Point, h: number) {
           if (car)

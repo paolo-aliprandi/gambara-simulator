@@ -5,6 +5,7 @@ import type { V3 } from "./mesh";
 import { BRONZE, Prop } from "./monuments";
 import { retouchRailway } from "./railway";
 import { addAsolaServices, retouchServices } from "./asola-services";
+import { addAsolaCemetery, retouchCemetery } from "./asola-cemetery";
 import { addAsolaSites, FORECOURT_PAVING } from "./asola-sites";
 import type { Navigation } from "./navigation";
 import type { Signs } from "./shops";
@@ -22,6 +23,8 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Monumento a Garibaldi", 9483, 3612, "monument"],
   ["Ospedale di Asola", 9230, 3607, "service"],
   ["Stazione di Asola", 8544, 3871, "monument"],
+  ["Cimitero Monumentale di Asola", 10010.5, 4448, "monument"],
+  ["Centro Funerario Giani", 7996, 3392, "service"],
   ["Autostazione di Asola", 9112, 3541, "monument"],
   ["Centro Sportivo Schiantarelli", 10022, 4130, "monument"],
   ["Istituto Falcone", 10002, 3245, "service"],
@@ -57,6 +60,7 @@ const REPEATED = new Set([
 export function retouchAsola(asola: WorldData) {
   retouchRailway(asola);
   retouchServices(asola);
+  retouchCemetery(asola);
   asola.features.push(FORECOURT_PAVING);
   asola.places = asola.places
     .filter((p) => !REPEATED.has(p.name))
@@ -786,6 +790,7 @@ function santaMargherita(at: At) {
 export function addAsolaWorks(works: Parameters<typeof addAsolaServices>[0]) {
   addAsolaSites(works);
   addAsolaServices(works);
+  addAsolaCemetery(works.data, works.at, works.nav);
 }
 
 export function addAsola(at: At, nav: Navigation, signs: Signs) {

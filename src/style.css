@@ -476,6 +476,7 @@ dialog::backdrop {
   body[data-mode="bike"] [data-in]:not([data-in~="bike"]),
   body[data-mode="car"] [data-in]:not([data-in~="car"]),
   body[data-mode="gun"] [data-in]:not([data-in~="gun"]),
+  body[data-mode="train"] [data-in]:not([data-in~="train"]),
   body[data-mode="fly"] [data-in]:not([data-in~="fly"]) {
     display: none;
   }

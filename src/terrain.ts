@@ -1,4 +1,4 @@
-import { deckAt, layEarthworks, shaped } from "./earthworks";
+import { deckAt, layEarthworks, nearEarthworks, shaped } from "./earthworks";
 import {
   nearestOnLine,
   pointInPolygon,
@@ -174,6 +174,9 @@ export function loadTerrain(terrain: Terrain | undefined) {
 
 /** Ground as surveyed, without the churchyard and its steps. */
 export const surveyed = (p: Point): number => shaped(p, measured(p));
+/** How far a bank stands above the fields at p. */
+export const bankRise = (p: Point): number =>
+  nearEarthworks(p) ? surveyed(p) - measured(p) : 0;
 
 function measured(p: Point): number {
   if (!grid) return 0;
