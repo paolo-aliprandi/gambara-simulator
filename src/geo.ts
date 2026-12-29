@@ -17,9 +17,14 @@ export function project(lon: number, lat: number): Point {
   ];
 }
 
-export function pointInRing([x, y]: Point, ring: Point[]): boolean {
+/** With a step of 2, `ring` lists both ends of each side instead. */
+export function pointInRing([x, y]: Point, ring: Point[], step = 1): boolean {
   let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+  for (
+    let i = step - 1, j = step > 1 ? 0 : ring.length - 1;
+    i < ring.length;
+    i += step, j = i - 1
+  ) {
     const ay = ring[j][1],
       by = ring[i][1];
     // Most sides are nowhere near the height of the point.
@@ -47,6 +52,32 @@ export function pointInPolygon(p: Point, polygon: Polygon): boolean {
     pointInRing(p, polygon[0]) &&
     !polygon.slice(1).some((r) => pointInRing(p, r))
   );
+}
+
+/** The same test for many points: only the sides at their height are looked at. */
+export function polygonTest(polygon: Polygon): (p: Point) => boolean {
+  const BAND = 8;
+  const rings = polygon.map((ring) => {
+    const bands = new Map<number, Point[]>();
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [low, high] = [
+        Math.min(ring[i][1], ring[j][1]) - 1e-6,
+        Math.max(ring[i][1], ring[j][1]) + 1e-6,
+      ].map((z) => Math.floor(z / BAND));
+      for (let k = low; k <= high; k++) {
+        const band = bands.get(k);
+        if (band) band.push(ring[j], ring[i]);
+        else bands.set(k, [ring[j], ring[i]]);
+      }
+    }
+    return bands;
+  });
+  const within = (p: Point, bands: Map<number, Point[]>) => {
+    const sides = bands.get(Math.floor(p[1] / BAND));
+    return !!sides && pointInRing(p, sides, 2);
+  };
+  return (p) =>
+    within(p, rings[0]) && !rings.slice(1).some((bands) => within(p, bands));
 }
 
 export function inBoundary(p: Point, boundary: MultiPolygon): boolean {

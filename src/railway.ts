@@ -422,22 +422,48 @@ export const PLATFORMS: Point[][] = [
     [8542.3, 3960.9],
     [8534.9, 3813.1],
   ],
+  // Remedello Sopra, beside the station and between the tracks
+  [
+    [6696.7, -2646],
+    [6707.7, -2610.5],
+    [6706.1, -2610],
+    [6710.2, -2596.8],
+    [6716.5, -2576.5],
+    [6721, -2561.8],
+    [6721.5, -2560.2],
+    [6724.8, -2561.2],
+    [6736, -2524.6],
+    [6737.6, -2525.1],
+    [6700, -2647],
+    [6696.7, -2646],
+  ],
+  [
+    [6742.2, -2526.5],
+    [6704.6, -2648.4],
+    [6702.3, -2647.8],
+    [6739.9, -2525.8],
+    [6742.2, -2526.5],
+  ],
+  // Remedello Sotto
+  [
+    [7429.6, -284.2],
+    [7441.4, -246.2],
+    [7453.3, -208],
+    [7455.4, -208.6],
+    [7431.7, -284.9],
+    [7429.6, -284.2],
+  ],
 ];
+
+/** No track passes further west or east. */
+const beyond = (p: Point) => p[0] < 5850 || p[0] > 8650;
 
 /** Puts the railway in the survey, and out of its way what it crosses. */
 export function retouchRailway(asola: WorldData) {
-  const off = (p: Point) =>
-    p[0] > 8650
-      ? Infinity
-      : Math.min(
-          nearestOnLine(p, TRACK).distance,
-          ...SIDINGS.map((line) => nearestOnLine(p, line).distance),
-        );
   asola.features = asola.features.filter(
     (f) => !BURIED.has(f.id.replace("as-", "")),
   );
-  asola.trees = asola.trees.filter((p) => off(p) > 4.5);
-  for (const f of asola.features) {
+  for (const f of asola.features)
     if (f.id === LANE) {
       const [line] = f.lines!,
         [widths] = f.widths!;
@@ -447,21 +473,7 @@ export function retouchRailway(asola: WorldData) {
       f.lines = [line.slice(0, i + 1), line.slice(i + 1)];
       f.widths = [widths.slice(0, i), widths.slice(i + 1)];
     }
-    // Canals pass under the rails in a pipe.
-    if (f.kind === "waterway")
-      f.lines = f.lines!.flatMap((line) => {
-        if (!line.some((p) => p[0] < 8650)) return [line];
-        const pieces: Point[][] = [[]];
-        let cut = false;
-        for (const { p } of paced(line, 2))
-          if (off(p) > 5) pieces[pieces.length - 1].push(p);
-          else {
-            cut = true;
-            pieces.push([]);
-          }
-        return cut ? pieces.filter((piece) => piece.length > 1) : [line];
-      });
-  }
+  clearTracks(asola);
   PLATFORMS.forEach((ring, i) =>
     asola.features.push({
       id: `as-platform${i}`,
@@ -476,4 +488,30 @@ export function retouchRailway(asola: WorldData) {
     tags: {},
     lines: [TRACK, ...SIDINGS],
   });
+}
+
+/** Trees and canals of a town leave room for the rails. */
+export function clearTracks(town: WorldData) {
+  const off = (p: Point) =>
+    beyond(p)
+      ? Infinity
+      : Math.min(
+          ...[TRACK, ...SIDINGS].map((line) => nearestOnLine(p, line).distance),
+        );
+  town.trees = town.trees.filter((p) => off(p) > 4.5);
+  for (const f of town.features)
+    // Canals pass under the rails in a pipe.
+    if (f.kind === "waterway")
+      f.lines = f.lines!.flatMap((line) => {
+        if (!line.some((p) => !beyond(p))) return [line];
+        const pieces: Point[][] = [[]];
+        let cut = false;
+        for (const { p } of paced(line, 2))
+          if (off(p) > 5) pieces[pieces.length - 1].push(p);
+          else {
+            cut = true;
+            pieces.push([]);
+          }
+        return cut ? pieces.filter((piece) => piece.length > 1) : [line];
+      });
 }

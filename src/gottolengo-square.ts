@@ -56,9 +56,9 @@ export function arched(
   }
 }
 
-type Row = { y: number; w: number; h: number; pane: Pane };
+export type Row = { y: number; w: number; h: number; pane: Pane };
 /** The same windows n times along a wall. */
-function bays(w: Wall, n: number, rows: Row[], skip: number[] = []) {
+export function bays(w: Wall, n: number, rows: Row[], skip: number[] = []) {
   for (let i = 0; i < n; i++)
     rows.forEach((row, level) => {
       if (!level && skip.includes(i)) return;
@@ -172,7 +172,7 @@ function theatre(data: WorldData, at: At, nav: Navigation, signs: Signs) {
 }
 
 /** Four slopes over a rectangle, with deep eaves. */
-function hipRoof(site: Site, y: number, rise: number, color: string) {
+export function hipRoof(site: Site, y: number, rise: number, color: string) {
   const { ring } = site;
   const layers = site.layers();
   const c: Point = [0, 1].map(

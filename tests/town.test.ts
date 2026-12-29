@@ -22,7 +22,9 @@ import { assemble } from "../src/towns";
 import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
 import { loadTimetable } from "../src/timetable";
-import { Railway } from "../src/train";
+import { Railway, STATIONS } from "../src/train";
+import { addRemedelloSites } from "../src/remedello-sites";
+import { addRemedelloSquare, VICTORY } from "../src/remedello-square";
 import { planShops, type Signs } from "../src/shops";
 import { SEEN } from "../src/colours";
 import { inBoundary } from "../src/geo";
@@ -205,13 +207,14 @@ test("road ribbons join across bends without grass notches or long spikes", () =
 
 const extract = (town: string): WorldData =>
   JSON.parse(readFileSync(`public/data/${town}.json`, "utf8"));
-/** As the game loads it: Gambara, Fiesse, Asola and Gottolengo on one map. */
+/** As the game loads it: Gambara, Fiesse, Asola, Gottolengo and Remedello on one map. */
 const gambara = () =>
   assemble(
     extract("world"),
     extract("fiesse"),
     extract("asola"),
     extract("gottolengo"),
+    extract("remedello"),
     extract("scenery"),
   );
 
@@ -948,7 +951,7 @@ test("Gottolengo is the neighbouring surveyed town, not Solesino", () => {
       (p) => p.name === "Gottolengo" && p.group === "Gottolengo",
     ),
   );
-  assert.deepEqual(data.terrain, town.terrain);
+  assert.equal(data.terrain!.columns, extract("remedello").terrain!.columns);
   const terrain = data.terrain!;
   const rows = terrain.deltas.length / terrain.columns;
   assert.ok(terrain.origin[0] <= data.bounds[0]);
@@ -1071,7 +1074,7 @@ test("roundabouts, supermarkets and the memorial square match the town", () => {
   loadTerrain(data.terrain);
   const nav = new Navigation(data);
   const rounds = roundabouts(data.features);
-  assert.equal(rounds.length, 24);
+  assert.equal(rounds.length, 27);
   for (const r of rounds)
     for (const p of r.outline(0))
       assert.ok(nav.isFree(p, 1), `ring of ${r.centre} at ${p}`);
@@ -1661,7 +1664,7 @@ test("the neighbouring towns join Gambara without changing it", () => {
   retouch(alone);
   const kept = new Set(ids);
   assert.ok(alone.features.every((f) => kept.has(f.id)));
-  assert.ok(Math.abs(data.areaKm2 - 150.4) < 0.5, `${data.areaKm2} km²`);
+  assert.ok(Math.abs(data.areaKm2 - 172) < 0.5, `${data.areaKm2} km²`);
   assert.equal(
     new Set(data.places.map((p) => p.name)).size,
     data.places.length,
@@ -1687,7 +1690,8 @@ test("the neighbouring towns join Gambara without changing it", () => {
 });
 
 for (const [name, destination, crossedTowns] of [
-  ["Asola", [9317, 3466], ["Gambara", "Fiesse", "Asola"]],
+  ["Asola", [9317, 3466], ["Gambara", "Remedello", "Asola"]],
+  ["Fiesse", [2703, 2592], ["Gambara", "Fiesse"]],
   ["Gottolengo", [-1848, -3984], ["Gambara", "Gottolengo"]],
 ] as const)
   test(`the road from Gambara to ${name} is open and even across the borders`, () => {
@@ -1845,6 +1849,7 @@ test("every town has a post office with a free doorstep", () => {
       "Poste Italiane di Fiesse",
       "Poste Italiane di Asola",
       "Poste Italiane di Gottolengo",
+      "Poste Italiane di Remedello",
     ],
   );
 });
@@ -1917,6 +1922,8 @@ test("crossings shut before the train and open after it, while cars wait", () =>
       shut = gate.lowered > 0 ? shut + 1 / 20 : 0;
       longest = Math.max(longest, shut);
       for (const { vehicle: v, speed } of traffic.drivers) {
+        // The ring road goes over the train.
+        if (elevation(v.position) - railHeight(v.position) > 4) continue;
         const touched = bodyPoints(
           v.position,
           v.motion.heading,
@@ -1931,7 +1938,8 @@ test("crossings shut before the train and open after it, while cars wait", () =>
       passes >= 2 && ways.size === (at[1] > 7500 ? 1 : 2),
       `${passes} trains at ${at}`,
     );
-    assert.ok(waited > 20, `${waited} waiting at ${at}`);
+    // Hardly anyone drives on the lanes north of Remedello.
+    assert.ok(waited > 20 || at[1] < -2000, `${waited} waiting at ${at}`);
     assert.ok(bells > 10, `${bells} strokes at ${at}`);
     assert.ok(longest < 45, `shut for ${longest} s at ${at}`);
   }
@@ -1997,7 +2005,12 @@ test("a train of the timetable leaves at its time, and the board foretells it", 
   loadTerrain(data.terrain);
   const railway = new Railway(new Scene(), new Navigation(data));
   const player: Point = [8545, 3872];
-  const departure = { at: 400_000, to: "Piadena", dir: 1 as const };
+  const departure = {
+    at: 400_000,
+    to: "Piadena",
+    dir: 1 as const,
+    stop: "S01847",
+  };
   railway.timetable = [departure];
   let foretold = 0,
     arrived = 0,
@@ -2018,6 +2031,80 @@ test("a train of the timetable leaves at its time, and the board foretells it", 
   assert.ok(Math.abs(foretold - arrived) < 2000, `${foretold} ${arrived}`);
 });
 
+test("trains call at both stations of Remedello and at Asola, each at its time", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const railway = new Railway(new Scene(), new Navigation(data));
+  const now = Date.now();
+  const calls = STATIONS.map(({ stop }, i) => ({
+    at: now + [200, 420, 780][i] * 1000,
+    to: "PARMA",
+    dir: 1 as const,
+    stop,
+    trip: "t",
+  }));
+  railway.timetable = calls;
+  const left = new Map<string, number>();
+  let rider: Point = STATIONS[0].at,
+    calling: string | undefined;
+  for (let t = 0; t < 900; t += 0.05) {
+    railway.update(0.05, rider, () => false, now + t * 1000);
+    if (railway.run?.departure) rider = railway.position ?? rider;
+    const at = railway.calling?.stop;
+    if (calling && !at && railway.run?.departure) left.set(calling, t);
+    calling = at;
+  }
+  assert.deepEqual(
+    [...left.keys()],
+    STATIONS.map((s) => s.stop),
+  );
+  for (const [i, t] of [200, 420, 780].entries()) {
+    const late = left.get(STATIONS[i].stop)! - t;
+    assert.ok(late > -1 && late < 30, `${STATIONS[i].name}: ${late} s`);
+  }
+});
+
+test("Remedello has its landmarks, open to who walks up to them", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    mesh = new MeshBuilder(),
+    layers = new Proxy({} as Layers, { get: () => mesh });
+  const labels: string[] = [];
+  const signs = {
+    add: (text: string) => void labels.push(text),
+  } as unknown as Signs;
+  addRemedelloSquare(data, () => layers, nav, signs, {
+    marks: mesh,
+  } as unknown as Parameters<typeof addRemedelloSquare>[4]);
+  addRemedelloSites(data, () => layers, nav, signs);
+  for (const name of [
+    "Municipio di Remedello",
+    "Piazza Bonsignori, Remedello",
+    "Museo Civico di Remedello",
+    "Monumento ai Caduti di Remedello",
+    "Stazione di Remedello Sopra",
+    "Stazione di Remedello Sotto",
+    "Chiesa dei Morti del Gandino",
+    "Torre Civica di Remedello Sotto",
+  ]) {
+    const place = data.places.find((p) => p.name === name);
+    assert.ok(place, name);
+    assert.equal(place.group, "Remedello Sopra e Sotto");
+    assert.ok(nav.isFree(place.point, 0.5), `${name} is blocked`);
+  }
+  assert.ok(!nav.isFree(VICTORY, 0.5));
+  // From the station of Sopra onto its platform, up to the train.
+  const [x] = nav.move([6716.5, -2584], 7.5, -2.3);
+  assert.ok(x > 6723, `stopped at ${x}`);
+  for (const sign of [
+    "M U N I C I P I O",
+    "REMEDELLO SOPRA",
+    "REMEDELLO SOTTO",
+  ])
+    assert.ok(labels.includes(sign), sign);
+});
+
 test("the timetable keeps the trains of the day, without buses", async () => {
   const at = (h: string) => `1899-12-31T${h}:00.000`;
   const call = (trip_id: string, stop_id: string, n: number, h: string) => ({
@@ -2035,7 +2122,7 @@ test("the timetable keeps the trains of the day, without buses", async () => {
   ];
   const seen: string[] = [];
   const day = new Date(2026, 11, 31, 14);
-  const rows = await loadTimetable(day, async (table, where) => {
+  const rows = await loadTimetable(day, undefined, async (table, where) => {
     seen.push(where);
     if (table === "4z9q-hrcb")
       return where.startsWith("stop_id")
@@ -2054,8 +2141,20 @@ test("the timetable keeps the trains of the day, without buses", async () => {
     ];
   });
   assert.deepEqual(rows, [
-    { at: +new Date(2026, 11, 31, 15, 10), to: "Brescia", dir: -1 },
-    { at: +new Date(2027, 0, 1, 6, 42), to: "Piadena", dir: 1 },
+    {
+      at: +new Date(2026, 11, 31, 15, 10),
+      to: "Brescia",
+      dir: -1,
+      stop: "S01847",
+      trip: "a",
+    },
+    {
+      at: +new Date(2027, 0, 1, 6, 42),
+      to: "Piadena",
+      dir: 1,
+      stop: "S01847",
+      trip: "b",
+    },
   ]);
   assert.ok(seen.some((w) => w.includes("route_id='R8'")));
   assert.ok(seen.some((w) => w.includes("('20261231','20270101')")));

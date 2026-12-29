@@ -1,6 +1,7 @@
 import { PLACES as ASOLA, retouchAsola } from "./asola";
 import { PLACES as FIESSE, retouchFiesse } from "./fiesse";
 import { PLACES as GOTTOLENGO, retouchGottolengo } from "./gottolengo";
+import { PLACES as REMEDELLO, retouchRemedello } from "./remedello";
 import type { Point } from "./geo";
 import { withPlaces, type Place } from "./places";
 import { retouch } from "./services";
@@ -12,6 +13,7 @@ export const GROUPS = {
   Fiesse: "Fiesse e Cadimarco",
   Asola: "Asola",
   Gottolengo: "Gottolengo",
+  Remedello: "Remedello Sopra e Sotto",
 };
 
 function placesOf(
@@ -43,6 +45,7 @@ export function assemble(
   fiesse: WorldData,
   asola: WorldData,
   gottolengo: WorldData,
+  remedello: WorldData,
   scenery?: Pick<
     WorldData,
     | "boundary"
@@ -60,7 +63,8 @@ export function assemble(
   retouchFiesse(fiesse);
   retouchAsola(asola);
   retouchGottolengo(gottolengo);
-  const towns = [gambara, fiesse, asola, gottolengo];
+  retouchRemedello(remedello);
+  const towns = [gambara, fiesse, asola, gottolengo, remedello];
   const all = <K extends "features" | "trees" | "lamps" | "pylons">(key: K) =>
     [...towns, ...(scenery ? [scenery] : [])].flatMap(
       (t) => t[key] as unknown[],
@@ -72,18 +76,19 @@ export function assemble(
   for (const f of scenery?.features ?? [])
     counts[f.kind] = (counts[f.kind] ?? 0) + 1;
   return {
-    boundary: scenery?.boundary ?? gottolengo.boundary,
+    boundary: scenery?.boundary ?? remedello.boundary,
     homes: [
       { name: "Gambara", boundary: gambara.boundary },
       { name: "Fiesse", boundary: fiesse.boundary },
       { name: "Asola", boundary: asola.boundary },
       { name: "Gottolengo", boundary: gottolengo.boundary },
+      { name: "Remedello", boundary: remedello.boundary },
       ...(scenery ? [{ name: "Casalmoro", boundary: scenery.boundary }] : []),
     ],
-    bounds: gottolengo.bounds,
+    bounds: remedello.bounds,
     areaKm2:
       towns.reduce((sum, t) => sum + t.areaKm2, 0) + (scenery?.areaKm2 ?? 0),
-    terrain: gottolengo.terrain,
+    terrain: remedello.terrain,
     features: all("features"),
     trees: all("trees"),
     lamps: all("lamps"),
@@ -93,6 +98,7 @@ export function assemble(
       ...placesOf(fiesse, "Fiesse", FIESSE),
       ...placesOf(asola, "Asola", ASOLA),
       ...placesOf(gottolengo, "Gottolengo", GOTTOLENGO),
+      ...placesOf(remedello, "Remedello", REMEDELLO),
       ...(scenery?.places ?? []),
     ],
     roadside: scenery?.roadside,

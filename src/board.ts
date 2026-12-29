@@ -7,10 +7,14 @@ import type { Navigation } from "./navigation";
 import { elevation } from "./terrain";
 import type { Departure } from "./timetable";
 
-/** On the platform of Asola and in front of the station. */
+/** On the platform of each station and in front of it. */
 const STANDS: { p: Point; heading: number }[] = [
   { p: [8545.2, 3880], heading: 0 },
   { p: [8561.5, 3861], heading: Math.PI / 2 },
+  { p: [6719.4, -2570.5], heading: 0.3 },
+  { p: [6700.5, -2570], heading: 0.3 + Math.PI / 2 },
+  { p: [7438.6, -233], heading: 0.3 },
+  { p: [7424, -231], heading: 0.3 + Math.PI / 2 },
 ];
 const WIDTH = 2.7,
   HEIGHT = 1.5,
@@ -31,7 +35,7 @@ export function countdown(seconds: number): string {
     : `tra ${Math.floor(minutes / 60)} h ${two(minutes % 60)}`;
 }
 
-/** Departure boards of the station, all showing the same. */
+/** Departure boards, all showing the station closest to the player. */
 export class DepartureBoard {
   /** What is written, line by line. */
   lines: string[] = [];
@@ -79,7 +83,12 @@ export class DepartureBoard {
   }
 
   /** `timetable` is null while it is not known. */
-  show(now: Date, next: NextTrain, timetable: Departure[] | null) {
+  show(
+    station: string,
+    now: Date,
+    next: NextTrain,
+    timetable: Departure[] | null,
+  ) {
     const rows = (timetable ?? [])
       .filter((d) => d.at > now.getTime())
       .slice(0, 3)
@@ -93,7 +102,13 @@ export class DepartureBoard {
       });
     const time = `${two(now.getHours())}:${two(now.getMinutes())}`;
     const first = next ? [next.to, countdown(next.seconds)] : ["—", ""];
-    const lines = [time, first.join(" "), ...rows.map((r) => r.join(" "))];
+    const title = `${station.toUpperCase()} · PARTENZE`;
+    const lines = [
+      title,
+      time,
+      first.join(" "),
+      ...rows.map((r) => r.join(" ")),
+    ];
     if (!rows.length) lines.push("Orario non disponibile");
     if (lines.join("\n") === this.lines.join("\n")) return;
     this.lines = lines;
@@ -119,7 +134,7 @@ export class DepartureBoard {
     c.fillRect(0, 0, w, h);
     c.fillStyle = "#1b4b9b";
     c.fillRect(0, 0, w, 82);
-    write("ASOLA · PARTENZE", 32, 60, 52, "#ffffff");
+    write(title, 32, 60, 52, "#ffffff", "left", w - 230);
     write(time, w - 32, 60, 56, "#ffffff", "right");
     write("PROSSIMO TRENO", 32, 126, 32, "#8fb4e8");
     write(first[0], 32, 208, 80, "#ffd23f", "left", 440);

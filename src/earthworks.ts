@@ -1,7 +1,7 @@
 import { nearestOnLine, type Point } from "./geo";
 
 /**
- * Banks, cuttings and bridges by Asola. The survey has a height every 20 m,
+ * Banks, cuttings and bridges of the railway and of Asola's ring road. The survey has a height every 20 m,
  * which mixes roads with whatever passes above or below them: these follow the
  * surveyed spots along the ring road, and the crossings along the railway.
  */
@@ -15,6 +15,38 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** Main line of the Brescia-Parma railway, from north to south. */
 export const TRACK: Point[] = [
+  [5957.7, -5080],
+  [6033.2, -4834.7],
+  [6085.7, -4664.3],
+  [6148.1, -4461.7],
+  [6189.2, -4328.1],
+  [6202.9, -4283.6],
+  [6261.4, -4094.1],
+  [6464.3, -3435.4],
+  [6543.2, -3179.9],
+  [6594.9, -3011.6],
+  [6624.3, -2914.4],
+  [6642.7, -2853.4],
+  [6655.4, -2812],
+  [6705.7, -2648.8],
+  [6724.5, -2588],
+  [6743.3, -2526.8],
+  [6806.5, -2321.9],
+  [6823.7, -2266.1],
+  [6898.3, -2028.2],
+  [6923.5, -1944.2],
+  [7069.7, -1469.8],
+  [7195.8, -1062.5],
+  [7278.2, -791.4],
+  [7383.7, -453.6],
+  [7398.1, -407.6],
+  [7433.2, -285.4],
+  [7445.1, -247.2],
+  [7456.9, -209.1],
+  [7535.7, 44.5],
+  [7571.7, 161.5],
+  [7629.4, 349.5],
+  [7688.9, 543],
   [7759.5, 769],
   [7931.7, 1330.9],
   [7977.1, 1477.4],
@@ -62,7 +94,7 @@ export const TRACK: Point[] = [
   [7438.4, 7964],
   [7336, 8260],
 ];
-/** Second track of the station, and the yard track nobody uses any more. */
+/** Second track of Asola, its yard track nobody uses any more, and Remedello's. */
 export const SIDINGS: Point[][] = [
   [
     [8516.9, 3485.3],
@@ -81,6 +113,19 @@ export const SIDINGS: Point[][] = [
     [8556.7, 4072],
     [8549.7, 3944.1],
   ],
+  [
+    [6642.7, -2853.4],
+    [6645, -2842.4],
+    [6648.2, -2821.8],
+    [6651.3, -2811.2],
+    [6701.2, -2647.4],
+    [6719.9, -2586.6],
+    [6738.8, -2525.4],
+    [6798.9, -2330.6],
+    [6806.8, -2307.5],
+    [6817.1, -2283.1],
+    [6823.7, -2266.1],
+  ],
 ];
 
 /** Roads on the level: height of the rails there, width of the road. */
@@ -90,6 +135,12 @@ export const CROSSINGS: {
   road: number;
   gated: boolean;
 }[] = [
+  { at: [6085.7, -4664.3], height: 0.25, road: 2.6, gated: false },
+  { at: [6261.4, -4094.1], height: 0.2, road: 6, gated: true },
+  { at: [6624.3, -2914.4], height: 0.3, road: 5, gated: true },
+  { at: [7195.8, -1062.5], height: -0.05, road: 2.6, gated: false },
+  { at: [7383.7, -453.6], height: -0.3, road: 5.6, gated: true },
+  { at: [7629.4, 349.5], height: -3.25, road: 2.6, gated: false },
   { at: [7977, 1477], height: -5.1, road: 2.6, gated: false },
   { at: [8433.5, 2962.9], height: -7.3, road: 2, gated: false },
   { at: [8519.3, 3533.9], height: -6.9, road: 6, gated: true },
@@ -121,6 +172,8 @@ export const BREAKS = UNDERPASSES.map(({ at, dir, half }) => ({
 const LEVELS: { at: Point; height: number }[] = [
   ...CROSSINGS,
   ...UNDERPASSES,
+  { at: [6724.5, -2588], height: 0.1 },
+  { at: [7445.1, -247.2], height: -1.75 },
   { at: [8538.3, 3900], height: -6.05 },
 ];
 
@@ -214,7 +267,7 @@ type Reach = {
   rail: boolean;
 };
 const CELL = 32,
-  WEST = 7300,
+  WEST = 5900,
   EAST = 9100,
   /** Run of a bank for each metre of height. */
   SLOPE = 1.4,

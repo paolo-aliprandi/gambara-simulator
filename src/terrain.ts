@@ -187,12 +187,12 @@ function measured(p: Point): number {
     y = Math.min(rows - 1.001, Math.max(0, v));
   const i = Math.floor(x),
     j = Math.floor(y);
-  const at = (a: number, b: number) => cm[(j + b) * columns + i + a];
+  const o = j * columns + i;
   const fx = x - i,
     fy = y - j;
   let height =
-    ((at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) +
-      (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy) /
+    ((cm[o] * (1 - fx) + cm[o + 1] * fx) * (1 - fy) +
+      (cm[o + columns] * (1 - fx) + cm[o + columns + 1] * fx) * fy) /
     100;
   // Beyond the survey the plain levels out.
   const outside = Math.hypot(u - x, v - y) * step;

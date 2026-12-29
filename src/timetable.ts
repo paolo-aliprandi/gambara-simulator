@@ -1,5 +1,5 @@
 /**
- * Trains calling at Asola, from the timetable Trenord gives to Regione
+ * Trains calling at Asola and Remedello, from the timetable Trenord gives to Regione
  * Lombardia (dati.lombardia.it, CC0). It is what is planned: delays are not
  * published there.
  */
@@ -9,6 +9,9 @@ export type Departure = {
   to: string;
   /** 1 towards Parma, -1 towards Brescia. */
   dir: 1 | -1;
+  /** Where it leaves from. */
+  stop: string;
+  trip?: string;
 };
 
 const SOURCE = "https://www.dati.lombardia.it/resource/";
@@ -16,8 +19,8 @@ const TRIPS = "asyc-aywm",
   STOPS = "j5jz-kvqn",
   STOP_TIMES = "4z9q-hrcb",
   DATES = "ucn3-apr6";
-const ASOLA = "S01847",
-  BRESCIA = "S09999";
+export const ASOLA = "S01847";
+const BRESCIA = "S09999";
 
 type Row = Record<string, string>;
 export type Query = (table: string, where: string) => Promise<Row[]>;
@@ -34,11 +37,12 @@ const among = (values: Iterable<string>) =>
 /** Departures of a day and of the following one, in order. */
 export async function loadTimetable(
   day: Date,
+  at: string[] = [ASOLA],
   query: Query = ask,
 ): Promise<Departure[]> {
-  const calls = await query(STOP_TIMES, `stop_id='${ASOLA}'`);
+  const calls = await query(STOP_TIMES, `stop_id in ${among(at)}`);
   if (!calls.length) return [];
-  const ids = among(calls.map((c) => c.trip_id));
+  const ids = among(new Set(calls.map((c) => c.trip_id)));
   const days = [0, 1].map(
     (k) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + k),
   );
@@ -67,17 +71,21 @@ export async function loadTimetable(
   const running = new Set(dates.map((d) => `${d.service_id} ${d.date}`));
   const called = new Map(names.map((s) => [s.stop_id, s.stop_name]));
   const departures: Departure[] = [];
-  for (const trip of trips) {
-    const call = calls.find((c) => c.trip_id === trip.trip_id)!;
-    const end = last.get(trip.trip_id)?.stop_id ?? "";
-    if (end === ASOLA) continue;
+  const services = new Map(trips.map((t) => [t.trip_id, t.service_id]));
+  for (const call of calls) {
+    const service = services.get(call.trip_id);
+    if (!service) continue;
+    const end = last.get(call.trip_id)?.stop_id ?? "";
+    if (end === call.stop_id) continue;
     const [hour, minute] = call.departure_time.slice(11).split(":");
     for (const d of days)
-      if (running.has(`${trip.service_id} ${key(d)}`))
+      if (running.has(`${service} ${key(d)}`))
         departures.push({
           at: new Date(d).setHours(+hour, +minute),
           to: called.get(end) ?? "",
           dir: end === BRESCIA ? -1 : 1,
+          stop: call.stop_id,
+          trip: call.trip_id,
         });
   }
   return departures.sort((a, b) => a.at - b.at);

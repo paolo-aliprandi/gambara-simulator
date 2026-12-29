@@ -1,6 +1,6 @@
 # Gambara Simulator
 
-Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quelli delle vicine Fiesse, Gottolengo e Asola (MN), a piedi, in bici, in auto, in trattore, in elicottero o in treno.
+Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quelli delle vicine Fiesse, Gottolengo, Remedello e Asola (MN), a piedi, in bici, in auto, in trattore, in elicottero o in treno.
 
 Sulla ferrovia Brescia-Parma passa un treno ogni pochi minuti: i passaggi a livello si chiudono con luci e campanella e si riaprono dopo il passaggio. Alla stazione di Asola si può salire (F) e guardare fuori dal finestrino (V per la vista esterna), e il tabellone dice tra quanto arriva il prossimo treno e quali sono le corse vere.
 
@@ -43,7 +43,7 @@ Compila il gioco e lo pubblica su Cloudflare Pages, nel progetto `gambara-simula
 I dati pronti all'uso sono in `public/data/`. Per rigenerarli (`npm run data`) servono anche gli estratti regionali in `data/`, che non sono inclusi per dimensione. `npm run ditches` ricompone la rete dei fossi (`ditches.json`) dopo una modifica alle strade o ai terreni: raccorda i canali rilevati, toglie i fossi OSM che li ripetono e ne aggiunge uno, calcolato e non rilevato, su un lato delle strade tra i campi.
 
 - Mappa © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licenza [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Il database derivato in `public/data/` è distribuito con la stessa licenza.
-- Orario ferroviario programmato: [Open Data di Regione Lombardia](https://www.dati.lombardia.it/d/4z9q-hrcb), CC0, letto dal browser quando si è vicini alla stazione. Non contiene i ritardi.
+- Orario ferroviario programmato: [Open Data di Regione Lombardia](https://www.dati.lombardia.it/d/4z9q-hrcb), CC0, letto dal browser quando si è vicini a una stazione. Non contiene i ritardi.
 - Database topografico e altri dati territoriali di [Regione Lombardia](https://www.geoportale.regione.lombardia.it/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), rielaborati.
 - Meteo di [Open-Meteo.com](https://open-meteo.com/), licenza [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), richiesto solo in modalità naturale.
 
@@ -51,9 +51,13 @@ Fiesse e Cadimarco (`fiesse.json`) vengono importati a parte e uniti a Gambara a
 
 Asola (`asola.json`) segue la stessa strada, in `src/asola.ts`: a mano ci sono la cattedrale con il campanile, il municipio, la fontana di Ercole, il Monte dei Pegni, la chiesa dei Disciplini, Santa Margherita a Castelnuovo (`src/asola.ts`), l'ex scuola media, la palazzina Liberty, la caserma, il monumento a Garibaldi e la stazione (`src/asola-sites.ts`), l'ospedale, le piscine, McDonald's, i distributori, l'autostazione e gli acquedotti (`src/asola-services.ts`), il cimitero monumentale (`src/asola-cemetery.ts`: facciata da una foto di VisitAsola, campi e gallerie dall'ortofoto, tombe e cappella inventate). La ferrovia Brescia-Parma e i viadotti della tangenziale sono in `src/railway.ts`, il terreno corretto attorno a loro in `src/earthworks.ts`. Altezza del campanile e degli acquedotti, colori e dettagli delle facciate sono stimati. Case e recinzioni vengono costruite un po' alla volta attorno al giocatore (`src/plots.ts`), così la mappa più grande non pesa tutta insieme.
 
-Gottolengo (`gottolengo.json`, relazione OSM `44634`) estende la mappa a nord-ovest. Edifici, strade, corsi d'acqua e terreno provengono dal rilievo regionale; i luoghi nominati provengono da OpenStreetMap. `src/gottolengo.ts` distingue i nomi dei servizi da quelli degli altri paesi e applica i ritocchi descritti sotto. `npm run data` rigenera i quattro paesi nell'ordine Gambara, Fiesse, Asola, Gottolengo, poi gli elementi di campagna e i fossi.
+Gottolengo (`gottolengo.json`, relazione OSM `44634`) estende la mappa a nord-ovest. Edifici, strade, corsi d'acqua e terreno provengono dal rilievo regionale; i luoghi nominati provengono da OpenStreetMap. `src/gottolengo.ts` distingue i nomi dei servizi da quelli degli altri paesi e applica i ritocchi descritti sotto. `npm run data` rigenera i paesi nell'ordine Gambara, Fiesse, Asola, Gottolengo, Remedello, poi gli elementi di campagna e i fossi.
 
 Piazza XX Settembre (Teatro Zanardelli, municipio, portici, filiale UBI), il distributore di latte e yogurt e le aiuole di Via Roma sono in `src/gottolengo-square.ts`; palazzetto dello sport, Fondazione Centro Servizi Assistenziali e torre dell'acquedotto in `src/gottolengo-services.ts`. Forme e colori seguono fotografie, elaborati di progetto e ortofoto; il fronte della banca, il lato nord del municipio e l'altezza della torre sono stimati.
+
+Remedello (`remedello.json`, relazione OSM `44550`) comprende Sopra e Sotto. A mano ci sono municipio, Piazza Bonsignori, Museo Civico con il campanile e il Monumento ai Caduti (`src/remedello-square.ts`), le due stazioni, San Lorenzo, San Donato, la chiesa dei Morti del Gandino e la torre civica con i portici (`src/remedello-sites.ts`). Forme e colori seguono fotografie e ortofoto; i lati non fotografati, la statua della Vittoria e i dettagli minori sono stimati. La ferrovia arriva da Asola: i treni fermano a Remedello Sotto e Sopra e, quando sono quelli dell'orario, aspettano l'ora di partenza programmata.
+
+Come si aggiunge un paese, passo per passo, è scritto in [`.github/skills/add-town/SKILL.md`](.github/skills/add-town/SKILL.md).
 
 La Scuola Media Don Luigi Sturzo, in Via Roma, mantiene sagome e altezze rilevate: facciate chiare, tre piani del corpo principale, finestre con avvolgibili e tetti in coppi sono una ricostruzione semplificata dalla [pagina ufficiale della scuola](https://www.icgottolengo.edu.it/pagine/scuola-secondaria-di-primo-grado-di-gottolengo). Il piazzale vicino e la fascia di parcheggio hanno stalli e attraversamenti, senza chiudere accessi o corsie (`src/gottolengo-school.ts`). Le due fermate OSM “Gottolengo - centro” sono riposizionate sul margine libero della strada e servite nei due sensi dal bus del gioco: arrivi e collegamento con Gambara sono simulati, non orari reali del trasporto pubblico.
 

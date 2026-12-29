@@ -57,6 +57,17 @@ const TOWNS = {
     neighbours: ["world.json", "fiesse.json", "asola.json"],
     originals: new URL("../data/", import.meta.url),
   },
+  // Sopra and Sotto are one municipality, north of Fiesse and west of Asola.
+  remedello: {
+    relation: 44550,
+    bbox: [10.3355, 45.2393, 10.399, 45.303],
+    folder: "dbgt-remedello",
+    suffix: "-remedello",
+    output: "remedello.json",
+    prefix: "re-",
+    neighbours: ["world.json", "fiesse.json", "asola.json", "gottolengo.json"],
+    originals: new URL("../data/", import.meta.url),
+  },
 };
 const town = TOWNS[process.argv[2] ?? "gambara"];
 if (!town) throw new Error(`Choose one of: ${Object.keys(TOWNS).join(", ")}`);

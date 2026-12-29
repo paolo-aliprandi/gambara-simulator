@@ -47,7 +47,7 @@ import { fetchWeather, type Weather } from "./weather";
 import { createWorld } from "./world";
 import { railHeight } from "./earthworks";
 import { loadTimetable, type Departure } from "./timetable";
-import { Railway, STATION as PLATFORM } from "./train";
+import { Railway, stationNear, STATIONS } from "./train";
 
 function element<T extends HTMLElement>(id: string): T {
   const result = document.getElementById(id);
@@ -132,20 +132,26 @@ type Delivery = { reward: number; bonus: number; timeLeft: number };
 type Goal = Place & { delivery: Delivery | null };
 
 async function boot() {
-  const [gambara, fiesse, asola, gottolengo, scenery, ditches] =
+  const [gambara, fiesse, asola, gottolengo, remedello, scenery, ditches] =
     await Promise.all(
-      ["world", "fiesse", "asola", "gottolengo", "scenery", "ditches"].map(
-        async (name) => {
-          const response = await fetch(
-            `${import.meta.env.BASE_URL}data/${name}.json`,
-          );
-          if (!response.ok)
-            throw new Error("Dati OSM non disponibili. Esegui npm run data.");
-          return response.json();
-        },
-      ),
+      [
+        "world",
+        "fiesse",
+        "asola",
+        "gottolengo",
+        "remedello",
+        "scenery",
+        "ditches",
+      ].map(async (name) => {
+        const response = await fetch(
+          `${import.meta.env.BASE_URL}data/${name}.json`,
+        );
+        if (!response.ok)
+          throw new Error("Dati OSM non disponibili. Esegui npm run data.");
+        return response.json();
+      }),
     );
-  const data = assemble(gambara, fiesse, asola, gottolengo, scenery);
+  const data = assemble(gambara, fiesse, asola, gottolengo, remedello, scenery);
   addDitches(data, ditches);
   loadTerrain(data.terrain);
   loadPavements(data.features);
@@ -412,7 +418,10 @@ async function boot() {
   async function readTimetable(day: Date) {
     timetableDue = Date.now() + 60_000;
     try {
-      trains = await loadTimetable(day);
+      trains = await loadTimetable(
+        day,
+        STATIONS.map((s) => s.stop),
+      );
       timetableDay = day.toDateString();
       railway.timetable = trains;
     } catch {
@@ -420,7 +429,8 @@ async function boot() {
     }
   }
   function updateBoard(dt: number) {
-    if (gap(position, PLATFORM) > 1500) return;
+    const station = stationNear(position);
+    if (gap(position, station.at) > 1500) return;
     const now = clock();
     if (now.toDateString() !== timetableDay && Date.now() > timetableDue)
       void readTimetable(now);
@@ -430,12 +440,13 @@ async function boot() {
     const next = railway.forecast(position, now.getTime());
     const to = next?.run.departure?.to;
     departures.show(
+      station.name,
       now,
       next && {
         to: to ?? (next.run.dir > 0 ? "Parma" : "Brescia"),
         seconds: next.seconds,
       },
-      trains,
+      trains?.filter((d) => d.stop === station.stop) ?? null,
     );
   }
   /** How loud something is from where the player stands. */
@@ -465,8 +476,9 @@ async function boot() {
     if (aboard) {
       if (at && inBoundary(at, data.boundary)) position = [...at];
       else {
-        teleport(nav.safeDestination(PLATFORM) ?? START.point);
-        notify("Qui finisce la mappa: sei di nuovo ad Asola");
+        const { name, at: platform } = stationNear(position);
+        teleport(nav.safeDestination(platform) ?? START.point);
+        notify(`Qui finisce la mappa: sei alla stazione di ${name}`);
       }
     }
     sound.setTrain(at ? loudness(at, 260) * (0.15 + speed / 33) : 0);
@@ -1335,7 +1347,7 @@ async function boot() {
   const { counts, fetchedAt } = data.metadata;
   const fetched = new Date(fetchedAt).toLocaleDateString("it-IT");
   element("data-info").textContent =
-    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json, e per Fiesse in data/fiesse.json, data/map-fiesse.osm.json e data/boundary-fiesse.osm.json; per Asola in data/asola.json e per Gottolengo in data/gottolengo.json.`;
+    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json, e per Fiesse in data/fiesse.json, data/map-fiesse.osm.json e data/boundary-fiesse.osm.json; per Asola in data/asola.json, per Gottolengo in data/gottolengo.json e per Remedello in data/remedello.json.`;
 
   // Full map
   const mapCanvas = element<HTMLCanvasElement>("map");

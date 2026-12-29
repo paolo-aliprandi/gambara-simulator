@@ -23,7 +23,7 @@ const cached = async (suffix) => {
     return load(`../data/map${suffix}.osm.json`);
   }
 };
-const previous = await load("../public/data/gottolengo.json");
+const previous = await load("../public/data/remedello.json");
 const asola = await load("../public/data/asola.json");
 const raw = await cached("-asola");
 const roads = osmtogeojson(raw, { flatProperties: true }).features.flatMap(
@@ -124,7 +124,7 @@ towerFeature.tags = {
 };
 const boundary = clipping.union(previous.boundary, extension);
 const roadside = new Map();
-for (const suffix of ["", "-fiesse", "-asola", "-gottolengo"]) {
+for (const suffix of ["", "-fiesse", "-asola", "-gottolengo", "-remedello"]) {
   const map = suffix === "-asola" ? raw : await cached(suffix);
   for (const e of map.elements) {
     if (e.type !== "node" || !e.tags) continue;

@@ -13,6 +13,7 @@ import {
   nearestOnLine,
   noise,
   pointInPolygon,
+  polygonTest,
   signedArea,
   type Point,
 } from "./geo";
@@ -22,6 +23,8 @@ import { addMonuments, RAFFAELE } from "./monuments";
 import { KINDS, START } from "./places";
 import { ARCI_LIMES, SAPLINGS, TALL_LIMES } from "./remodel";
 import { addRoundabouts, roundAt } from "./roundabouts";
+import { addRemedelloSites } from "./remedello-sites";
+import { addRemedelloSquare } from "./remedello-square";
 import { addServices, COMPANY_DOORS, CORNERS, PLATFORM } from "./services";
 import { addMortars } from "./mortars";
 import { inFountain } from "./parks";
@@ -477,6 +480,8 @@ export function createWorld(
   addGottolengoSchool(data, layersAt, nav, signs, paving);
   addGottolengoSquare(data, layersAt, nav, signs, paving);
   addGottolengoServices(data, layersAt, nav, signs);
+  addRemedelloSquare(data, layersAt, nav, signs, paving);
+  addRemedelloSites(data, layersAt, nav, signs);
   addMangeriParking(layersAt, nav, paving);
   const fuel = new FuelPumps();
   addGottolengoCommerce(data, layersAt, nav, signs, paving, fronts, fuel);
@@ -573,15 +578,12 @@ export function createWorld(
           const [xs, zs] = [0, 1].map((k) => ring.map((p) => p[k]));
           const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
           const [z0, z1] = [Math.min(...zs), Math.max(...zs)];
+          const within = polygonTest(polygon);
           add(ring, {
             own: polygon,
             depth: WATERLINE,
             has: ([x, z]) =>
-              x >= x0 &&
-              x <= x1 &&
-              z >= z0 &&
-              z <= z1 &&
-              pointInPolygon([x, z], polygon),
+              x >= x0 && x <= x1 && z >= z0 && z <= z1 && within([x, z]),
           });
         }
       if (f.kind !== "waterway") continue;

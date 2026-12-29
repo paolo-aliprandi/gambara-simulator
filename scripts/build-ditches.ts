@@ -14,6 +14,7 @@ const data = assemble(
   await load("fiesse.json"),
   await load("asola.json"),
   await load("gottolengo.json"),
+  await load("remedello.json"),
   await load("scenery.json"),
 );
 const nav = new Navigation(data);

@@ -7,7 +7,7 @@ import { Prop } from "./monuments";
 import type { Navigation } from "./navigation";
 import { gatePosts } from "./railway";
 import { elevation } from "./terrain";
-import type { Departure } from "./timetable";
+import { ASOLA, type Departure } from "./timetable";
 
 const CAR = 22,
   COUPLING = 0.6,
@@ -16,9 +16,15 @@ const CAR = 22,
 const CRUISE = 28,
   ACCELERATION = 0.9,
   BRAKING = 0.8,
-  DWELL = 25;
-/** Platforms of Asola. */
-export const STATION: Point = [8537.2, 3888];
+  DWELL = 25,
+  /** The longest it waits for its time. */
+  HELD = 240;
+/** Where the trains stop, from north to south, with their code in the timetable. */
+export const STATIONS: { name: string; stop: string; at: Point }[] = [
+  { name: "Remedello Sopra", stop: "S01845", at: [6724.5, -2588] },
+  { name: "Remedello Sotto", stop: "S01846", at: [7445.1, -247.2] },
+  { name: "Asola", stop: ASOLA, at: [8537.2, 3888] },
+];
 /** How far from the player a train sets off, and how far it is followed. */
 const START = 1100,
   LOST = 1400;
@@ -50,7 +56,17 @@ function along(p: Point): number {
   }
   return at;
 }
-const PLATFORM = along(STATION);
+const PLATFORMS = STATIONS.map(({ at }) => along(at));
+/** Index of the station closest along the track. */
+const closest = (s: number) =>
+  PLATFORMS.reduce(
+    (best, p, i) =>
+      Math.abs(p - s) < Math.abs(PLATFORMS[best] - s) ? i : best,
+    0,
+  );
+/** The station whose trains are told to whoever stands at p. */
+export const stationNear = (p: Point) =>
+  STATIONS.reduce((a, b) => (span(b.at, p) < span(a.at, p) ? b : a));
 
 type Run = {
   /** Where the front is, along the track. */
@@ -59,6 +75,8 @@ type Run = {
   speed: number;
   /** Still to be spent at the station. */
   wait: number;
+  /** Index of the station where it stands, or stops next. */
+  next: number;
   /** The one of the timetable it stands for. */
   departure?: Departure;
 };
@@ -69,14 +87,25 @@ type Service = {
   next: 1 | -1;
 };
 const standing = (r: Run) => r.speed === 0;
+/** How far a train still has to go to stop at a station. */
+const toStop = (station: number, s: number, dir: 1 | -1) =>
+  (PLATFORMS[station] - s) * dir + LENGTH / 2;
+function setOff(s: number, dir: 1 | -1, departure?: Departure): Run {
+  let next = dir > 0 ? 0 : PLATFORMS.length - 1;
+  while (next in PLATFORMS && toStop(next, s, dir) < 0) next += dir;
+  return { s, dir, speed: CRUISE, wait: DWELL, next, departure };
+}
 function step(r: Run, dt: number) {
-  const left = (PLATFORM - r.s) * r.dir + LENGTH / 2;
-  const calling = r.wait > 0 && left > -2;
-  if (calling && left < 0.3) {
+  let left = toStop(r.next, r.s, r.dir);
+  if (r.next in PLATFORMS && left < 0.3) {
     r.speed = 0;
     r.wait -= dt;
-    return;
+    if (r.wait > 0) return;
+    r.next += r.dir;
+    r.wait = DWELL;
+    left = toStop(r.next, r.s, r.dir);
   }
+  const calling = r.next in PLATFORMS;
   const target = calling
     ? Math.min(CRUISE, Math.sqrt(2 * BRAKING * left) + 0.3)
     : CRUISE;
@@ -252,10 +281,11 @@ function cabin(layers: Layers) {
   }
 }
 
-/** The trains through Asola, and the crossings that close for them. */
+/** The trains through Remedello and Asola, and the crossings that close for them. */
 export class Railway {
-  /** Trains that leave the station at their real time. */
+  /** Trains that leave the stations at their real time. */
   timetable: Departure[] = [];
+  private local = { of: this.timetable, stop: "", calls: this.timetable };
   private service: Service = { run: null, pause: 12, next: 1 };
   readonly gates: Gate[];
   /** Told about every signal of the train and every stroke of a bell. */
@@ -267,7 +297,10 @@ export class Railway {
   private readonly cabin = meshOf(cabin);
   /** Middle and direction of each coach on the rails. */
   private places: { p: Point; dir: Point }[] = [];
-  private approaches = { near: NaN, seconds: new Map<number, number>() };
+  private approaches = {
+    near: NaN,
+    seconds: new Map<number, number>(),
+  };
   private bell = 0;
   private hush = 0;
   private hit = new Set<object>();
@@ -492,14 +525,20 @@ export class Railway {
     this.pose();
     for (const g of this.gates) g.group.visible = span(g.at, player) < 700;
   }
-  /** The next train to stop at the station if the player stays where he is. */
+  /** The station where the train stands, if it does. */
+  get calling() {
+    const { run } = this;
+    return run && standing(run) ? STATIONS[run.next] : undefined;
+  }
+  /** The next train to stop at the closest station if the player stays there. */
   forecast(player: Point, now = 0): { seconds: number; run: Run } | null {
     const service = { ...this.service, run: this.run && { ...this.run } };
     const near = along(player),
       away = this.away(near, player);
+    const home = closest(near);
     const dt = 0.1;
     for (let t = 0; t < 420; t += dt) {
-      if (service.run && standing(service.run))
+      if (service.run && standing(service.run) && service.run.next === home)
         return { seconds: t, run: service.run };
       this.advance(service, dt, near, away, now + t * 1000);
     }
@@ -521,7 +560,9 @@ export class Railway {
       if (away < NEAR) this.dispatch(service, near, now);
       return;
     }
+    const moving = !standing(run);
     step(run, dt);
+    if (moving && standing(run)) this.hold(run, now);
     const tail = run.s - run.dir * LENGTH;
     if (
       tail < -LENGTH ||
@@ -534,6 +575,33 @@ export class Railway {
       service.pause = PAUSE;
     }
   }
+  /** At each station a train of the timetable waits for its time. */
+  private hold(run: Run, now: number) {
+    const trip = run.departure?.trip;
+    const stop = STATIONS[run.next]?.stop;
+    const call =
+      trip &&
+      this.timetable.find(
+        (d) =>
+          d.trip === trip &&
+          d.stop === stop &&
+          Math.abs(d.at - run.departure!.at) < 3_600_000,
+      );
+    if (!call) return;
+    run.departure = call;
+    run.wait = Math.min(HELD, Math.max(DWELL, (call.at - now) / 1000));
+  }
+  /** Departures from one of the stations. */
+  private callsAt(station: number): Departure[] {
+    const { stop } = STATIONS[station];
+    if (this.local.of !== this.timetable || this.local.stop !== stop)
+      this.local = {
+        of: this.timetable,
+        stop,
+        calls: this.timetable.filter((d) => d.stop === stop),
+      };
+    return this.local.calls;
+  }
   /** Where a train sets off, or null too near the end of the track. */
   private start(near: number, dir: 1 | -1): number | null {
     const s = Math.min(this.total, Math.max(0, near - dir * START));
@@ -542,10 +610,10 @@ export class Railway {
   private dispatch(service: Service, near: number, now: number) {
     const depart = (s: number, dir: 1 | -1, departure?: Departure) => {
       service.next = -dir as 1 | -1;
-      service.run = { s, dir, speed: CRUISE, wait: DWELL, departure };
+      service.run = setOff(s, dir, departure);
     };
     let clear = true;
-    for (const d of this.timetable) {
+    for (const d of this.callsAt(closest(near))) {
       const left = (d.at - now) / 1000 - DWELL;
       if (left < 0 || left > 600) continue;
       const s = this.start(near, d.dir);
@@ -561,7 +629,7 @@ export class Railway {
     // Near the end of the track they come from the other side.
     else depart(this.start(near, -dir as 1 | -1) ?? 0, -dir as 1 | -1);
   }
-  /** Seconds from where a train sets off to its stop at the station. */
+  /** Seconds from where a train sets off to its stop at the closest station. */
   private approach(near: number, s: number, dir: 1 | -1): number {
     const known = this.approaches;
     if (known.near !== near) {
@@ -570,9 +638,11 @@ export class Railway {
     }
     let t = known.seconds.get(dir);
     if (t === undefined) {
-      const run: Run = { s, dir, speed: CRUISE, wait: DWELL };
-      for (t = 0; !standing(run) && t < 200; t += 0.1) step(run, 0.1);
-      if (!standing(run)) t = Infinity;
+      const run = setOff(s, dir);
+      const home = closest(near);
+      const there = () => standing(run) && run.next === home;
+      for (t = 0; !there() && t < 200; t += 0.1) step(run, 0.1);
+      if (!there()) t = Infinity;
       known.seconds.set(dir, t);
     }
     return t;

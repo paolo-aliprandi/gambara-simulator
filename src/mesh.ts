@@ -34,11 +34,11 @@ function bends(a: V3, b: V3, relief: (p: Point) => number): boolean {
 export type Step = { at: Point; dir: Point; half: number };
 /** How far from the middle of a step triangles are cut along it. */
 const STEPPED = 30;
-const beside = ({ at }: Step, points: V3[]) =>
-  [0, 1].every((i) => {
-    const along = points.map((p) => p[i * 2] - at[i]);
-    return Math.min(...along) < STEPPED && Math.max(...along) > -STEPPED;
-  });
+const beside = ({ at }: Step, a: V3, b: V3, c: V3) =>
+  Math.min(a[0], b[0], c[0]) - at[0] < STEPPED &&
+  Math.max(a[0], b[0], c[0]) - at[0] > -STEPPED &&
+  Math.min(a[2], b[2], c[2]) - at[1] < STEPPED &&
+  Math.max(a[2], b[2], c[2]) - at[1] > -STEPPED;
 /** Distance of p from the middle of a cutting, to one side or the other. */
 const across = ({ at, dir }: Step, p: V3) =>
   (p[2] - at[1]) * dir[0] - (p[0] - at[0]) * dir[1];
@@ -156,22 +156,23 @@ export class MeshBuilder {
     if (this.drape && area < 1e-6) return;
     const step =
       this.drape && this.steps.length
-        ? this.steps.find((s) => beside(s, [a, b, c]))
+        ? this.steps.find((s) => beside(s, a, b, c))
         : undefined;
     if (step && this.cut(step, [a, b, c], color)) return;
     if (this.drape && area > this.finest) {
+      const ab = span(a, b),
+        bc = span(b, c),
+        ca = span(c, a);
       const sides: [V3, V3, V3][] = [
         [a, b, c],
         [b, c, a],
         [c, a, b],
       ];
-      // Deciding from the side alone keeps neighbouring triangles joined.
-      const [p, q, r] = sides.reduce((x, y) =>
-        span(y[0], y[1]) > span(x[0], x[1]) ? y : x,
-      );
-      const bent = [[p, q, r] as [V3, V3, V3], ...sides].find(([s, t]) =>
-        bends(s, t, this.drape!),
-      );
+      // The longest first. Deciding from the side alone keeps neighbouring
+      // triangles joined.
+      const longest = bc > ab ? (ca > bc ? 2 : 1) : ca > ab ? 2 : 0;
+      if (longest) sides.unshift(...sides.splice(longest, 1));
+      const bent = sides.find(([s, t]) => bends(s, t, this.drape!));
       if (bent) {
         const [s, t, o] = bent;
         const m: V3 = [(s[0] + t[0]) / 2, (s[1] + t[1]) / 2, (s[2] + t[2]) / 2];
@@ -218,7 +219,7 @@ export class MeshBuilder {
     // Deciding from each side alone keeps neighbouring triangles joined.
     const sides = [0, 1, 2]
       .map((i) => [0, 1, 2].map((k) => corners[(i + k) % 3]))
-      .filter(([s, t]) => beside(step, [s, t]))
+      .filter(([s, t]) => beside(step, s, t, t))
       .sort((p, q) => span(q[0], q[1]) - span(p[0], p[1]));
     for (const [s, t, o] of sides) {
       let k = span(s, t) > 3 ? 0.5 : 0;
