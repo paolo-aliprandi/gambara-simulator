@@ -30,6 +30,7 @@ import { elevation } from "./terrain";
 import { DEPOT_BUSES } from "./depot";
 import type { WorldData } from "./types";
 import { addWorks } from "./works";
+import { DEALER_CARS } from "./gottolengo";
 
 type Paving = { asphalt: MeshBuilder; marks: MeshBuilder };
 
@@ -50,6 +51,7 @@ export const PARKED: [VehicleKind, string, Point, number, boolean?][] = [
   // School bus
   ["furgone", "#e9b52a", [-262, 24], Math.PI / 2],
   ...DEPOT_BUSES,
+  ...DEALER_CARS,
   // Asola: barracks, hospital, bus station
   ["berlina", "carabinieri", [9486.5, 3598.6], Math.PI / 2, true],
   ["furgone", "#f4f3ee", [9235, 3496.4], 0.05, true],

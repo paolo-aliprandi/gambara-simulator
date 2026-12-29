@@ -336,6 +336,52 @@ test("Gottolengo has a connected route and can be visited", async ({
   expect(errors).toEqual([]);
 });
 
+test("Gottolengo dealer cars can be entered, driven out and left; new sites can be visited", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  for (const name of [
+    "Automobili Pacetti Opel",
+    "Bar Brescia",
+    "Piazzetta di Via Roma",
+    "Tamoil di Gottolengo",
+    "Costantin di Gottolengo",
+  ]) {
+    await page.keyboard.press("m");
+    await expect(page.locator("#map-dialog")).toBeVisible();
+    await page.selectOption("#destinations", { label: name });
+    await page.locator("#travel").click();
+    await expect(page.locator("#map-dialog")).toBeHidden();
+    await expect.poll(async () => (await state(page)).paused).toBe(false);
+    expect((await state(page)).clearOfBuildings).toBe(true);
+  }
+  const stock = await page.evaluate(() =>
+    (window as unknown as { __gambaraDev: Dev }).__gambaraDev.traffic.vehicles
+      .filter(
+        (v) => Math.hypot(v.position[0] + 1842, v.position[1] + 3174) < 10,
+      )
+      .map((v) => [...v.position] as Point),
+  );
+  expect(stock).toHaveLength(4);
+  const car = stock.find((p) => Math.abs(p[0] + 1846.5) < 0.1)!;
+  await place(
+    page,
+    [car[0] + Math.cos(0.195) * 1.6, car[1] - Math.sin(0.195) * 1.6],
+    0.195,
+  );
+  await expect(page.locator("#hint")).toContainText("Sali");
+  await page.keyboard.press("f");
+  expect((await state(page)).vehicle).toBe("utilitaria");
+  await hold(page, "w", 3500);
+  expect((await state(page)).position[1]).toBeGreaterThan(car[1] + 18);
+  expect((await state(page)).clearOfBuildings).toBe(true);
+  await hold(page, "Space", 2000);
+  await page.keyboard.press("f");
+  expect((await state(page)).vehicle).toBe(null);
+  expect((await state(page)).clearOfBuildings).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test("Gottolengo school, forecourt and operating bus stops can be visited", async ({
   page,
 }) => {
@@ -362,7 +408,14 @@ test("Gottolengo school, forecourt and operating bus stops can be visited", asyn
   await page.waitForTimeout(300);
   await page.screenshot({ path: "test-results/gottolengo-school-wide.png" });
   await place(page, [-1990, -3708], Math.PI / 2);
-  await hold(page, "w", 550);
+  await page.keyboard.down("w");
+  try {
+    await expect
+      .poll(async () => (await state(page)).position[0], { timeout: 3000 })
+      .toBeGreaterThan(-1988.5);
+  } finally {
+    await page.keyboard.up("w");
+  }
   expect((await state(page)).position[0]).toBeGreaterThan(-1988.5);
   expect((await state(page)).clearOfBuildings).toBe(true);
   await place(page, [-1994, -3775], Math.PI / 2);
@@ -376,6 +429,17 @@ test("Gottolengo school, forecourt and operating bus stops can be visited", asyn
     expect((await state(page)).clearOfBuildings).toBe(true);
     await expect(page.locator("#hint")).toContainText(`Bus per ${destination}`);
   }
+  await place(page, [-2017.69, -3784.12], 1.47 + Math.PI);
+  await page.keyboard.down("w");
+  try {
+    await expect
+      .poll(async () => (await state(page)).position[0], { timeout: 3000 })
+      .toBeLessThan(-2019.1);
+  } finally {
+    await page.keyboard.up("w");
+  }
+  expect((await state(page)).clearOfBuildings).toBe(true);
+  await expect(page.locator("#hint")).toContainText("Bus per Gambara");
   await place(page, [-2023, -3798], Math.PI / 2);
   await page.waitForTimeout(300);
   await page.screenshot({ path: "test-results/gottolengo-bus.png" });

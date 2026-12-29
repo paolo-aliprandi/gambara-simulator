@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { STOPS } from "../src/stops";
+import { addStops, STOPS } from "../src/stops";
 import { Color, Mesh, Raycaster, Scene, Vector3 } from "three";
 import { readFileSync } from "node:fs";
 import { wings, type Layers } from "../src/buildings";
@@ -23,7 +23,7 @@ import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
 import { loadTimetable } from "../src/timetable";
 import { Railway } from "../src/train";
-import { planShops } from "../src/shops";
+import { planShops, type Signs } from "../src/shops";
 import { SEEN } from "../src/colours";
 import { inBoundary } from "../src/geo";
 import { DAIRY, WATER } from "../src/kiosks";
@@ -37,7 +37,12 @@ import { addRuralSites } from "../src/scenery";
 import { CAFFE, LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
 import { addGottolengoSchool, SCHOOL_BAYS } from "../src/gottolengo-school";
-import { SCHOOL_BLOCKS } from "../src/gottolengo";
+import { DEALER_CARS, PACETTI_BLOCKS, SCHOOL_BLOCKS } from "../src/gottolengo";
+import {
+  addGottolengoCommerce,
+  GOTTOLENGO_STATIONS,
+} from "../src/gottolengo-commerce";
+import { FuelPumps } from "../src/fuel";
 import { addFiesseCemetery } from "../src/fiesse-cemetery";
 import { addGottolengoCemetery } from "../src/gottolengo-cemetery";
 import { addGottolengoLandmarks } from "../src/gottolengo-landmarks";
@@ -347,6 +352,161 @@ test("Fiesse cemetery has an open entrance, burial fields and walkable court", (
   sculpture.geometry.dispose();
 });
 
+test("Gottolengo commerce has usable dealer cars, clear shop approaches and working fuel pumps", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    mesh = new MeshBuilder(),
+    layers = new Proxy({} as Layers, { get: () => mesh }),
+    paving = { asphalt: new MeshBuilder(), marks: new MeshBuilder() },
+    fuel = new FuelPumps(),
+    fronts = planShops(data, nav),
+    labels: string[] = [];
+  addGottolengoCommerce(
+    data,
+    (p, lift = elevation(p)) => {
+      mesh.lift = lift;
+      return layers;
+    },
+    nav,
+    { add: (s: string) => labels.push(s) } as never,
+    paving,
+    fronts,
+    fuel,
+  );
+  for (const text of [
+    "coop",
+    "IN'S MERCATO",
+    "Automobili PACETTI",
+    "BAR BRESCIA",
+    "TAMOIL",
+    "COSTANTIN",
+  ])
+    assert.ok(labels.includes(text), text);
+  for (const id of [
+    ...PACETTI_BLOCKS,
+    "go-v3096",
+    "go-v3217",
+    "go-v1102",
+    "go-v1327",
+  ])
+    assert.deepEqual(
+      data.features.find((f) => f.id === id)!.polygons,
+      extract("gottolengo").features.find((f) => f.id === id)!.polygons,
+    );
+  for (const f of fronts.filter((f) =>
+    /^(IN's Mercato|Coop) di Gottolengo$/.test(f.place.name),
+  )) {
+    const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]),
+      normal: Point = [(f.b[1] - f.a[1]) / L, -(f.b[0] - f.a[0]) / L],
+      from: Point = [f.p[0] + normal[0] * 24, f.p[1] + normal[1] * 24],
+      to: Point = [f.p[0] + normal[0] * 1.3, f.p[1] + normal[1] * 1.3],
+      reached = nav.move(from, to[0] - from[0], to[1] - from[1], 0.35);
+    assert.ok(
+      Math.hypot(reached[0] - to[0], reached[1] - to[1]) < 0.1,
+      `${f.place.name}: open gate and clear door`,
+    );
+    assert.ok(nav.paved(to), "no old field ditch at the entrance");
+  }
+  const traffic = new Traffic(new Scene(), new RoadGraph(data.features), nav);
+  for (const spot of DEALER_CARS) {
+    const car = traffic.park(...spot);
+    assert.ok(car, "dealer stock uses real registered vehicles, not props");
+    assert.ok(
+      nav.isFree(car.world(car.spec.width / 2 + 0.6, 0), 0.35),
+      "the driver's door is accessible",
+    );
+    let from = car.position;
+    for (const to of [
+      car.world(0, 5),
+      [-1845, -3166],
+      [-1842, -3155],
+    ] as Point[]) {
+      const reached = nav.move(from, to[0] - from[0], to[1] - from[1], 0.65);
+      assert.ok(
+        Math.hypot(reached[0] - to[0], reached[1] - to[1]) < 0.1,
+        `cars can maneuver through the forecourt aisle: ${from} to ${to}, reached ${reached}`,
+      );
+      from = reached;
+    }
+  }
+  for (const o of GOTTOLENGO_STATIONS) {
+    const h = o.heading,
+      c = Math.cos(h),
+      s = Math.sin(h);
+    for (const row of o.islands)
+      for (const x of row.pumps) {
+        const p: Point = [
+          o.centre[0] + x * c + row.z * s,
+          o.centre[1] - x * s + row.z * c,
+        ];
+        assert.equal(
+          nav.isFree(p, 0.2),
+          false,
+          "modeled pumps have matching collisions",
+        );
+        assert.equal(
+          fuel.strike([p, [p[0] + 0.05, p[1]]], 1, 10).length,
+          1,
+          "a hard crash triggers this pump",
+        );
+        assert.equal(
+          fuel.strike([p, [p[0] + 0.05, p[1]]], 1, 10).length,
+          0,
+          "a spent pump cannot explode twice",
+        );
+      }
+  }
+  assert.equal(
+    nav.isFree([-1983, -3747], 0.2),
+    false,
+    "plaza furniture is actually created",
+  );
+  for (const stop of [
+    [-2018.68, -3784.22],
+    [-1998.1, -3819.77],
+  ] as Point[])
+    assert.ok(
+      nav.isFree(stop, 0.4),
+      "the two bus boarding points remain clear",
+    );
+  const model = new Mesh(mesh.build());
+  for (const id of ["go-v3096", "go-v3217"]) {
+    const shell = new Site(data, () => layers, id),
+      height = Number(data.features.find((f) => f.id === id)!.tags.height);
+    for (const w of shell.walls()) {
+      const p = w.point(w.length / 2, 2);
+      if (nav.heightAt(p) > 0) continue;
+      const target = w.point(w.length / 2, 0);
+      const hits = new Raycaster(
+        new Vector3(p[0], shell.floor + height / 2, p[1]),
+        new Vector3(target[0] - p[0], 0, target[1] - p[1]).normalize(),
+        0,
+        2.2,
+      ).intersectObject(model);
+      assert.ok(
+        hits.length,
+        `${id}: all exterior sides are modeled, including the rear volume`,
+      );
+    }
+    const roof = shell
+      .walls()
+      .map((w) => w.point(w.length / 2, -0.5))
+      .find((p) => pointInPolygon(p, [shell.ring]))!;
+    assert.ok(
+      new Raycaster(
+        new Vector3(roof[0], shell.floor + height + 2, roof[1]),
+        new Vector3(0, -1, 0),
+        0,
+        3,
+      ).intersectObject(model).length,
+      `${id}: the full roof is modeled`,
+    );
+  }
+  model.geometry.dispose();
+  for (const builder of Object.values(paving)) builder.build().dispose();
+});
+
 test("IN's and Coop have customer-side fronts on their own buildings", () => {
   const data = gambara(),
     nav = new Navigation(data);
@@ -396,13 +556,14 @@ test("IN's and Coop have customer-side fronts on their own buildings", () => {
   }
 });
 
-test("Gottolengo memorial and parish facade are modelled, not just destinations", () => {
+test("Gottolengo memorial, parish and oratorio have visible facade details", () => {
   const data = gambara();
   loadTerrain(data.terrain);
   const nav = new Navigation(data),
     mesh = new MeshBuilder();
   const layers = new Proxy({} as Layers, { get: () => mesh });
-  const labels: string[] = [];
+  const labels: string[] = [],
+    lettering: Parameters<Signs["add"]>[] = [];
   addGottolengoLandmarks(
     data,
     (p, lift = elevation(p)) => {
@@ -410,10 +571,27 @@ test("Gottolengo memorial and parish facade are modelled, not just destinations"
       return layers;
     },
     nav,
-    { add: (s: string) => labels.push(s) } as never,
+    {
+      add: (...args: Parameters<Signs["add"]>) => {
+        labels.push(args[0]);
+        if (["ORATORIO", "SAN LUIGI GONZAGA"].includes(args[0]))
+          lettering.push(args);
+      },
+    } as never,
   );
   assert.ok(labels.includes("D.O.M."));
   assert.ok(labels.includes("AI CADUTI"));
+  assert.equal(lettering.length, 2, "two readable lines on the oratorio");
+  const lower = lettering.find(([text]) => text === "SAN LUIGI GONZAGA")!,
+    upper = lettering.find(([text]) => text === "ORATORIO")!;
+  assert.ok(lower[3] + lower[8]! < upper[3], "lettering does not overlap");
+  for (const [, wall, t, , width, , , out] of lettering) {
+    assert.ok(t - width / 2 > 0 && t + width / 2 < wall.length);
+    assert.ok(
+      nav.isFree(wall.point(t, out! + 1), 0.3),
+      "lettering faces the public approach, not the adjoining building",
+    );
+  }
   assert.equal(
     nav.isFree([-2004.8, -3918.5]),
     false,
@@ -1173,6 +1351,62 @@ test("bus stops are off the carriageway, at the pharmacy and in the square", () 
   const names = data.places.map((p) => p.name);
   assert.ok(names.includes("Fermata bus Farmacia"));
   assert.ok(names.includes("Fermata bus Piazza XXV Aprile"));
+});
+
+test("Via Roma bus shelter has a roof and keeps both boarding approaches clear", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    mesh = new MeshBuilder(),
+    layers = new Proxy({} as Layers, { get: () => mesh });
+  addStops(
+    (p) => {
+      mesh.lift = elevation(p);
+      return layers;
+    },
+    nav,
+    { add() {} } as never,
+  );
+  const shelter = STOPS.find(
+    (s) => s.name === "GOTTOLENGO CENTRO" && s.shelter,
+  );
+  assert.ok(shelter, "the plaza stop has a shelter, not just a pole");
+  const { p, heading, setback = 0 } = shelter,
+    forward: Point = [Math.sin(heading), Math.cos(heading)],
+    centre: Point = [p[0] - forward[0] * setback, p[1] - forward[1] * setback],
+    model = new Mesh(mesh.build());
+  assert.ok(
+    new Raycaster(
+      new Vector3(centre[0], elevation(centre) + 4, centre[1]),
+      new Vector3(0, -1, 0),
+      0,
+      2,
+    ).intersectObject(model).length,
+    "the shelter roof is actually modelled",
+  );
+  assert.ok(nav.roadClearance(centre) > 0.9, "roof is behind the kerb");
+  for (const stop of STOPS.filter((s) => s.name === "GOTTOLENGO CENTRO")) {
+    const from: Point = [
+        stop.p[0] + Math.sin(stop.heading) * 2,
+        stop.p[1] + Math.cos(stop.heading) * 2,
+      ],
+      reached = nav.move(from, stop.p[0] - from[0], stop.p[1] - from[1], 0.3);
+    assert.ok(
+      Math.hypot(reached[0] - stop.p[0], reached[1] - stop.p[1]) < 0.05,
+      "shelter walls do not block boarding",
+    );
+  }
+  const from: Point = [p[0] + forward[0], p[1] + forward[1]],
+    inside: Point = [
+      centre[0] + forward[0] * 0.2,
+      centre[1] + forward[1] * 0.2,
+    ],
+    reached = nav.move(from, inside[0] - from[0], inside[1] - from[1], 0.25);
+  assert.ok(
+    Math.hypot(reached[0] - inside[0], reached[1] - inside[1]) < 0.05,
+    "people can enter the shelter from the boarding point",
+  );
+  model.geometry.dispose();
 });
 
 test("no wall stands between Elettrauto Ghidelli and the road", () => {

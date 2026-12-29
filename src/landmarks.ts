@@ -3,7 +3,7 @@ import { pointInPolygon, type Point } from "./geo";
 import type { V3 } from "./mesh";
 import { WINGS } from "./cemetery";
 import { SEEN } from "./colours";
-import type { Navigation } from "./navigation";
+import { hash, type Navigation } from "./navigation";
 import {
   CHURCHYARD,
   elevation,
@@ -471,60 +471,99 @@ const TOMBS: Record<string, Style> = {
   house: { wall: CREAM, as: "annex", brick: false, windows: "none" },
   annex: { wall: CREAM, brick: false, windows: "none" },
 };
-export const landmarkStyle = (f: Feature) =>
-  f.id === "go-parish-tower"
-    ? { wall: CREAM, skip: true }
-    : f.id === "go-v89"
+export const landmarkStyle = (f: Feature) => {
+  if (
+    f.id.startsWith("go-") &&
+    ["industrial", "warehouse"].includes(f.tags.building) &&
+    f.tags.gottolengo !== "pacetti" &&
+    f.tags.name !== "Coop"
+  ) {
+    const [wall, trim] = [
+      ["#b2c9d1", "#42677b"],
+      ["#e6d3ad", "#976346"],
+      ["#d9bfac", "#914d40"],
+      ["#bdcbb7", "#4b6c59"],
+      ["#d6c6b6", "#647d8a"],
+    ][hash(f.id) % 5];
+    return { wall, trim, brick: false, as: "industrial" };
+  }
+  return f.tags.gottolengo === "pacetti"
+    ? {
+        wall: "#dedbd1",
+        roof: "#a6a7a1",
+        flat: true,
+        brick: false,
+        windows: "none" as const,
+      }
+    : f.id === "go-v1102" || f.id === "go-v1327"
       ? {
-          wall: "#e5dfcb",
-          roof: "#9b6b52",
+          wall: "#97c9df",
+          roof: "#a36f55",
           brick: false,
+          flat: f.id === "go-v1327",
           windows: "none" as const,
         }
-      : f.id === "go-ins-store" ||
-          (f.id.startsWith("go-") && f.tags.name === "Coop")
-        ? {
-            wall: "#e7e5df",
-            roof: "#e0e0d9",
-            as: "industrial",
-            windows: "none" as const,
-          }
-        : f.tags.cemetery === "gottolengo"
+      : f.id === "go-parish-tower"
+        ? { wall: CREAM, skip: true }
+        : f.id === "go-v89"
           ? {
-              wall: "#e5dfcc",
-              roof: "#b9b9af",
+              wall: "#e5dfcb",
+              roof: "#9b6b52",
               brick: false,
-              flat: true,
-              as: "annex",
               windows: "none" as const,
             }
-          : f.tags.cemetery === "fiesse"
+          : f.id === "go-ins-store" ||
+              (f.id.startsWith("go-") && f.tags.name === "Coop")
             ? {
-                wall: "#e6dfcf",
-                roof: f.id === "fi-v408" ? "#a9765d" : "#b5b2a8",
-                as: "annex",
-                brick: false,
+                wall: "#e7e5df",
+                roof: "#e0e0d9",
+                as: "industrial",
+                flat: true,
                 windows: "none" as const,
-                flat: f.id !== "fi-v408",
-                skip: f.id === "fi-v1608",
               }
-            : f.tags.school === "gottolengo"
-              ? { wall: "#eddda9", roof: "#a6654f", windows: "none" as const }
-              : f.tags.name === "Torre Mangeri" || f.id === "v3657"
-                ? { wall: "#b88b6d", skip: true }
-                : (STYLES.find(([p]) =>
-                    f.polygons?.some((polygon) => pointInPolygon(p, polygon)),
-                  )?.[1] ??
-                  (f.tags.cemetery === "asola"
-                    ? {
-                        ...TOMBS.house,
-                        wall: "#cfcabd",
-                        // The gate carries its own roof.
-                        flat: f.id.startsWith("as-gate"),
-                      }
-                    : f.tags.cemetery
-                      ? TOMBS[f.tags.building]
-                      : undefined));
+            : f.tags.cemetery === "gottolengo"
+              ? {
+                  wall: "#e5dfcc",
+                  roof: "#b9b9af",
+                  brick: false,
+                  flat: true,
+                  as: "annex",
+                  windows: "none" as const,
+                }
+              : f.tags.cemetery === "fiesse"
+                ? {
+                    wall: "#e6dfcf",
+                    roof: f.id === "fi-v408" ? "#a9765d" : "#b5b2a8",
+                    as: "annex",
+                    brick: false,
+                    windows: "none" as const,
+                    flat: f.id !== "fi-v408",
+                    skip: f.id === "fi-v1608",
+                  }
+                : f.tags.school === "gottolengo"
+                  ? {
+                      wall: "#eddda9",
+                      roof: "#a6654f",
+                      windows: "none" as const,
+                    }
+                  : f.tags.name === "Torre Mangeri" || f.id === "v3657"
+                    ? { wall: "#b88b6d", skip: true }
+                    : (STYLES.find(([p]) =>
+                        f.polygons?.some((polygon) =>
+                          pointInPolygon(p, polygon),
+                        ),
+                      )?.[1] ??
+                      (f.tags.cemetery === "asola"
+                        ? {
+                            ...TOMBS.house,
+                            wall: "#cfcabd",
+                            // The gate carries its own roof.
+                            flat: f.id.startsWith("as-gate"),
+                          }
+                        : f.tags.cemetery
+                          ? TOMBS[f.tags.building]
+                          : undefined));
+};
 
 export function gable(
   w: Wall,

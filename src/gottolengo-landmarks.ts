@@ -197,6 +197,19 @@ function memorial(at: At, nav: Navigation, signs: Signs) {
   );
 }
 
+function oratorio(data: WorldData, at: At, signs: Signs) {
+  const site = new Site(data, at, "go-v3642"),
+    w = site.wall([-1853, -3766]),
+    c = w.length / 2,
+    plaster = "#eee1c0";
+  w.panel("plain", [c - 5.3, c + 5.3, 7.1, 8.35], 0.34, plaster);
+  for (const [text, y, height] of [
+    ["ORATORIO", 7.92, 0.35],
+    ["SAN LUIGI GONZAGA", 7.16, 0.6],
+  ] as const)
+    signs.add(text, w, c, y, 10, site.floor, plaster, 0.36, height, "#364e60");
+}
+
 export function addGottolengoLandmarks(
   data: WorldData,
   at: At,
@@ -205,4 +218,5 @@ export function addGottolengoLandmarks(
 ) {
   parish(data, at, signs);
   memorial(at, nav, signs);
+  oratorio(data, at, signs);
 }

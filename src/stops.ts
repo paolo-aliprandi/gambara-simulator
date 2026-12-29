@@ -11,6 +11,8 @@ type Stop = {
   /** Towards the road. */
   heading: number;
   shelter?: boolean;
+  /** Shelter centre behind the unchanged boarding point, in metres. */
+  setback?: number;
 };
 /** Surveyed bus stops, moved out of the carriageway where necessary. */
 export const STOPS: Stop[] = [
@@ -36,7 +38,13 @@ export const STOPS: Stop[] = [
   { name: "VIA CARDUCCI PONTE", p: [9007.9, 3847.6], heading: 0.02 },
   { name: "VIALE DELLA VITTORIA", p: [9314.4, 3480.8], heading: 2.96 },
   { name: "VIALE DELLA VITTORIA", p: [9316.8, 3467.2], heading: -0.18 },
-  { name: "GOTTOLENGO CENTRO", p: [-2018.68, -3784.22], heading: 1.47 },
+  {
+    name: "GOTTOLENGO CENTRO",
+    p: [-2018.68, -3784.22],
+    heading: 1.47,
+    shelter: true,
+    setback: 0.9,
+  },
   { name: "GOTTOLENGO CENTRO", p: [-1998.1, -3819.77], heading: -1.77 },
 ];
 const FRAME = "#3b4246",
@@ -81,8 +89,12 @@ function shelter(m: Prop, nav: Navigation) {
 }
 
 export function addStops(at: At, nav: Navigation, signs: Signs) {
-  for (const { name, p, heading, shelter: roofed } of STOPS) {
-    const m = new Prop(at(p), p, heading, "detail");
+  for (const { name, p, heading, shelter: roofed, setback = 0 } of STOPS) {
+    const centre: Point = [
+      p[0] - Math.sin(heading) * setback,
+      p[1] - Math.cos(heading) * setback,
+    ];
+    const m = new Prop(at(centre), centre, heading, "detail");
     if (!roofed) {
       pole(m, 0, 0);
       continue;
@@ -93,7 +105,7 @@ export function addStops(at: At, nav: Navigation, signs: Signs) {
       m.spot(-1.8, 0.81),
       m.spot(1.8, 0.81),
       m.spot(0, 5),
-      at(p),
+      at(centre),
     );
     signs.add(
       name,
@@ -101,7 +113,7 @@ export function addStops(at: At, nav: Navigation, signs: Signs) {
       board.length / 2,
       2.3,
       3.4,
-      elevation(p),
+      elevation(centre),
       BLUE,
       0.03,
       0.32,

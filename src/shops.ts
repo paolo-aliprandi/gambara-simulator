@@ -193,6 +193,7 @@ export function addShops(
   nav: Navigation,
 ) {
   for (const { place, a, b, t, height, half } of fronts) {
+    if (RETAIL_BUILDINGS[place.name]) continue;
     const kind = KINDS[place.type];
     const layers = at(a);
     const w = new Wall(a, b, layers);

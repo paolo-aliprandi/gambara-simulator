@@ -63,6 +63,7 @@ import * as textures from "./textures";
 import { TOWN_DOORS } from "./town";
 import type { Feature, WorldData } from "./types";
 import { FuelPumps } from "./fuel";
+import { addGottolengoCommerce } from "./gottolengo-commerce";
 import { addMangeriParking } from "./parking";
 import { addRoadside } from "./roadside";
 import { addRuralSites } from "./scenery";
@@ -474,6 +475,7 @@ export function createWorld(
   addGottolengoSchool(data, layersAt, nav, signs, paving);
   addMangeriParking(layersAt, nav, paving);
   const fuel = new FuelPumps();
+  addGottolengoCommerce(data, layersAt, nav, signs, paving, fronts, fuel);
   addRailway(layersAt, nav, paving);
   addAsolaWorks({ data, at: layersAt, nav, signs, paving, fuel });
   addRoundabouts(data.features, layersAt, nav, paving);

@@ -140,11 +140,31 @@ function entrance(at: At, nav: Navigation, signs: Signs) {
     DARK,
   );
   const cross = onWall(w, L / 2);
-  cross.box(0, 4.35, 0, 0.09, 1.25, 0.09, DARK);
-  cross.box(0, 5.1, 0, 0.7, 0.09, 0.09, DARK);
+  cross.slab(
+    [
+      [-L / 2 - 0.2, 4.5],
+      [L / 2 + 0.2, 4.5],
+      [0, 5.55],
+    ],
+    -0.18,
+    0.27,
+    WHITE,
+  );
+  cross.slab(
+    [
+      [-L / 2 + 0.7, 4.65],
+      [L / 2 - 0.7, 4.65],
+      [0, 5.3],
+    ],
+    0.28,
+    0.3,
+    "#c4bdab",
+  );
+  cross.box(0, 5.55, 0, 0.09, 1.25, 0.09, DARK);
+  cross.box(0, 6.3, 0, 0.7, 0.09, 0.09, DARK);
 }
 
-function chapel(data: WorldData, at: At) {
+function chapel(data: WorldData, at: At, nav: Navigation) {
   const site = new Site(data, at, "go-v854");
   const w = site.wall([-1733, -3007.5]),
     c = w.length / 2;
@@ -157,6 +177,23 @@ function chapel(data: WorldData, at: At) {
   for (const t of [0.4, w.length - 0.4])
     w.slab([t - 0.22, t + 0.22, 0, 5.3], 0.18, WHITE);
   w.slab([0, w.length, 5.05, 5.4], 0.3, WHITE);
+  for (const t of [0.45, w.length - 0.45]) {
+    const column = onWall(w, t, 0.5);
+    column.box(0, 0, 0, 0.7, 0.25, 0.7, WHITE);
+    column.bar([0, 0.25, 0], [0, 4.75, 0], 0.23, 0.19, CREAM, 10);
+    column.box(0, 4.75, 0, 0.65, 0.3, 0.65, WHITE);
+    nav.addObstacle(w.point(t, 0.5), 0.35);
+  }
+  front.slab(
+    [
+      [-w.length / 2 - 0.2, 5.4],
+      [w.length / 2 + 0.2, 5.4],
+      [0, 6.5],
+    ],
+    0.05,
+    0.55,
+    WHITE,
+  );
 
   const drum = new Site(data, at, "go-v185"),
     p: Point = [-1724.605, -3007.205];
@@ -207,5 +244,28 @@ export function addGottolengoCemetery(
       for (const polygon of f.polygons ?? [])
         buryIn(polygon, "#cbc5b7", (p) => at(p), nav, -1.51);
   entrance(at, nav, signs);
-  chapel(data, at);
+  chapel(data, at, nav);
+  const approach = at([-1785, -3011], (p) => elevation(p) + 0.025);
+  approach.plain.ribbon(
+    [
+      [-1785, -3011.4],
+      [-1759, -3010.5],
+      [-1733, -3008],
+    ],
+    2.7,
+    "#d8d1c1",
+  );
+  for (const p of [
+    [-1789, -3024],
+    [-1790, -2999],
+    [-1748, -3034],
+    [-1749, -2985],
+  ] as Point[]) {
+    if (!nav.isFree(p, 0.7)) continue;
+    const m = new Prop(at(p, elevation(p)), p, 0, "detail");
+    m.bar([0, 0, 0], [0, 1.5, 0], 0.14, 0.1, "#7b6148", 6);
+    m.bar([0, 1, 0], [0, 5.5, 0], 0.85, 0.55, "#385d3d", 8);
+    m.bar([0, 4, 0], [0, 7, 0], 0.65, 0.03, "#456b42", 8);
+    nav.addObstacle(p, 0.6);
+  }
 }

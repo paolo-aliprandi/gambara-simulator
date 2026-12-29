@@ -177,6 +177,8 @@ export const MODELLED = new Set([
   "Ristorante Pizzeria Maestrale",
   "Bar Caffè",
   "Circolo ARCI Antonio Cavalli",
+  "Automobili Pacetti Opel",
+  "Bar Brescia",
 ]);
 /** Still on OpenStreetMap, no longer in town. */
 const CLOSED = new Set(["Farmacia Insieme"]);
