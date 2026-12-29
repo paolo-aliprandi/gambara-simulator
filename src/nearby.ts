@@ -3,6 +3,12 @@ import type { Point } from "./geo";
 
 const CHUNK = 64 * 3;
 
+/** Far clipping is a depth, so the view's corners can be further away. */
+export function viewRadius(camera: THREE.PerspectiveCamera) {
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2);
+  return camera.far * Math.hypot(1, half, half * camera.aspect);
+}
+
 /**
  * Draws only what is within reach of a mesh as large as the town, keeping its
  * triangles in order, since flat layers are painted one over the other.

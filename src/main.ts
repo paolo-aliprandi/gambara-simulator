@@ -2160,7 +2160,7 @@ async function boot() {
     gem.position.y = 7 + Math.sin(now * 0.002) * 0.4;
     updateCamera(dt);
     pointAtDangers();
-    world.update(position, clockTime);
+    world.update(position, clockTime, camera);
     world.fall(paused ? 0 : dt, camera.position);
     if (real) {
       if (Date.now() > weatherDue) void updateWeather();

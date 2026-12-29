@@ -29,7 +29,7 @@ import { addShops, planShops, Signs } from "./shops";
 import { addAsola, addAsolaWorks } from "./asola";
 import { addFiesse } from "./fiesse";
 import { addLandmarks, gardenWall, landmarkStyle } from "./landmarks";
-import { Nearby } from "./nearby";
+import { Nearby, viewRadius } from "./nearby";
 import { MeshBuilder, textSprite } from "./mesh";
 import { hash, type Navigation } from "./navigation";
 import { roadWidth } from "./roads";
@@ -227,6 +227,7 @@ const WATER = "#5f8a84";
 const MOAT: Point = [690, -121];
 /** How far one sees with the simple graphics, where the haze closes in. */
 const SHORT = 750;
+const GROUND_MARGIN = 90;
 type Sector = { group: THREE.Object3D; x: number; z: number };
 
 export function createWorld(
@@ -1396,8 +1397,9 @@ export function createWorld(
   const cloudMaterial = sky.clouds.material as THREE.MeshLambertMaterial;
   let simple = false;
   let shown: Look;
-  let nearby: Nearby[] | null = null;
+  const nearby = grounds.map((g) => new Nearby(g));
   let shownAt: Point = [Infinity, Infinity];
+  let shownRadius = 0;
   /** Graphics for weak devices: no shadows, a short view and fewer details. */
   function setSimple(on: boolean) {
     simple = on;
@@ -1406,8 +1408,6 @@ export function createWorld(
     for (const mesh of crownMeshes)
       mesh.geometry = on ? simpleCrown : crownGeometry;
     shownAt = [Infinity, Infinity];
-    if (on) nearby ??= grounds.map((g) => new Nearby(g));
-    else for (const part of nearby ?? []) part.show([0, 0], Infinity);
     setSky(shown);
   }
   function setSky(look: Look) {
@@ -1449,7 +1449,7 @@ export function createWorld(
     setSky,
     setSimple,
     fall: (dt: number, camera: THREE.Vector3) => falling.update(dt, camera),
-    update(p: Point, seconds: number) {
+    update(p: Point, seconds: number, camera: THREE.PerspectiveCamera) {
       showLights(seconds);
       playFountain(seconds, p);
       const reach = simple ? SHORT + SECTOR * 0.75 : 2500;
@@ -1459,9 +1459,20 @@ export function createWorld(
       for (const s of near.values())
         s.group.visible = away(s) < (simple ? 420 : 560);
       for (const s of far) s.group.visible = away(s) < reach;
-      if (simple && Math.hypot(p[0] - shownAt[0], p[1] - shownAt[1]) > 80) {
+      const required = simple
+        ? SHORT
+        : viewRadius(camera) +
+          Math.hypot(camera.position.x - p[0], camera.position.z - p[1]);
+      const moved = Math.hypot(p[0] - shownAt[0], p[1] - shownAt[1]);
+      // Leave room for movement and small lens changes between index uploads.
+      if (
+        moved > 80 ||
+        required + moved > shownRadius ||
+        required + GROUND_MARGIN * 2 < shownRadius
+      ) {
         shownAt = [...p];
-        for (const part of nearby!) part.show(p, SHORT + 90);
+        shownRadius = required + GROUND_MARGIN;
+        for (const part of nearby) part.show(p, shownRadius);
       }
       for (const l of labels)
         l.visible = Math.hypot(l.position.x - p[0], l.position.z - p[1]) < 140;

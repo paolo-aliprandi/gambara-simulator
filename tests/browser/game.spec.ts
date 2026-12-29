@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { Mesh, Scene } from "three";
 
 type Point = [number, number];
 type State = {
@@ -16,6 +17,7 @@ type State = {
   cycling: boolean;
   paused: boolean;
   pixel: boolean;
+  simple: boolean;
   light: string;
   fog: boolean;
   real: boolean;
@@ -41,6 +43,7 @@ type State = {
   seated: boolean;
 };
 type Dev = {
+  scene: Scene;
   place(p: Point, heading: number): void;
   lane(p: Point): { point: Point; heading: number };
   offices: { town: string; door: Point; step: Point; heading: number }[];
@@ -96,6 +99,79 @@ async function enterCar(page: Page) {
   await page.keyboard.press("f");
   expect((await state(page)).vehicle).toBe("utilitaria");
 }
+
+test("full terrain remains filtered after graphics changes, travel and resize", async ({
+  page,
+}) => {
+  await page
+    .context()
+    .addInitScript(() => localStorage.setItem("gambara-simple", "0"));
+  const errors = await start(page);
+  const terrain = () =>
+    page.evaluate(() => {
+      let total = 0,
+        drawn = 0;
+      (window as unknown as { __gambaraDev: Dev }).__gambaraDev.scene.traverse(
+        (node) => {
+          const mesh = node as Mesh;
+          if (
+            !mesh.isMesh ||
+            mesh.renderOrder < -20 ||
+            mesh.renderOrder >= 0 ||
+            !mesh.geometry.index
+          )
+            return;
+          const materials = Array.isArray(mesh.material)
+            ? mesh.material
+            : [mesh.material];
+          if (materials.some((m) => m.depthWrite)) return;
+          total += mesh.geometry.index.count;
+          drawn += Math.min(
+            mesh.geometry.index.count,
+            mesh.geometry.drawRange.count,
+          );
+        },
+      );
+      return { total, drawn };
+    });
+  const full = await terrain();
+  expect((await state(page)).simple).toBe(false);
+  expect(full.drawn).toBeGreaterThan(0);
+  expect(full.drawn).toBeLessThan(full.total);
+  await page.keyboard.press("Escape");
+  await page.locator("#simple").click();
+  await expect.poll(async () => (await state(page)).simple).toBe(true);
+  await expect
+    .poll(async () => (await terrain()).drawn)
+    .toBeLessThan(full.drawn);
+  const light = await terrain();
+  await page.locator("#simple").click();
+  await expect.poll(async () => (await state(page)).simple).toBe(false);
+  await expect
+    .poll(async () => (await terrain()).drawn)
+    .toBeGreaterThan(light.drawn);
+  expect((await terrain()).drawn).toBeLessThan(full.total);
+  await page.locator("#play").click();
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  await page.keyboard.press("m");
+  await page.selectOption("#destinations", {
+    label: "Cimitero Monumentale di Asola",
+  });
+  await page.locator("#travel").click();
+  await expect(page.locator("#map-dialog")).toBeHidden();
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  expect((await state(page)).position[0]).toBeGreaterThan(9000);
+  await expect
+    .poll(async () => (await terrain()).drawn)
+    .toBeLessThan(full.total);
+  const narrow = await terrain();
+  await page.setViewportSize({ width: 2560, height: 720 });
+  await expect
+    .poll(async () => (await terrain()).drawn)
+    .toBeGreaterThan(narrow.drawn);
+  await page.screenshot({ path: "test-results/terrain-wide-asola.png" });
+  expect(errors).toEqual([]);
+});
 
 test("walk, look around, cycle and pause", async ({ page }) => {
   const errors = await start(page);
