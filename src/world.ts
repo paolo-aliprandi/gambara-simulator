@@ -70,6 +70,8 @@ import { addRuralSites } from "./scenery";
 import { addGottolengoSchool } from "./gottolengo-school";
 import { addFiesseCemetery } from "./fiesse-cemetery";
 import { addGottolengoLandmarks } from "./gottolengo-landmarks";
+import { addGottolengoServices } from "./gottolengo-services";
+import { addGottolengoSquare } from "./gottolengo-square";
 import { addGottolengoCemetery } from "./gottolengo-cemetery";
 
 const CLOUDS = 16;
@@ -473,6 +475,8 @@ export function createWorld(
   addGottolengoCemetery(data, layersAt, nav, signs);
   const paving = { asphalt: kerbs, marks };
   addGottolengoSchool(data, layersAt, nav, signs, paving);
+  addGottolengoSquare(data, layersAt, nav, signs, paving);
+  addGottolengoServices(data, layersAt, nav, signs);
   addMangeriParking(layersAt, nav, paving);
   const fuel = new FuelPumps();
   addGottolengoCommerce(data, layersAt, nav, signs, paving, fronts, fuel);

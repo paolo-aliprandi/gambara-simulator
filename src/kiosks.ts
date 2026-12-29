@@ -72,8 +72,14 @@ export function punto(
 }
 
 /** Milk, yogurt and other things from the farms around, day and night. */
-function dairy(at: At, nav: Navigation, signs: Signs) {
-  const m = new Prop(at(DAIRY), DAIRY, HEADING);
+export function dairy(
+  p: Point,
+  heading: number,
+  at: At,
+  nav: Navigation,
+  signs: Signs,
+) {
+  const m = new Prop(at(p), p, heading);
   const [half, deep] = [1.7, 1.05];
   m.box(0, -0.1, 0.25, 4, 0.22, 3, "#c9c5ba");
   m.box(0, 0.12, 0, half * 2, 2.35, deep * 2, WOOD);
@@ -150,7 +156,7 @@ function dairy(at: At, nav: Navigation, signs: Signs) {
   nav.addObstacle(m.spot(...churn), 0.22);
   solid(m, nav, half, deep);
   const w = face(at, m, half, deep);
-  const lift = elevation(DAIRY);
+  const lift = elevation(p);
   signs.add("LATTE · YOGURT", w, half, 2.02, 3, lift, "#fbf6e6", 0.12, 0.38);
   signs.add(
     "Prodotti delle cascine",
@@ -167,5 +173,5 @@ function dairy(at: At, nav: Navigation, signs: Signs) {
 
 export function addKiosks(at: At, nav: Navigation, signs: Signs) {
   punto(WATER, HEADING, at, nav, signs);
-  dairy(at, nav, signs);
+  dairy(DAIRY, HEADING, at, nav, signs);
 }

@@ -3,6 +3,7 @@ import { pointInPolygon, type Point } from "./geo";
 import type { V3 } from "./mesh";
 import { WINGS } from "./cemetery";
 import { SEEN } from "./colours";
+import { HANDMADE } from "./gottolengo";
 import { hash, type Navigation } from "./navigation";
 import {
   CHURCHYARD,
@@ -472,6 +473,7 @@ const TOMBS: Record<string, Style> = {
   annex: { wall: CREAM, brick: false, windows: "none" },
 };
 export const landmarkStyle = (f: Feature) => {
+  if (HANDMADE[f.id]) return HANDMADE[f.id];
   if (
     f.id.startsWith("go-") &&
     ["industrial", "warehouse"].includes(f.tags.building) &&

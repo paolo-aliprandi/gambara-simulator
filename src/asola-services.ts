@@ -1021,6 +1021,37 @@ function busStation({ at, nav, signs, paving }: Works) {
   }
 }
 
+/** Water tower on one stem; aviation colours on top unless told otherwise. */
+export function mushroom(
+  at: At,
+  nav: Navigation,
+  p: Point,
+  cone = ["#d5553a", "#f0ede4"],
+  tones = ["#bdb9ae", "#cfccc2", "#d9d6cc", "#e6e3da"],
+) {
+  const m = new Prop(at(p), p, 0);
+  m.bar([0, -0.5, 0], [0, 1, 0], 2.6, 2.3, tones[0], 14);
+  m.bar([0, 1, 0], [0, 18.5, 0], 1.7, 1.5, tones[1], 14);
+  m.bar([0, 18.5, 0], [0, 22.6, 0], 1.6, 6.9, tones[2], 24);
+  m.bar([0, 22.6, 0], [0, 24.6, 0], 7, 7, tones[3], 24);
+  const n = 16,
+    layers = at(p);
+  const rim = (k: number): V3 => {
+    const a = (k / n) * Math.PI * 2;
+    return [p[0] + Math.sin(a) * 7.1, 24.6, p[1] + Math.cos(a) * 7.1];
+  };
+  for (let i = 0; i < n; i++)
+    layers.plain.tri(
+      rim(i),
+      rim(i + 1),
+      [p[0], 26.9, p[1]],
+      cone[i % cone.length],
+    );
+  m.bar([0, 26.6, 0], [0, 29.5, 0], 0.07, 0.04, "#8c9290", 6);
+  m.box(0, 0, 2.25, 1, 2.2, 0.3, "#55686e");
+  nav.addObstacle(p, 2.6);
+}
+
 /** Mushroom towers of the waterworks, and the older one on a frame. */
 export const TOWERS: { p: Point; kind: "mushroom" | "frame" }[] = [
   { p: [8376, 3648], kind: "mushroom" },
@@ -1051,27 +1082,7 @@ function waterTowers({ at, nav }: Works) {
       nav.addObstacle(p, 0.8);
       continue;
     }
-    m.bar([0, -0.5, 0], [0, 1, 0], 2.6, 2.3, "#bdb9ae", 14);
-    m.bar([0, 1, 0], [0, 18.5, 0], 1.7, 1.5, CONCRETE, 14);
-    m.bar([0, 18.5, 0], [0, 22.6, 0], 1.6, 6.9, "#d9d6cc", 24);
-    m.bar([0, 22.6, 0], [0, 24.6, 0], 7, 7, "#e6e3da", 24);
-    // Aviation warning: red and white sectors on the cone.
-    const n = 16,
-      layers = at(p);
-    const rim = (k: number): V3 => {
-      const a = (k / n) * Math.PI * 2;
-      return [p[0] + Math.sin(a) * 7.1, 24.6, p[1] + Math.cos(a) * 7.1];
-    };
-    for (let i = 0; i < n; i++)
-      layers.plain.tri(
-        rim(i),
-        rim(i + 1),
-        [p[0], 26.9, p[1]],
-        i % 2 ? "#f0ede4" : "#d5553a",
-      );
-    m.bar([0, 26.6, 0], [0, 29.5, 0], 0.07, 0.04, "#8c9290", 6);
-    m.box(0, 0, 2.25, 1, 2.2, 0.3, "#55686e");
-    nav.addObstacle(p, 2.6);
+    mushroom(at, nav, p);
     const yard: Point[] = [
       [p[0] - 11, p[1] - 6.5],
       [p[0] + 11, p[1] - 6.5],

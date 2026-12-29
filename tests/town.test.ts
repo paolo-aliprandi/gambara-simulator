@@ -37,7 +37,15 @@ import { addRuralSites } from "../src/scenery";
 import { CAFFE, LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
 import { addGottolengoSchool, SCHOOL_BAYS } from "../src/gottolengo-school";
-import { DEALER_CARS, PACETTI_BLOCKS, SCHOOL_BLOCKS } from "../src/gottolengo";
+import { addGottolengoServices } from "../src/gottolengo-services";
+import { addGottolengoSquare } from "../src/gottolengo-square";
+import {
+  BEDS,
+  TOWER,
+  DEALER_CARS,
+  PACETTI_BLOCKS,
+  SCHOOL_BLOCKS,
+} from "../src/gottolengo";
 import {
   addGottolengoCommerce,
   GOTTOLENGO_STATIONS,
@@ -458,7 +466,7 @@ test("Gottolengo commerce has usable dealer cars, clear shop approaches and work
       }
   }
   assert.equal(
-    nav.isFree([-1983, -3747], 0.2),
+    nav.isFree([-1983, -3743], 0.2),
     false,
     "plaza furniture is actually created",
   );
@@ -643,6 +651,82 @@ test("Gottolengo memorial, parish and oratorio have visible facade details", () 
     assert.ok(hits.length, `visible landmark geometry near ${p}`);
   }
   model.geometry.dispose();
+});
+
+test("Gottolengo's square, sports hall, care home and water tower", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    mesh = new MeshBuilder();
+  const layers = new Proxy({} as Layers, { get: () => mesh });
+  const at: At = (p, lift = elevation(p)) => {
+    mesh.lift = lift;
+    return layers;
+  };
+  const labels: string[] = [];
+  const signs = { add: (text: string) => labels.push(text) } as never;
+  addGottolengoSquare(data, at, nav, signs, { marks: mesh } as never);
+  addGottolengoServices(data, at, nav, signs);
+  for (const text of [
+    "TEATRO ZANARDELLI",
+    "MUNICIPIO",
+    "UBI Banco di Brescia",
+    "LATTE · YOGURT",
+    "PALAZZETTO DELLO SPORT",
+    "CENTRO SERVIZI ASSISTENZIALI",
+  ])
+    assert.ok(labels.includes(text), text);
+  for (const name of [
+    "Teatro Zanardelli",
+    "Municipio di Gottolengo",
+    "Piazza XX Settembre, Gottolengo",
+    "Latte e Yogurt di Gottolengo",
+    "Palazzetto dello Sport di Gottolengo",
+    "Fondazione Centro Servizi Assistenziali Cami-Alberini Onlus",
+    "Torre dell'Acquedotto di Gottolengo",
+  ]) {
+    const places = data.places.filter((p) => p.name === name);
+    assert.equal(places.length, 1, `${name}: one destination`);
+    assert.ok(nav.isFree(places[0].point, 0.4), `${name}: free destination`);
+  }
+  assert.equal(nav.isFree(TOWER, 0.3), false, "the tower is solid");
+  for (const [from, to, what] of [
+    [[-1964.5, -4563], [-1963, -4574], "sports hall"],
+    [[-1424.6, -4090.4], [-1415, -4085.4], "care home"],
+  ] as [Point, Point, string][]) {
+    let p = from;
+    for (let i = 0; i < 200; i++) {
+      const [dx, dz] = [to[0] - p[0], to[1] - p[1]],
+        d = Math.hypot(dx, dz);
+      if (d < 0.3) break;
+      p = nav.move(p, (dx / d) * 0.1, (dz / d) * 0.1, 0.35);
+    }
+    assert.ok(
+      Math.hypot(to[0] - p[0], to[1] - p[1]) < 0.4,
+      `${what}: the gate leads to the door, stopped at ${p}`,
+    );
+  }
+  for (const f of data.features) {
+    if (
+      f.kind !== "road" ||
+      !/^(primary|secondary|tertiary|residential|unclassified)/.test(
+        f.tags.highway ?? "",
+      )
+    )
+      continue;
+    for (const line of f.lines ?? [])
+      for (let i = 1; i < line.length; i++)
+        for (let k = 0; k <= 10; k++) {
+          const p: Point = [
+            line[i - 1][0] + ((line[i][0] - line[i - 1][0]) * k) / 10,
+            line[i - 1][1] + ((line[i][1] - line[i - 1][1]) * k) / 10,
+          ];
+          assert.ok(
+            !BEDS.some((bed) => pointInPolygon(p, [bed])),
+            `${f.id}: traffic crosses a bed of Via Roma at ${p}`,
+          );
+        }
+  }
 });
 
 test("Gottolengo's middle school has its own surveyed facade and reachable forecourt", () => {

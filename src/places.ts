@@ -179,6 +179,8 @@ export const MODELLED = new Set([
   "Circolo ARCI Antonio Cavalli",
   "Automobili Pacetti Opel",
   "Bar Brescia",
+  "UBI Banco di Brescia",
+  "Fondazione Centro Servizi Assistenziali Cami-Alberini Onlus",
 ]);
 /** Still on OpenStreetMap, no longer in town. */
 const CLOSED = new Set(["Farmacia Insieme"]);

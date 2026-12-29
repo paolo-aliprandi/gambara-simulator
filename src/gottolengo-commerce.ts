@@ -343,13 +343,8 @@ function piazzetta(data: WorldData, at: At, nav: Navigation, paving: Paving) {
     [-1985.4, -3773],
   ] as Point[])
     if (inside(p) && nav.roadClearance(p) > 1.5) planter(at, nav, p, 0.55);
-  bench(at, nav, [-1983, -3747], -Math.PI / 2);
   bench(at, nav, [-1983, -3783], -Math.PI / 2);
-  for (const p of [
-    [-1983, -3753],
-    [-1983, -3743],
-  ] as Point[])
-    planter(at, nav, p, 0.55);
+  planter(at, nav, [-1983, -3743], 0.55);
 }
 
 export function addGottolengoCommerce(
