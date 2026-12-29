@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { STOPS } from "../src/stops";
-import { Mesh, Raycaster, Scene, Vector3 } from "three";
+import { Color, Mesh, Raycaster, Scene, Vector3 } from "three";
 import { readFileSync } from "node:fs";
 import { wings, type Layers } from "../src/buildings";
 import {
@@ -36,6 +36,12 @@ import { roadsideFixtures } from "../src/roadside";
 import { addRuralSites } from "../src/scenery";
 import { CAFFE, LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
+import { addGottolengoSchool, SCHOOL_BAYS } from "../src/gottolengo-school";
+import { SCHOOL_BLOCKS } from "../src/gottolengo";
+import { addFiesseCemetery } from "../src/fiesse-cemetery";
+import { addGottolengoLandmarks } from "../src/gottolengo-landmarks";
+import { Site } from "../src/site";
+import type { At } from "../src/street";
 import { approaches, JUNCTIONS, light } from "../src/signals";
 import { STATION, Traffic } from "../src/traffic";
 import { Plots } from "../src/plots";
@@ -194,6 +200,276 @@ const gambara = () =>
     extract("gottolengo"),
     extract("scenery"),
   );
+
+test("Fiesse cemetery has an open entrance, burial fields and walkable court", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  const mesh = new MeshBuilder();
+  const layers = new Proxy({} as Layers, { get: () => mesh });
+  const at: At = (p, lift = elevation(p)) => {
+    mesh.lift = lift;
+    return layers;
+  };
+  const labels: string[] = [];
+  addFiesseCemetery(data, at, nav, {
+    add: (s: string) => labels.push(s),
+  } as never);
+  assert.ok(labels.includes("CIMITERO DI FIESSE"));
+  const gate = new Site(data, at, "fi-v1608").wall([2985, 2842.5]);
+  const entrance = gate.point(gate.length / 2, 0);
+  const from = gate.point(gate.length / 2, 2);
+  const sculpture = new Mesh(mesh.build());
+  const ray = new Raycaster(
+    new Vector3(from[0], elevation(entrance) + 1.65, from[1]),
+    new Vector3(entrance[0] - from[0], 0, entrance[1] - from[1]).normalize(),
+    0,
+    4,
+  );
+  assert.equal(
+    ray.intersectObject(sculpture).length,
+    0,
+    "no solid volume across the gate",
+  );
+  let p: Point = [2975, 2840.5];
+  for (const q of [
+    [2988.3, 2842.9],
+    [2992.4, 2833],
+    [3002.5, 2834.8],
+    [3012, 2836.6],
+  ] as Point[]) {
+    p = nav.move(p, q[0] - p[0], q[1] - p[1], 0.35);
+    assert.ok(
+      Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.1,
+      `walk through the cemetery to ${q}, reached ${p}`,
+    );
+  }
+  const field = data.features.find((f) => f.id === "fi-cemetery-graves-0")!;
+  const center: Point = [
+    field.polygons![0][0].reduce((s, p) => s + p[0], 0) /
+      field.polygons![0][0].length,
+    field.polygons![0][0].reduce((s, p) => s + p[1], 0) /
+      field.polygons![0][0].length,
+  ];
+  assert.equal(
+    nav.groundAt(center),
+    "gravel",
+    "no wild vegetation through the graves",
+  );
+  sculpture.geometry.dispose();
+});
+
+test("IN's and Coop have customer-side fronts on their own buildings", () => {
+  const data = gambara(),
+    nav = new Navigation(data);
+  assert.ok(
+    nav.paved([-1828.65, -3159.55]) && nav.paved([-1803.2, -3154.8]),
+    "the store and its apron bury the obsolete field-side ditch",
+  );
+  const fronts = planShops(data, nav);
+  assert.ok(
+    !fronts.some(
+      (f) => f.place.name === "Chiesa dei Santi Pietro e Paolo, Gottolengo",
+    ),
+    "the parish does not get a generic shop fascia",
+  );
+  for (const [name, id] of [
+    ["IN's Mercato di Gottolengo", "go-ins-store"],
+    ["Coop di Gottolengo", "go-v3096"],
+  ]) {
+    const f = fronts.find((f) => f.place.name === name);
+    assert.ok(f, name);
+    const building = data.features.find((b) => b.id === id)!;
+    assert.ok(
+      nearestOnLine(f.p, building.polygons![0][0]).distance < 0.01,
+      `${name}: correct shell`,
+    );
+    const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+    const entrance: Point = [
+      f.p[0] + (f.b[1] - f.a[1]) / L,
+      f.p[1] - (f.b[0] - f.a[0]) / L,
+    ];
+    assert.ok(nav.isFree(entrance, 0.4), `${name}: free approach`);
+    if (id === "go-ins-store") {
+      assert.ok(
+        f.p[1] > -3130,
+        "IN's entrance faces the south car park, not the factory",
+      );
+      assert.equal(nav.groundAt(entrance), "yard", "concrete entrance apron");
+      assert.equal(
+        nav.groundAt([
+          f.p[0] + (3 * (f.b[1] - f.a[1])) / L,
+          f.p[1] - (3 * (f.b[0] - f.a[0])) / L,
+        ]),
+        "parking",
+        "customer forecourt beyond the apron",
+      );
+    }
+  }
+});
+
+test("Gottolengo memorial and parish facade are modelled, not just destinations", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    mesh = new MeshBuilder();
+  const layers = new Proxy({} as Layers, { get: () => mesh });
+  const labels: string[] = [];
+  addGottolengoLandmarks(
+    data,
+    (p, lift = elevation(p)) => {
+      mesh.lift = lift;
+      return layers;
+    },
+    nav,
+    { add: (s: string) => labels.push(s) } as never,
+  );
+  assert.ok(labels.includes("D.O.M."));
+  assert.ok(labels.includes("AI CADUTI"));
+  assert.equal(
+    nav.isFree([-2004.8, -3918.5]),
+    false,
+    "memorial plinth is solid",
+  );
+  const approach = nav.move([-2005, -3902], -1, -4, 0.4);
+  assert.ok(
+    Math.hypot(approach[0] + 2006, approach[1] + 3906) < 0.1,
+    "the memorial destination is outside the garden fence, on the public approach",
+  );
+  for (const name of [
+    "Monumento ai Caduti di Gottolengo",
+    "Chiesa dei Santi Pietro e Paolo, Gottolengo",
+  ]) {
+    const places = data.places.filter((p) => p.name === name);
+    assert.equal(places.length, 1, `${name}: no duplicated destinations`);
+    assert.ok(nav.isFree(places[0].point, 0.4), `${name}: free destination`);
+  }
+  const model = new Mesh(mesh.build());
+  const windowHit = new Raycaster(
+    new Vector3(-1850, elevation([-1850, -3856]) + 20, -3856),
+    new Vector3(1, 0, 0),
+    0,
+    30,
+  ).intersectObject(model)[0];
+  assert.ok(windowHit?.face, "the parish upper window is visible");
+  const colors = model.geometry.getAttribute("color");
+  const glass = new Color("#4b5a61");
+  for (const [component, expected] of [
+    [0, glass.r],
+    [1, glass.g],
+    [2, glass.b],
+  ])
+    assert.ok(
+      Math.abs(colors.getComponent(windowHit.face.a, component) - expected) <
+        0.0001,
+      "the upper window is in front of the plaster, not hidden behind it",
+    );
+  for (const [p, y, direction] of [
+    [[-1850, -3856], 20, [1, 0]],
+    [[-2004.8, -3905], 5, [0, -1]],
+  ] as [Point, number, Point][]) {
+    const hits = new Raycaster(
+      new Vector3(p[0], elevation(p) + y, p[1]),
+      new Vector3(direction[0], 0, direction[1]),
+      0,
+      30,
+    ).intersectObject(model);
+    assert.ok(hits.length, `visible landmark geometry near ${p}`);
+  }
+  model.geometry.dispose();
+});
+
+test("Gottolengo's middle school has its own surveyed facade and reachable forecourt", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  for (const name of [
+    "Scuola Media Don Luigi Sturzo",
+    "Piazzale scuole di Gottolengo",
+    "Fermata bus Gottolengo Centro",
+  ]) {
+    const places = data.places.filter((p) => p.name === name);
+    assert.equal(places.length, 1, `${name}: one destination`);
+    assert.equal(places[0].group, "Gottolengo");
+    assert.ok(nav.isFree(places[0].point, 0.5), `${name}: reachable`);
+  }
+  for (const id of SCHOOL_BLOCKS) {
+    const block = data.features.find((f) => f.id === id)!;
+    assert.equal(landmarkStyle(block)?.windows, "none", "no domestic shutters");
+    assert.deepEqual(
+      block.polygons,
+      extract("gottolengo").features.find((f) => f.id === id)!.polygons,
+      "keep the surveyed school footprint",
+    );
+  }
+  const mesh = new MeshBuilder();
+  const layers = new Proxy({} as Layers, { get: () => mesh });
+  const labels: string[] = [];
+  addGottolengoSchool(
+    data,
+    (_p, lift = 0) => {
+      mesh.lift = lift;
+      return layers;
+    },
+    nav,
+    { add: (text: string) => labels.push(text) } as never,
+    { marks: new MeshBuilder() },
+  );
+  assert.ok(labels.includes("SCUOLA MEDIA DON LUIGI STURZO"));
+  const facade = new Mesh(mesh.build());
+  const window = new Raycaster(
+    new Vector3(-1995, elevation([-1985, -3711]) + 11, -3712.2),
+    new Vector3(1, 0, 0),
+  ).intersectObject(facade);
+  assert.ok(window.length, "the third floor has a modelled window");
+  facade.geometry.dispose();
+});
+
+test("school and forecourt bays leave pavements, entrances and vehicle aisles clear", () => {
+  const nav = new Navigation(gambara());
+  for (const {
+    point: [x, z],
+    heading: h,
+  } of SCHOOL_BAYS)
+    for (const u of [-1.1, 0, 1.1])
+      for (const v of [-2.6, 0, 2.6]) {
+        const p: Point = [
+          x + u * Math.cos(h) + v * Math.sin(h),
+          z - u * Math.sin(h) + v * Math.cos(h),
+        ];
+        assert.ok(nav.isFree(p, 0.15), `bay at ${p}`);
+        assert.ok(nav.roadClearance(p) > 0.2, `aisle clear at ${p}`);
+        assert.ok(
+          ["parking", "asphalt"].includes(nav.groundAt(p)),
+          `paving at ${p}`,
+        );
+      }
+  const entered = nav.move([-1990, -3708], 3, 0, 0.4);
+  assert.ok(Math.hypot(entered[0] + 1987, entered[1] + 3708) < 0.1);
+  let position: Point = [-1987, -3708];
+  for (const end of [
+    [-1984, -3750],
+    [-1987.3, -3766.18],
+    [-1990, -3788],
+    [-1998.1, -3819.77],
+  ] as Point[]) {
+    position = nav.move(
+      position,
+      end[0] - position[0],
+      end[1] - position[1],
+      0.35,
+    );
+    assert.ok(
+      Math.hypot(position[0] - end[0], position[1] - end[1]) < 0.1,
+      `walk from the school through the forecourt to ${end}`,
+    );
+  }
+  const west = nav.move([-2010, -3784.22], -8.68, 0, 0.35);
+  assert.ok(
+    Math.abs(west[0] + 2018.68) < 0.1,
+    "west stop is not behind a fence",
+  );
+});
 
 test("Italmark, Dion and the fruit shop have reachable dedicated shop fronts", () => {
   const data = gambara(),
@@ -580,7 +856,16 @@ test("a blue bus passes now and then, calling at the stops on its side", () => {
   const lines = busLines(graph);
   assert.deepEqual(
     lines.map((l) => l.to),
-    ["Mantova", "Brescia", "Cadimarco", "Asola", "Gambara", "Gambara"],
+    [
+      "Mantova",
+      "Brescia",
+      "Cadimarco",
+      "Asola",
+      "Gambara",
+      "Gambara",
+      "Gottolengo",
+      "Gambara",
+    ],
   );
   const served = new Set(
     lines.slice(2).flatMap((l) => l.calls.map((c) => c.p)),
@@ -593,6 +878,8 @@ test("a blue bus passes now and then, calling at the stops on its side", () => {
       "CADIMARCO",
       "CADIMARCO CHIESA",
       "FIESSE CENTRO",
+      "GOTTOLENGO CENTRO",
+      "GOTTOLENGO CENTRO",
       "SAN PIETRO",
       "SERIOLE",
       "VIA CADIMARCO",
@@ -603,7 +890,7 @@ test("a blue bus passes now and then, calling at the stops on its side", () => {
       "VIALE DELLA VITTORIA",
       "VIALE DELLA VITTORIA",
     ],
-    "every stop in Fiesse and Asola is on one of the two ways",
+    "every neighbouring town's stop is served in the correct direction",
   );
   for (const { calls } of lines.slice(0, 2))
     assert.deepEqual(

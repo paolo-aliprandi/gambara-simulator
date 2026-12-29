@@ -11,6 +11,7 @@ import type { Signs } from "./shops";
 import type { At } from "./street";
 import { elevation } from "./terrain";
 import type { WorldData } from "./types";
+import { retouchFiesseCemetery } from "./fiesse-cemetery";
 
 /** Named by the municipality, the ANPI or OpenStreetMap; put on the map by hand. */
 export const PLACES: [name: string, x: number, z: number, type: string][] = [
@@ -20,7 +21,7 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Madonnina di Fiesse", 2135, 2561, "shrine"],
   ["Cippo della famiglia Denti", 5008.4, 2655.4, "monument"],
   ["Cippo dei Martiri del 29 aprile 1945", 3010.6, 5464, "monument"],
-  ["Cimitero di Fiesse", 2977, 2832, "monument"],
+  ["Cimitero di Fiesse", 2975, 2840.5, "monument"],
   ["Sala Civica San Filippo", 2013, 2458, "monument"],
   ["Parco di Fiesse", 2558, 2629, "monument"],
   ["Parco di via Bignotti", 2010, 2547, "monument"],
@@ -38,8 +39,6 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
 /** The parish church is surveyed with the roof as high as the front. */
 const HEIGHTS: Record<string, string> = { "fi-v667": "14.6" };
 
-/** West, north, east and south sides; surveyed as houses and churches. */
-const CEMETERY = [2978, 2805, 3050, 2885];
 const within = ([x, z]: Point, [w, n, e, s]: number[]) =>
   x > w && x < e && z > n && z < s;
 
@@ -48,15 +47,13 @@ const MOUTH = [4809, 2770, 4818, 2783.5];
 
 /** Corrections to the survey of Fiesse. */
 export function retouchFiesse(fiesse: WorldData) {
+  retouchFiesseCemetery(fiesse);
   for (const f of fiesse.features) {
     if (HEIGHTS[f.id]) f.tags.height = HEIGHTS[f.id];
     if (f.kind === "wall" && f.lines?.flat().some((p) => within(p, MOUTH)))
       f.lines = f.lines
         .map((line) => line.filter((p) => !within(p, MOUTH)))
         .filter((line) => line.length > 1);
-    const p = f.polygons?.[0][0][0];
-    if (f.kind === "building" && p && within(p, CEMETERY))
-      f.tags.cemetery = "yes";
   }
 }
 

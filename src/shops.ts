@@ -17,6 +17,10 @@ export type Front = {
   p: Point;
   half: number;
 };
+const RETAIL_BUILDINGS: Record<string, string> = {
+  "IN's Mercato di Gottolengo": "go-ins-store",
+  "Coop di Gottolengo": "go-v3096",
+};
 
 /** Finds the stretch of façade where each shop most likely has its door. */
 export function planShops(data: WorldData, nav: Navigation): Front[] {
@@ -28,8 +32,11 @@ export function planShops(data: WorldData, nav: Navigation): Front[] {
     const kind = KINDS[place.type];
     if (!kind?.sign || MODELLED.has(place.name)) continue;
     const { point } = place;
+    const retailBuilding = RETAIL_BUILDINGS[place.name];
     const half =
-      place.name === "Italmark"
+      place.name === "Italmark" ||
+      place.name === "Coop di Gottolengo" ||
+      place.name === "IN's Mercato di Gottolengo"
         ? 3.8
         : place.name === "Dion"
           ? 3.2
@@ -40,7 +47,9 @@ export function planShops(data: WorldData, nav: Navigation): Front[] {
               : 1.35;
     let best: Front | null = null,
       low = 34;
-    for (const f of buildings)
+    for (const f of retailBuilding
+      ? buildings.filter((f) => f.id === retailBuilding)
+      : buildings)
       for (const polygon of f.polygons ?? []) {
         const [x, z] = polygon[0][0];
         if (Math.hypot(x - point[0], z - point[1]) > 110) continue;
@@ -62,7 +71,8 @@ export function planShops(data: WorldData, nav: Navigation): Front[] {
             const p = at(0);
             const score =
               Math.hypot(p[0] - point[0], p[1] - point[1]) +
-              Math.max(0, nav.roadClearance(at(0.5))) * 0.8 -
+              Math.max(0, nav.roadClearance(at(0.5))) *
+                (retailBuilding ? 0.1 : 0.8) -
               (inside ? 6 : 0);
             if (
               score >= low ||
@@ -191,8 +201,16 @@ export function addShops(
     for (const builder of Object.values(layers)) builder.lift = lift;
     const tall = Math.min(2.5, height - 0.75);
     const post = place.type === "post";
-    const retail = place.name === "Italmark" || place.name === "Dion";
-    const frame = place.name === "Italmark" ? "#b83228" : "#343a3b";
+    const coop = place.name === "Coop di Gottolengo";
+    const ins = place.name === "IN's Mercato di Gottolengo";
+    const retail =
+      place.name === "Italmark" || place.name === "Dion" || coop || ins;
+    const frame =
+      place.name === "Italmark"
+        ? "#b83228"
+        : coop || ins
+          ? "#bd292b"
+          : "#343a3b";
     if (post) {
       w.slab(
         [t - half - 0.15, t + half + 0.15, 0, tall + 0.65],
@@ -214,16 +232,24 @@ export function addShops(
       );
     const y = tall + 0.08;
     signs.add(
-      post ? "Poste Italiane" : place.name === "Dion" ? "DION" : place.name,
+      post
+        ? "Poste Italiane"
+        : coop
+          ? "coop"
+          : ins
+            ? "IN'S MERCATO"
+            : place.name === "Dion"
+              ? "DION"
+              : place.name,
       w,
       t,
       y,
       Math.min(w.length - 0.2, retail ? half * 2 : 4.4),
       lift,
-      retail ? frame : kind.sign!,
+      coop ? "#f5f3ec" : retail ? frame : kind.sign!,
       undefined,
       undefined,
-      post ? "#1c3f94" : undefined,
+      post ? "#1c3f94" : coop ? frame : undefined,
     );
     if (retail) {
       w.slab([t - half, t + half, 0, tall], 0.08, frame);

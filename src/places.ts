@@ -163,6 +163,8 @@ export const MODELLED = new Set([
   "Parrucchiera Claudia",
   "Casa di riposo Dante Cusi",
   "Scuola Media Allegri",
+  "Scuola Media Don Luigi Sturzo",
+  "Chiesa dei Santi Pietro e Paolo, Gottolengo",
   "Scuola Elementare Bagnaschi",
   "Asilo Mettica",
   "Ostello Corvione",

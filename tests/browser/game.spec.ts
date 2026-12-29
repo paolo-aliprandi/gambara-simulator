@@ -260,6 +260,130 @@ test("Gottolengo has a connected route and can be visited", async ({
   expect(errors).toEqual([]);
 });
 
+test("Gottolengo school, forecourt and operating bus stops can be visited", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await page.keyboard.press("m");
+  await page.selectOption("#destinations", {
+    label: "Scuola Media Don Luigi Sturzo",
+  });
+  expect((await state(page)).routeLength).toBeGreaterThan(3000);
+  await page.locator("#travel").click();
+  await expect(page.locator("#map-dialog")).toBeHidden();
+  expect((await state(page)).clearOfBuildings).toBe(true);
+  expect((await state(page)).insideBoundary).toBe(true);
+  await place(page, [-2000, -3708], Math.PI / 2);
+  await page.evaluate(() =>
+    (window as unknown as { __gambaraDev: Dev }).__gambaraDev.look(
+      Math.PI / 2,
+      0.22,
+    ),
+  );
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "test-results/gottolengo-school.png" });
+  await place(page, [-2013, -3708], Math.PI / 2);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/gottolengo-school-wide.png" });
+  await place(page, [-1990, -3708], Math.PI / 2);
+  await hold(page, "w", 550);
+  expect((await state(page)).position[0]).toBeGreaterThan(-1988.5);
+  expect((await state(page)).clearOfBuildings).toBe(true);
+  await place(page, [-1994, -3775], Math.PI / 2);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/gottolengo-square.png" });
+  for (const [p, destination] of [
+    [[-2018.68, -3784.22], "Gambara"],
+    [[-1998.1, -3819.77], "Gottolengo"],
+  ] as const) {
+    await place(page, [...p], Math.PI / 2);
+    expect((await state(page)).clearOfBuildings).toBe(true);
+    await expect(page.locator("#hint")).toContainText(`Bus per ${destination}`);
+  }
+  await place(page, [-2023, -3798], Math.PI / 2);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/gottolengo-bus.png" });
+  await place(page, [-2015, -3781], -2.29);
+  await page.evaluate(() =>
+    (window as unknown as { __gambaraDev: Dev }).__gambaraDev.look(-2.29, 0.1),
+  );
+  await expect(page.locator("#hint")).toContainText("Bus per Gambara");
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/gottolengo-bus-close.png" });
+  expect(errors).toEqual([]);
+});
+
+test("Fiesse cemetery and Gottolengo supermarkets, memorial and parish can be visited", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  for (const name of [
+    "Cimitero di Fiesse",
+    "IN's Mercato di Gottolengo",
+    "Coop di Gottolengo",
+    "Monumento ai Caduti di Gottolengo",
+    "Chiesa dei Santi Pietro e Paolo, Gottolengo",
+  ]) {
+    await page.keyboard.press("m");
+    await expect(page.locator("#map-dialog")).toBeVisible();
+    await page.selectOption("#destinations", { label: name });
+    await expect
+      .poll(async () => (await state(page)).routeLength)
+      .toBeGreaterThan(30);
+    await page.locator("#travel").click();
+    await expect(page.locator("#map-dialog")).toBeHidden();
+    await expect.poll(async () => (await state(page)).paused).toBe(false);
+    expect((await state(page)).clearOfBuildings).toBe(true);
+  }
+  const look = (heading: number, pitch: number) =>
+    page.evaluate(
+      ([h, p]) =>
+        (window as unknown as { __gambaraDev: Dev }).__gambaraDev.look(h, p),
+      [heading, pitch],
+    );
+  await expect(page.locator("#toast")).not.toHaveClass(/visible/);
+  await place(page, [2972, 2841], Math.PI / 2);
+  await look(Math.PI / 2, 0.1);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/fiesse-cemetery.png" });
+  await place(page, [2978, 2841], Math.atan2(13.3, 2.4));
+  await hold(page, "w", 4000);
+  expect((await state(page)).position[0]).toBeGreaterThan(2988);
+  expect((await state(page)).clearOfBuildings).toBe(true);
+  await place(page, [2991, 2843.4], 2.12);
+  await look(2.12, 0.1);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/fiesse-cemetery-court.png" });
+  const fronts = await page.evaluate(
+    () => (window as unknown as { __gambaraDev: Dev }).__gambaraDev.fronts,
+  );
+  for (const [name, file] of [
+    ["IN's Mercato di Gottolengo", "ins"],
+    ["Coop di Gottolengo", "coop"],
+  ]) {
+    const f = fronts.find((f) => f.place.name === name)!;
+    expect(f).toBeTruthy();
+    const L = gap(f.a, f.b),
+      out: Point = [(f.b[1] - f.a[1]) / L, -(f.b[0] - f.a[0]) / L];
+    const h = Math.atan2(-out[0], -out[1]);
+    await place(page, [f.p[0] + out[0] * 12, f.p[1] + out[1] * 12], h);
+    await look(h, 0.12);
+    expect((await state(page)).clearOfBuildings).toBe(true);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `test-results/gottolengo-${file}.png` });
+  }
+  for (const [p, h, pitch, file] of [
+    [[-2005, -3902], Math.PI, -0.3, "memorial"],
+    [[-1864, -3858], Math.PI / 2, -0.3, "church"],
+  ] as [Point, number, number, string][]) {
+    await place(page, p, h);
+    await look(h, pitch);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `test-results/gottolengo-${file}.png` });
+  }
+  expect(errors).toEqual([]);
+});
+
 test("Asola shops, fruit displays and Mangeri parking can be visited", async ({
   page,
 }) => {

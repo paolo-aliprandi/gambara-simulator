@@ -1,6 +1,6 @@
 import { PLACES as ASOLA, retouchAsola } from "./asola";
 import { PLACES as FIESSE, retouchFiesse } from "./fiesse";
-import { retouchGottolengo } from "./gottolengo";
+import { PLACES as GOTTOLENGO, retouchGottolengo } from "./gottolengo";
 import type { Point } from "./geo";
 import { withPlaces, type Place } from "./places";
 import { retouch } from "./services";
@@ -92,7 +92,7 @@ export function assemble(
       ...gambara.places,
       ...placesOf(fiesse, "Fiesse", FIESSE),
       ...placesOf(asola, "Asola", ASOLA),
-      ...placesOf(gottolengo, "Gottolengo", []),
+      ...placesOf(gottolengo, "Gottolengo", GOTTOLENGO),
       ...(scenery?.places ?? []),
     ],
     roadside: scenery?.roadside,

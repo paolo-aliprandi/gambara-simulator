@@ -12,7 +12,7 @@ type Stop = {
   heading: number;
   shelter?: boolean;
 };
-/** Bus stops of Gambara, Fiesse and Asola, as on OpenStreetMap. */
+/** Surveyed bus stops, moved out of the carriageway where necessary. */
 export const STOPS: Stop[] = [
   { name: "FARMACIA", p: [575.4, 8], heading: -0.53, shelter: true },
   { name: "FARMACIA", p: [563.4, 24.3], heading: Math.PI },
@@ -36,6 +36,8 @@ export const STOPS: Stop[] = [
   { name: "VIA CARDUCCI PONTE", p: [9007.9, 3847.6], heading: 0.02 },
   { name: "VIALE DELLA VITTORIA", p: [9314.4, 3480.8], heading: 2.96 },
   { name: "VIALE DELLA VITTORIA", p: [9316.8, 3467.2], heading: -0.18 },
+  { name: "GOTTOLENGO CENTRO", p: [-2018.68, -3784.22], heading: 1.47 },
+  { name: "GOTTOLENGO CENTRO", p: [-1998.1, -3819.77], heading: -1.77 },
 ];
 const FRAME = "#3b4246",
   GLASS = "#8fa5ad",

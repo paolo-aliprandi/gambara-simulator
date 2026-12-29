@@ -65,7 +65,11 @@ export function decks(data: WorldData): [Point, Point, number][] {
     [[772.5, -27.4], [798.3, -30.2], 2.6],
   ];
   for (const f of data.features)
-    if (f.id in BRIDGES || FOOTBRIDGES.includes(f.id))
+    if (
+      f.id in BRIDGES ||
+      FOOTBRIDGES.includes(f.id) ||
+      f.id === "fi-cemetery-access"
+    )
       for (const [l, line] of (f.lines ?? []).entries())
         for (let i = 1; i < line.length; i++)
           spans.push([line[i - 1], line[i], f.widths?.[l]?.[i - 1] || 5]);

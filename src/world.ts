@@ -66,6 +66,9 @@ import { FuelPumps } from "./fuel";
 import { addMangeriParking } from "./parking";
 import { addRoadside } from "./roadside";
 import { addRuralSites } from "./scenery";
+import { addGottolengoSchool } from "./gottolengo-school";
+import { addFiesseCemetery } from "./fiesse-cemetery";
+import { addGottolengoLandmarks } from "./gottolengo-landmarks";
 
 const CLOUDS = 16;
 const SECTOR = 320;
@@ -462,7 +465,10 @@ export function createWorld(
   addAsola(layersAt, nav, signs);
   addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);
+  addFiesseCemetery(data, layersAt, nav, signs);
+  addGottolengoLandmarks(data, layersAt, nav, signs);
   const paving = { asphalt: kerbs, marks };
+  addGottolengoSchool(data, layersAt, nav, signs, paving);
   addMangeriParking(layersAt, nav, paving);
   const fuel = new FuelPumps();
   addRailway(layersAt, nav, paving);

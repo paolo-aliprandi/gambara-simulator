@@ -27,6 +27,11 @@ const ASOLA: Point[] = [
   [9317, 3466],
   [10608, 3106],
 ];
+/** Via Roma, continuing beyond the school stops in Gottolengo. */
+const GOTTOLENGO: Point[] = [
+  [-434, -739],
+  [-2250, -4600],
+];
 
 /** One direction of the bus service along the main road. */
 export class Line {
@@ -88,6 +93,8 @@ export function busLines(graph: RoadGraph): Line[] {
     { through: ASOLA, to: "Asola" },
     { through: [...FIESSE].reverse(), to: "Gambara" },
     { through: [...ASOLA].reverse(), to: "Gambara" },
+    { through: GOTTOLENGO, to: "Gottolengo" },
+    { through: [...GOTTOLENGO].reverse(), to: "Gambara" },
   ].flatMap(({ through, to }) => {
     const ids = through
       .slice(1)
