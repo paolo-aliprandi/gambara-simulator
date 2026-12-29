@@ -3,8 +3,6 @@ import { pointInPolygon, type Point } from "./geo";
 import type { V3 } from "./mesh";
 import { WINGS } from "./cemetery";
 import { SEEN } from "./colours";
-import { HANDMADE } from "./gottolengo";
-import { HANDMADE as REMEDELLO } from "./remedello";
 import { hash, type Navigation } from "./navigation";
 import {
   CHURCHYARD,
@@ -15,6 +13,7 @@ import {
   type Stairs,
   raised,
 } from "./terrain";
+import { TOWN_CODE, type TownCode } from "./town-code";
 import type { Cell } from "./textures";
 import type { Feature } from "./types";
 
@@ -473,8 +472,14 @@ const TOMBS: Record<string, Style> = {
   house: { wall: CREAM, as: "annex", brick: false, windows: "none" },
   annex: { wall: CREAM, brick: false, windows: "none" },
 };
+let handmade: Record<string, Style> | undefined;
 export const landmarkStyle = (f: Feature) => {
-  const known = HANDMADE[f.id] ?? REMEDELLO[f.id];
+  // Not sooner: the towns import this module too.
+  handmade ??= Object.assign(
+    {},
+    ...Object.values<TownCode>(TOWN_CODE).map((t) => t.handmade),
+  ) as Record<string, Style>;
+  const known = handmade[f.id];
   if (known) return known;
   if (
     f.id.startsWith("go-") &&

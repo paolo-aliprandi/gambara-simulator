@@ -18,6 +18,8 @@ export type Ditches = {
   streams: { id: string; tags: Record<string, string>; lines: Point[][] }[];
   /** Ditches between fields and roads, which are not surveyed. */
   roadside: Point[][];
+  /** Pieces of road that the survey left without a surface. */
+  gaps?: { surface: string; ring: Point[] }[];
 };
 
 /** Puts these in place of the ditches of the survey. */
@@ -37,5 +39,11 @@ export function addDitches(data: WorldData, ditches: Ditches) {
       tags: { waterway: "roadside" },
       lines: ditches.roadside,
     },
+    ...(ditches.gaps ?? []).map(({ surface, ring }, i) => ({
+      id: `road-gap-${i}`,
+      kind: "surface" as const,
+      tags: { surface },
+      polygons: [[ring]],
+    })),
   );
 }

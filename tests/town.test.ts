@@ -19,6 +19,7 @@ import { WHEEL } from "../src/dairy";
 import { CROSSINGS, paced, railHeight } from "../src/earthworks";
 import { DEPOT_BUSES } from "../src/depot";
 import { assemble } from "../src/towns";
+import { fileOf, TOWN_LIST } from "../src/town-list";
 import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
 import { loadTimetable } from "../src/timetable";
@@ -207,14 +208,10 @@ test("road ribbons join across bends without grass notches or long spikes", () =
 
 const extract = (town: string): WorldData =>
   JSON.parse(readFileSync(`public/data/${town}.json`, "utf8"));
-/** As the game loads it: Gambara, Fiesse, Asola, Gottolengo and Remedello on one map. */
+/** As the game loads it, with all the towns. */
 const gambara = () =>
   assemble(
-    extract("world"),
-    extract("fiesse"),
-    extract("asola"),
-    extract("gottolengo"),
-    extract("remedello"),
+    TOWN_LIST.map((t) => extract(fileOf(t.id))),
     extract("scenery"),
   );
 
@@ -951,7 +948,10 @@ test("Gottolengo is the neighbouring surveyed town, not Solesino", () => {
       (p) => p.name === "Gottolengo" && p.group === "Gottolengo",
     ),
   );
-  assert.equal(data.terrain!.columns, extract("remedello").terrain!.columns);
+  assert.equal(
+    data.terrain!.columns,
+    extract(TOWN_LIST.at(-1)!.id).terrain!.columns,
+  );
   const terrain = data.terrain!;
   const rows = terrain.deltas.length / terrain.columns;
   assert.ok(terrain.origin[0] <= data.bounds[0]);

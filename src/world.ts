@@ -23,8 +23,6 @@ import { addMonuments, RAFFAELE } from "./monuments";
 import { KINDS, START } from "./places";
 import { ARCI_LIMES, SAPLINGS, TALL_LIMES } from "./remodel";
 import { addRoundabouts, roundAt } from "./roundabouts";
-import { addRemedelloSites } from "./remedello-sites";
-import { addRemedelloSquare } from "./remedello-square";
 import { addServices, COMPANY_DOORS, CORNERS, PLATFORM } from "./services";
 import { addMortars } from "./mortars";
 import { inFountain } from "./parks";
@@ -64,18 +62,13 @@ import { Precipitation } from "./precipitation";
 import { chosen, MOON, type Look } from "./sky";
 import * as textures from "./textures";
 import { TOWN_DOORS } from "./town";
+import { TOWN_CODE, type TownCode } from "./town-code";
 import type { Feature, WorldData } from "./types";
 import { FuelPumps } from "./fuel";
-import { addGottolengoCommerce } from "./gottolengo-commerce";
 import { addMangeriParking } from "./parking";
 import { addRoadside } from "./roadside";
 import { addRuralSites } from "./scenery";
-import { addGottolengoSchool } from "./gottolengo-school";
 import { addFiesseCemetery } from "./fiesse-cemetery";
-import { addGottolengoLandmarks } from "./gottolengo-landmarks";
-import { addGottolengoServices } from "./gottolengo-services";
-import { addGottolengoSquare } from "./gottolengo-square";
-import { addGottolengoCemetery } from "./gottolengo-cemetery";
 
 const CLOUDS = 16;
 const SECTOR = 320;
@@ -474,17 +467,11 @@ export function createWorld(
   addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);
   addFiesseCemetery(data, layersAt, nav, signs);
-  addGottolengoLandmarks(data, layersAt, nav, signs);
-  addGottolengoCemetery(data, layersAt, nav, signs);
   const paving = { asphalt: kerbs, marks };
-  addGottolengoSchool(data, layersAt, nav, signs, paving);
-  addGottolengoSquare(data, layersAt, nav, signs, paving);
-  addGottolengoServices(data, layersAt, nav, signs);
-  addRemedelloSquare(data, layersAt, nav, signs, paving);
-  addRemedelloSites(data, layersAt, nav, signs);
   addMangeriParking(layersAt, nav, paving);
   const fuel = new FuelPumps();
-  addGottolengoCommerce(data, layersAt, nav, signs, paving, fronts, fuel);
+  for (const town of Object.values<TownCode>(TOWN_CODE))
+    town.add?.({ data, at: layersAt, nav, signs, paving, fuel, fronts });
   addRailway(layersAt, nav, paving);
   addAsolaWorks({ data, at: layersAt, nav, signs, paving, fuel });
   addRoundabouts(data.features, layersAt, nav, paving);
@@ -1452,6 +1439,7 @@ export function createWorld(
     treeCount,
     fuel,
     fronts,
+    signs: { used: signs.used, room: signs.room, dropped: signs.dropped },
     roadside,
     posts: fronts.filter((f) => f.place.type === "post"),
     setSky,

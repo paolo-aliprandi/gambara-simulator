@@ -103,6 +103,12 @@ export class Signs {
   private ctx: CanvasRenderingContext2D;
   readonly mesh = new MeshBuilder();
   private count = 0;
+  /** Lettering that found no room. */
+  readonly dropped: string[] = [];
+  readonly room = COLUMNS * ROWS;
+  get used() {
+    return this.count;
+  }
   private labels = new Map<string, { index: number; pixels: number }>();
   constructor() {
     this.canvas.width = COLUMNS * CELL[0];
@@ -126,7 +132,10 @@ export class Signs {
     const key = JSON.stringify([text, background, ink]);
     let label = this.labels.get(key);
     if (!label) {
-      if (this.count >= COLUMNS * ROWS) return;
+      if (this.count >= this.room) {
+        this.dropped.push(text);
+        return;
+      }
       const x = (this.count % COLUMNS) * CELL[0],
         row = Math.floor(this.count / COLUMNS) * CELL[1];
       const light = new THREE.Color(background).getHSL({ h: 0, s: 0, l: 0 }).l;

@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 
 SIZE, STEP = 1000, 10
 town, out, *views = sys.argv[1:]
-features = json.load(open(f"public/data/{town}.json"))["features"]
+features = json.load(open(f"public/data/{'world' if town == 'gambara' else town}.json"))["features"]
 
 
 def crop(x, z, half):

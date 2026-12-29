@@ -8,6 +8,7 @@ import {
   nearestOnLine,
   signedArea,
 } from "../src/geo.ts";
+import { fileOf, TOWN_LIST } from "../src/town-list.ts";
 import { regional } from "./regional.mjs";
 import { joinRoads } from "./join-roads.ts";
 
@@ -15,72 +16,25 @@ const target = new URL("../public/data/", import.meta.url);
 await mkdir(target, { recursive: true });
 const readData = async (name) =>
   JSON.parse(await readFile(new URL(name, target), "utf8"));
-const TOWNS = {
-  gambara: {
-    relation: 44490,
-    bbox: [10.2618, 45.224, 10.3621, 45.2879],
-    folder: "dbgt",
-    suffix: "",
-    output: "world.json",
-  },
-  // Its ids start with "fi-", so that those of Gambara never change.
-  fiesse: {
-    relation: 44469,
-    bbox: [10.3033, 45.2032, 10.3631, 45.2523],
-    folder: "dbgt-fiesse",
-    suffix: "-fiesse",
-    output: "fiesse.json",
-    prefix: "fi-",
-    neighbours: ["world.json"],
-  },
-  // Too large for one request, and for the original to be published.
-  asola: {
-    relation: 44416,
-    bbox: [10.3547, 45.169, 10.5053, 45.2741],
-    folder: "dbgt-asola",
-    suffix: "-asola",
-    output: "asola.json",
-    prefix: "as-",
-    neighbours: ["world.json", "fiesse.json"],
-    parts: 2,
-    slack: { wild: 0.6, field: 0.6, green: 0.4, wood: 0.6, yard: 0.15 },
-  },
-
-  // Gottolengo extends the playable area to the northwest.
-  gottolengo: {
-    relation: 44634,
-    bbox: [10.2372, 45.2651, 10.3096, 45.3532],
-    folder: "dbgt-gottolengo",
-    suffix: "-gottolengo",
-    output: "gottolengo.json",
-    prefix: "go-",
-    neighbours: ["world.json", "fiesse.json", "asola.json"],
-    originals: new URL("../data/", import.meta.url),
-  },
-  // Sopra and Sotto are one municipality, north of Fiesse and west of Asola.
-  remedello: {
-    relation: 44550,
-    bbox: [10.3355, 45.2393, 10.399, 45.303],
-    folder: "dbgt-remedello",
-    suffix: "-remedello",
-    output: "remedello.json",
-    prefix: "re-",
-    neighbours: ["world.json", "fiesse.json", "asola.json", "gottolengo.json"],
-    originals: new URL("../data/", import.meta.url),
-  },
-};
-const town = TOWNS[process.argv[2] ?? "gambara"];
-if (!town) throw new Error(`Choose one of: ${Object.keys(TOWNS).join(", ")}`);
-if (town.neighbours) {
+const id = process.argv[2] ?? "gambara";
+const place = TOWN_LIST.findIndex((t) => t.id === id);
+if (place < 0)
+  throw new Error(`Choose one of: ${TOWN_LIST.map((t) => t.id).join(", ")}`);
+const suffix = place ? `-${id}` : "";
+const town = { ...TOWN_LIST[place], folder: `dbgt${suffix}` };
+if (place) {
   // The last one was joined to those before it.
-  const towns = await Promise.all(town.neighbours.map(readData));
+  const towns = await Promise.all(
+    TOWN_LIST.slice(0, place).map((t) => readData(`${fileOf(t.id)}.json`)),
+  );
   town.neighbour = {
     ...towns.at(-1),
     features: towns.flatMap((t) => t.features),
   };
 }
-const originals = town.originals ?? target;
-const { relation, suffix } = town;
+// Those of the first two towns are published too.
+const originals = place < 2 ? target : new URL("../data/", import.meta.url);
+const { relation } = town;
 const boundaryUrl = `https://www.openstreetmap.org/api/0.6/relation/${relation}/full.json`;
 const mapUrls = Array.from({ length: town.parts ?? 1 }, (_, i) => {
   const [west, south, east, north] = town.bbox;
@@ -124,10 +78,7 @@ if (
   !["Polygon", "MultiPolygon"].includes(boundaryFeature.geometry.type)
 )
   throw new Error("Missing municipal polygon");
-if (
-  boundaryFeature.properties?.name?.toLowerCase() !==
-  (process.argv[2] ?? "gambara")
-)
+if (boundaryFeature.properties?.name?.toLowerCase() !== town.name.toLowerCase())
   throw new Error("Municipal boundary does not match the requested town");
 const raw = await acquire(`map${suffix}.osm.json`, mapUrls);
 const acquiredAt = (
@@ -289,7 +240,7 @@ const world = {
     ),
   },
 };
-await writeFile(new URL(town.output, target), JSON.stringify(world));
+await writeFile(new URL(`${fileOf(id)}.json`, target), JSON.stringify(world));
 console.log(
   JSON.stringify(
     {

@@ -18,6 +18,7 @@ import { angleDelta, bodyPoints, direction, drive } from "./driving";
 import { Damage, Effects } from "./damage";
 import { addDitches, SHALLOW } from "./ditches";
 import { assemble, GROUPS } from "./towns";
+import { fileOf, TOWN_LIST } from "./town-list";
 import { fly, Helicopter } from "./helicopter";
 import { CANNON_HEADING, Shots } from "./cannon";
 import { createMarket, SQUARE } from "./market";
@@ -132,26 +133,21 @@ type Delivery = { reward: number; bonus: number; timeLeft: number };
 type Goal = Place & { delivery: Delivery | null };
 
 async function boot() {
-  const [gambara, fiesse, asola, gottolengo, remedello, scenery, ditches] =
-    await Promise.all(
-      [
-        "world",
-        "fiesse",
-        "asola",
-        "gottolengo",
-        "remedello",
-        "scenery",
-        "ditches",
-      ].map(async (name) => {
+  const extracts = await Promise.all(
+    [...TOWN_LIST.map((t) => fileOf(t.id)), "scenery", "ditches"].map(
+      async (name) => {
         const response = await fetch(
           `${import.meta.env.BASE_URL}data/${name}.json`,
         );
         if (!response.ok)
           throw new Error("Dati OSM non disponibili. Esegui npm run data.");
         return response.json();
-      }),
-    );
-  const data = assemble(gambara, fiesse, asola, gottolengo, remedello, scenery);
+      },
+    ),
+  );
+  const ditches = extracts.pop(),
+    scenery = extracts.pop();
+  const data = assemble(extracts, scenery);
   addDitches(data, ditches);
   loadTerrain(data.terrain);
   loadPavements(data.features);
@@ -1347,7 +1343,11 @@ async function boot() {
   const { counts, fetchedAt } = data.metadata;
   const fetched = new Date(fetchedAt).toLocaleDateString("it-IT");
   element("data-info").textContent =
-    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json, e per Fiesse in data/fiesse.json, data/map-fiesse.osm.json e data/boundary-fiesse.osm.json; per Asola in data/asola.json, per Gottolengo in data/gottolengo.json e per Remedello in data/remedello.json.`;
+    `${data.areaKm2.toFixed(1)} km², ${counts.building} edifici, ${counts.road} elementi stradali, estratti il ${fetched}. I dati derivati e gli originali OpenStreetMap (ODbL) sono in data/world.json, data/map.osm.json e data/boundary.osm.json, e per Fiesse in data/fiesse.json, data/map-fiesse.osm.json e data/boundary-fiesse.osm.json; per gli altri paesi in ${TOWN_LIST.slice(
+      2,
+    )
+      .map((t) => `data/${t.id}.json`)
+      .join(", ")}.`;
 
   // Full map
   const mapCanvas = element<HTMLCanvasElement>("map");
@@ -2322,6 +2322,7 @@ async function boot() {
         offices,
         fuel: world.fuel,
         fronts: world.fronts,
+        signs: world.signs,
         roadside: world.roadside,
         place(p: Point, h: number) {
           if (car)

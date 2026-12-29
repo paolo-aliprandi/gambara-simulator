@@ -490,28 +490,42 @@ export function retouchRailway(asola: WorldData) {
   });
 }
 
-/** Trees and canals of a town leave room for the rails. */
+/** Nothing solid closer to the middle of the rails than this. */
+const GAUGE = 2;
+/** Trees, canals, fences and buildings of a town leave room for the rails. */
 export function clearTracks(town: WorldData) {
+  const lines = [TRACK, ...SIDINGS];
   const off = (p: Point) =>
     beyond(p)
       ? Infinity
-      : Math.min(
-          ...[TRACK, ...SIDINGS].map((line) => nearestOnLine(p, line).distance),
-        );
+      : Math.min(...lines.map((line) => nearestOnLine(p, line).distance));
+  const cut = (line: Point[], step: number, room: number) => {
+    if (!line.some((p) => !beyond(p))) return [line];
+    const points = paced(line, step).map(({ p }) => p);
+    if (!points.some((p) => off(p) <= room)) return [line];
+    const pieces: Point[][] = [[]];
+    for (const p of points)
+      if (off(p) > room) pieces[pieces.length - 1].push(p);
+      else pieces.push([]);
+    return pieces.filter((piece) => piece.length > 1);
+  };
   town.trees = town.trees.filter((p) => off(p) > 4.5);
   for (const f of town.features)
     // Canals pass under the rails in a pipe.
-    if (f.kind === "waterway")
-      f.lines = f.lines!.flatMap((line) => {
-        if (!line.some((p) => !beyond(p))) return [line];
-        const pieces: Point[][] = [[]];
-        let cut = false;
-        for (const { p } of paced(line, 2))
-          if (off(p) > 5) pieces[pieces.length - 1].push(p);
-          else {
-            cut = true;
-            pieces.push([]);
-          }
-        return cut ? pieces.filter((piece) => piece.length > 1) : [line];
-      });
+    if (f.kind === "waterway") f.lines = f.lines!.flatMap((l) => cut(l, 2, 5));
+    else if (f.kind === "wall")
+      f.lines = f.lines!.flatMap((l) => cut(l, 0.5, GAUGE));
+    else if (f.kind === "building")
+      for (const polygon of f.polygons!)
+        polygon[0] = polygon[0].map((p) => {
+          if (off(p) >= GAUGE) return p;
+          const { point, distance } = lines
+            .map((line) => nearestOnLine(p, line))
+            .reduce((a, b) => (b.distance < a.distance ? b : a));
+          const by = GAUGE / (distance || 1);
+          return [
+            point[0] + (p[0] - point[0]) * by,
+            point[1] + (p[1] - point[1]) * by,
+          ];
+        });
 }

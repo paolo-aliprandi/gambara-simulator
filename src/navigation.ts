@@ -34,7 +34,7 @@ const near = ([x, z]: Point, box: Box, pad = 0) =>
 /** Half thickness of garden walls and fences. */
 const WALL = 0.13;
 
-const PAVED = new Set([
+export const PAVED = new Set([
   "asphalt",
   "junction",
   "parking",

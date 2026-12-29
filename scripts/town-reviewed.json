@@ -1,0 +1,12 @@
+{
+  "remedello": {
+    "missing:node/5811804891": "A bank without a name on OpenStreetMap: not invented.",
+    "tall:re-v1260": "The large school: its shadow on the orthophoto fits the height."
+  },
+  "fiesse": {
+    "place:Cippo della famiglia Denti": "Reached by road, but without GPS: OSM splits that road along the border with Asola."
+  },
+  "gambara": {
+    "grass:way/236191881@-727,989": "The end of the traffic island before the roundabout."
+  }
+}

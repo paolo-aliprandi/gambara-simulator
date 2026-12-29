@@ -1,25 +1,19 @@
-import { PLACES as ASOLA, retouchAsola } from "./asola";
-import { PLACES as FIESSE, retouchFiesse } from "./fiesse";
-import { PLACES as GOTTOLENGO, retouchGottolengo } from "./gottolengo";
-import { PLACES as REMEDELLO, retouchRemedello } from "./remedello";
 import type { Point } from "./geo";
 import { withPlaces, type Place } from "./places";
 import { retouch } from "./services";
+import { TOWN_CODE } from "./town-code";
+import { TOWN_LIST, type TownEntry } from "./town-list";
 import type { WorldData } from "./types";
 
-type Listed = [name: string, x: number, z: number, type: string];
 /** Places are listed by town, apart from those of Gambara. */
-export const GROUPS = {
-  Fiesse: "Fiesse e Cadimarco",
-  Asola: "Asola",
-  Gottolengo: "Gottolengo",
-  Remedello: "Remedello Sopra e Sotto",
-};
+export const GROUPS: Record<string, string> = Object.fromEntries(
+  TOWN_LIST.slice(1).map((t: TownEntry) => [t.name, t.title ?? t.name]),
+);
 
 function placesOf(
   town: WorldData,
-  name: keyof typeof GROUPS,
-  listed: Listed[],
+  name: string,
+  listed: [name: string, x: number, z: number, type: string][],
 ) {
   const known = new Set(listed.map(([place]) => place));
   return [
@@ -41,11 +35,7 @@ function placesOf(
  * imported with the border and the ground of those before it.
  */
 export function assemble(
-  gambara: WorldData,
-  fiesse: WorldData,
-  asola: WorldData,
-  gottolengo: WorldData,
-  remedello: WorldData,
+  towns: WorldData[],
   scenery?: Pick<
     WorldData,
     | "boundary"
@@ -58,13 +48,19 @@ export function assemble(
     | "roadside"
   >,
 ): WorldData {
+  if (towns.length !== TOWN_LIST.length)
+    throw new Error("Not the towns of town-list.ts");
+  const [gambara, ...neighbours] = towns;
+  const last = towns[towns.length - 1];
   gambara.places = withPlaces(gambara.places);
   retouch(gambara);
-  retouchFiesse(fiesse);
-  retouchAsola(asola);
-  retouchGottolengo(gottolengo);
-  retouchRemedello(remedello);
-  const towns = [gambara, fiesse, asola, gottolengo, remedello];
+  const listed = neighbours.flatMap((town, i) => {
+    const { id, name } = TOWN_LIST[i + 1];
+    if (id === "gambara") return [];
+    const code = TOWN_CODE[id];
+    code.retouch(town);
+    return placesOf(town, name, code.places);
+  });
   const all = <K extends "features" | "trees" | "lamps" | "pylons">(key: K) =>
     [...towns, ...(scenery ? [scenery] : [])].flatMap(
       (t) => t[key] as unknown[],
@@ -76,31 +72,23 @@ export function assemble(
   for (const f of scenery?.features ?? [])
     counts[f.kind] = (counts[f.kind] ?? 0) + 1;
   return {
-    boundary: scenery?.boundary ?? remedello.boundary,
+    boundary: scenery?.boundary ?? last.boundary,
     homes: [
-      { name: "Gambara", boundary: gambara.boundary },
-      { name: "Fiesse", boundary: fiesse.boundary },
-      { name: "Asola", boundary: asola.boundary },
-      { name: "Gottolengo", boundary: gottolengo.boundary },
-      { name: "Remedello", boundary: remedello.boundary },
+      ...towns.map(({ boundary }, i) => ({
+        name: TOWN_LIST[i].name as string,
+        boundary,
+      })),
       ...(scenery ? [{ name: "Casalmoro", boundary: scenery.boundary }] : []),
     ],
-    bounds: remedello.bounds,
+    bounds: last.bounds,
     areaKm2:
       towns.reduce((sum, t) => sum + t.areaKm2, 0) + (scenery?.areaKm2 ?? 0),
-    terrain: remedello.terrain,
+    terrain: last.terrain,
     features: all("features"),
     trees: all("trees"),
     lamps: all("lamps"),
     pylons: all("pylons"),
-    places: [
-      ...gambara.places,
-      ...placesOf(fiesse, "Fiesse", FIESSE),
-      ...placesOf(asola, "Asola", ASOLA),
-      ...placesOf(gottolengo, "Gottolengo", GOTTOLENGO),
-      ...placesOf(remedello, "Remedello", REMEDELLO),
-      ...(scenery?.places ?? []),
-    ],
+    places: [...gambara.places, ...listed, ...(scenery?.places ?? [])],
     roadside: scenery?.roadside,
     metadata: { ...gambara.metadata, counts },
   };

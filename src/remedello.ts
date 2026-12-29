@@ -27,7 +27,11 @@ export const PLACES: [string, number, number, string][] = [
   ["Stazione di Remedello Sotto", 7422.5, -243.5, "monument"],
   ["Torre Civica di Remedello Sotto", 6913.5, -573, "monument"],
   ["Chiesa dei Morti del Gandino", 7421.5, -3024.8, "place_of_worship"],
-  ["Poste Italiane di Remedello", 6135, -2639.5, "post"],
+  ["Poste Italiane di Remedello", 6135, -2630.5, "post"],
+  ["Teatro di Remedello", 6234, -2813, "theatre"],
+  ["Cimitero di Remedello", 6688, -3054, "cemetery"],
+  ["Biblioteca di Remedello Sotto", 7119, -565, "library"],
+  ["Scuola dell'infanzia di Remedello Sotto", 7112, -526, "school"],
 ];
 const bare = (wall: string, more: Partial<Style> = {}): Style => ({
   wall,
@@ -74,6 +78,7 @@ const HEIGHTS: Record<string, string> = {
   "re-v571": "13",
   "re-v665": "7.4",
   "re-v1568": "8.6",
+  "re-v1620": "8.8",
 };
 /** Pebbles in front of the museum, up to the street. */
 export const FORECOURT: Point[] = [

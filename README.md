@@ -57,7 +57,15 @@ Piazza XX Settembre (Teatro Zanardelli, municipio, portici, filiale UBI), il dis
 
 Remedello (`remedello.json`, relazione OSM `44550`) comprende Sopra e Sotto. A mano ci sono municipio, Piazza Bonsignori, Museo Civico con il campanile e il Monumento ai Caduti (`src/remedello-square.ts`), le due stazioni, San Lorenzo, San Donato, la chiesa dei Morti del Gandino e la torre civica con i portici (`src/remedello-sites.ts`). Forme e colori seguono fotografie e ortofoto; i lati non fotografati, la statua della Vittoria e i dettagli minori sono stimati. La ferrovia arriva da Asola: i treni fermano a Remedello Sotto e Sopra e, quando sono quelli dell'orario, aspettano l'ora di partenza programmata.
 
-Come si aggiunge un paese, passo per passo, è scritto in [`.github/skills/add-town/SKILL.md`](.github/skills/add-town/SKILL.md).
+Per aggiungere un paese confinante:
+
+```sh
+npm run town:new -- 44637      # relazione OSM del comune: lo scarica e lo mette sulla mappa
+npm run town:check -- isorella # cosa resta da sistemare: strade, binari, nomi, luoghi mancanti
+npm run test:speed             # limiti di velocità e memoria, su telefono e computer
+```
+
+L'elenco dei paesi è in `src/town-list.ts`. Come renderlo riconoscibile, passo per passo, è scritto in [`.github/skills/add-town/SKILL.md`](.github/skills/add-town/SKILL.md).
 
 La Scuola Media Don Luigi Sturzo, in Via Roma, mantiene sagome e altezze rilevate: facciate chiare, tre piani del corpo principale, finestre con avvolgibili e tetti in coppi sono una ricostruzione semplificata dalla [pagina ufficiale della scuola](https://www.icgottolengo.edu.it/pagine/scuola-secondaria-di-primo-grado-di-gottolengo). Il piazzale vicino e la fascia di parcheggio hanno stalli e attraversamenti, senza chiudere accessi o corsie (`src/gottolengo-school.ts`). Le due fermate OSM “Gottolengo - centro” sono riposizionate sul margine libero della strada e servite nei due sensi dal bus del gioco: arrivi e collegamento con Gambara sono simulati, non orari reali del trasporto pubblico.
 

@@ -11,6 +11,7 @@ import {
 import { RoadGraph, pathLength } from "../src/roads.ts";
 import { regional } from "./regional.mjs";
 import { joinRoads } from "./join-roads.ts";
+import { fileOf, TOWN_LIST } from "../src/town-list.ts";
 import { roundabouts } from "../src/roundabouts.ts";
 
 const load = async (path) =>
@@ -23,7 +24,9 @@ const cached = async (suffix) => {
     return load(`../data/map${suffix}.osm.json`);
   }
 };
-const previous = await load("../public/data/remedello.json");
+const previous = await load(
+  `../public/data/${fileOf(TOWN_LIST.at(-1).id)}.json`,
+);
 const asola = await load("../public/data/asola.json");
 const raw = await cached("-asola");
 const roads = osmtogeojson(raw, { flatProperties: true }).features.flatMap(
@@ -124,7 +127,8 @@ towerFeature.tags = {
 };
 const boundary = clipping.union(previous.boundary, extension);
 const roadside = new Map();
-for (const suffix of ["", "-fiesse", "-asola", "-gottolengo", "-remedello"]) {
+for (const { id } of TOWN_LIST) {
+  const suffix = id === "gambara" ? "" : `-${id}`;
   const map = suffix === "-asola" ? raw : await cached(suffix);
   for (const e of map.elements) {
     if (e.type !== "node" || !e.tags) continue;
