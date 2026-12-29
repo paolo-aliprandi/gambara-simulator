@@ -313,6 +313,32 @@ test("Gottolengo school, forecourt and operating bus stops can be visited", asyn
   expect(errors).toEqual([]);
 });
 
+test("Gottolengo cemetery can be reached from the map and entered from its actual public gate", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await page.keyboard.press("m");
+  await page.selectOption("#destinations", { label: "Cimitero di Gottolengo" });
+  await expect
+    .poll(async () => (await state(page)).routeLength)
+    .toBeGreaterThan(1000);
+  await page.locator("#travel").click();
+  await expect(page.locator("#map-dialog")).toBeHidden();
+  await expect.poll(async () => (await state(page)).paused).toBe(false);
+  expect(gap((await state(page)).position, [-1795, -3013.1])).toBeLessThan(2);
+  expect((await state(page)).clearOfBuildings).toBe(true);
+  await page.evaluate(() =>
+    (window as unknown as { __gambaraDev: Dev }).__gambaraDev.look(1.394, 0.05),
+  );
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/gottolengo-cemetery-gate.png" });
+  await hold(page, "w", 4500);
+  expect((await state(page)).position[0]).toBeGreaterThan(-1785);
+  expect((await state(page)).clearOfBuildings).toBe(true);
+  await page.screenshot({ path: "test-results/gottolengo-cemetery-court.png" });
+  expect(errors).toEqual([]);
+});
+
 test("Fiesse cemetery and Gottolengo supermarkets, memorial and parish can be visited", async ({
   page,
 }) => {

@@ -1,5 +1,6 @@
 import type { WorldData } from "./types";
 import { pointInPolygon, type Point } from "./geo";
+import { retouchGottolengoCemetery } from "./gottolengo-cemetery";
 
 const NAMES: Record<string, string> = {
   "Cassa Padana": "Cassa Padana di Gottolengo",
@@ -14,6 +15,7 @@ export const PLACES: [string, number, number, string][] = [
   ["Fermata bus Gottolengo Centro", -2018.68, -3784.22, "monument"],
   ["IN's Mercato di Gottolengo", -1814, -3118, "supermarket"],
   ["Coop di Gottolengo", -2239, -4180, "supermarket"],
+  ["Cimitero di Gottolengo", -1795, -3013.1, "monument"],
   ["Monumento ai Caduti di Gottolengo", -2006, -3906, "monument"],
   [
     "Chiesa dei Santi Pietro e Paolo, Gottolengo",
@@ -57,6 +59,7 @@ const TYPES: Record<string, string> = {
 
 /** Keep the surveyed places distinct and use the game's service types. */
 export function retouchGottolengo(town: WorldData) {
+  retouchGottolengoCemetery(town);
   if (!town.features.some((f) => f.id === "go-ins-store")) {
     town.features.push(
       {

@@ -39,6 +39,7 @@ import { addSchools } from "../src/schools";
 import { addGottolengoSchool, SCHOOL_BAYS } from "../src/gottolengo-school";
 import { SCHOOL_BLOCKS } from "../src/gottolengo";
 import { addFiesseCemetery } from "../src/fiesse-cemetery";
+import { addGottolengoCemetery } from "../src/gottolengo-cemetery";
 import { addGottolengoLandmarks } from "../src/gottolengo-landmarks";
 import { Site } from "../src/site";
 import type { At } from "../src/street";
@@ -200,6 +201,93 @@ const gambara = () =>
     extract("gottolengo"),
     extract("scenery"),
   );
+
+test("Gottolengo has its own populated cemetery, open gate and clear chapel approach", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    before = new Navigation(data);
+  const destination = data.places.filter(
+    (p) => p.name === "Cimitero di Gottolengo",
+  );
+  assert.equal(destination.length, 1);
+  assert.equal(destination[0].group, "Gottolengo");
+  assert.ok(nav.isFree(destination[0].point, 0.5));
+  assert.equal(
+    data.places.find((p) => p.name === "Cimitero di Fiesse")!.group,
+    "Fiesse e Cadimarco",
+  );
+  for (const id of ["go-v185", "go-v854", "go-v2106"]) {
+    const f = data.features.find((f) => f.id === id)!;
+    assert.deepEqual(
+      f.polygons,
+      extract("gottolengo").features.find((f) => f.id === id)!.polygons,
+      "keep the actual cemetery's surveyed buildings",
+    );
+    assert.equal(landmarkStyle(f)?.windows, "none");
+  }
+  const mesh = new MeshBuilder(),
+    layers = new Proxy({} as Layers, { get: () => mesh });
+  const labels: string[] = [];
+  let graves = 0;
+  const obstacle = nav.addObstacle.bind(nav);
+  nav.addObstacle = (p, r) => {
+    if (r === 0.55) {
+      graves++;
+      assert.ok(
+        Math.hypot(p[0] + 1750, p[1] + 3010) < 120,
+        "graves are in Gottolengo, not Fiesse",
+      );
+      assert.ok(
+        before.isFree(p, r),
+        `no grave inside a surveyed chapel at ${p}`,
+      );
+    }
+    obstacle(p, r);
+  };
+  addGottolengoCemetery(
+    data,
+    (p, lift = elevation(p)) => {
+      mesh.lift = lift;
+      return layers;
+    },
+    nav,
+    { add: (s: string) => labels.push(s) } as never,
+  );
+  assert.ok(labels.includes("CIMITERO DI GOTTOLENGO"));
+  assert.ok(
+    graves > 80,
+    "the real burial courts are populated, not just marked on the map",
+  );
+  let p = destination[0].point;
+  for (const q of [
+    [-1781, -3011.3],
+    [-1759, -3010.5],
+    [-1734, -3008],
+  ] as Point[]) {
+    p = nav.move(p, q[0] - p[0], q[1] - p[1], 0.35);
+    assert.ok(
+      Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.1,
+      `walk from the public entrance to ${q}, reached ${p}`,
+    );
+  }
+  const model = new Mesh(mesh.build());
+  const gate = new Raycaster(
+    new Vector3(-1790, elevation([-1785.565, -3011.415]) + 1.65, -3011.6),
+    new Vector3(1, 0, 0.042).normalize(),
+    0,
+    8,
+  ).intersectObject(model);
+  assert.equal(gate.length, 0, "the gate is physically open at walking height");
+  const dome = new Raycaster(
+    new Vector3(-1740, elevation([-1724.605, -3007.205]) + 12, -3007.205),
+    new Vector3(1, 0, 0),
+    0,
+    30,
+  ).intersectObject(model);
+  assert.ok(dome.length, "the surveyed central rotunda has a visible dome");
+  model.geometry.dispose();
+});
 
 test("Fiesse cemetery has an open entrance, burial fields and walkable court", () => {
   const data = gambara();

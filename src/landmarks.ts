@@ -489,33 +489,42 @@ export const landmarkStyle = (f: Feature) =>
             as: "industrial",
             windows: "none" as const,
           }
-        : f.tags.cemetery === "fiesse"
+        : f.tags.cemetery === "gottolengo"
           ? {
-              wall: "#e6dfcf",
-              roof: f.id === "fi-v408" ? "#a9765d" : "#b5b2a8",
-              as: "annex",
+              wall: "#e5dfcc",
+              roof: "#b9b9af",
               brick: false,
+              flat: true,
+              as: "annex",
               windows: "none" as const,
-              flat: f.id !== "fi-v408",
-              skip: f.id === "fi-v1608",
             }
-          : f.tags.school === "gottolengo"
-            ? { wall: "#eddda9", roof: "#a6654f", windows: "none" as const }
-            : f.tags.name === "Torre Mangeri" || f.id === "v3657"
-              ? { wall: "#b88b6d", skip: true }
-              : (STYLES.find(([p]) =>
-                  f.polygons?.some((polygon) => pointInPolygon(p, polygon)),
-                )?.[1] ??
-                (f.tags.cemetery === "asola"
-                  ? {
-                      ...TOMBS.house,
-                      wall: "#cfcabd",
-                      // The gate carries its own roof.
-                      flat: f.id.startsWith("as-gate"),
-                    }
-                  : f.tags.cemetery
-                    ? TOMBS[f.tags.building]
-                    : undefined));
+          : f.tags.cemetery === "fiesse"
+            ? {
+                wall: "#e6dfcf",
+                roof: f.id === "fi-v408" ? "#a9765d" : "#b5b2a8",
+                as: "annex",
+                brick: false,
+                windows: "none" as const,
+                flat: f.id !== "fi-v408",
+                skip: f.id === "fi-v1608",
+              }
+            : f.tags.school === "gottolengo"
+              ? { wall: "#eddda9", roof: "#a6654f", windows: "none" as const }
+              : f.tags.name === "Torre Mangeri" || f.id === "v3657"
+                ? { wall: "#b88b6d", skip: true }
+                : (STYLES.find(([p]) =>
+                    f.polygons?.some((polygon) => pointInPolygon(p, polygon)),
+                  )?.[1] ??
+                  (f.tags.cemetery === "asola"
+                    ? {
+                        ...TOMBS.house,
+                        wall: "#cfcabd",
+                        // The gate carries its own roof.
+                        flat: f.id.startsWith("as-gate"),
+                      }
+                    : f.tags.cemetery
+                      ? TOMBS[f.tags.building]
+                      : undefined));
 
 export function gable(
   w: Wall,
