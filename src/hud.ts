@@ -12,6 +12,8 @@ type Flight = {
   roll: number;
   pitch: number;
   fuel: Fuel;
+  /** Longer tapes, for a jet. */
+  fast?: boolean;
 };
 
 const at = (degrees: number, r: number): [number, number] => {
@@ -61,8 +63,8 @@ function dial(top: number, tank: boolean): string {
 }
 
 /** Pixels for each km/h and each metre on the two tapes. */
-const KNOT = 1.3,
-  METRE = 1.7;
+const SLOW = { knot: 1.3, metre: 1.7, step: 10, speeds: 200, heights: 170 },
+  FAST = { knot: 0.36, metre: 0.36, step: 50, speeds: 1100, heights: 700 };
 function tape(
   x: number,
   top: number,
@@ -80,7 +82,7 @@ function tape(
   return marks;
 }
 /** Artificial horizon between the tapes of speed and height. */
-function cockpit(): string {
+function cockpit({ knot, metre, step, speeds, heights }: typeof SLOW): string {
   return `<svg viewBox="0 0 260 176">
     <defs>
       <clipPath id="glass"><rect x="6" y="6" width="248" height="128" rx="12"/></clipPath>
@@ -94,8 +96,8 @@ function cockpit(): string {
         <path class="major" d="M112 50h36M118 30h24M112 90h36M118 110h24"/>
       </g>
       <path class="glass" d="M6 6h46v128H6zM208 6h46v128h-46z"/>
-      <g data-part="knots">${tape(52, 200, 10, KNOT, -1)}</g>
-      <g data-part="metres">${tape(208, 170, 10, METRE, 1)}</g>
+      <g data-part="knots">${tape(52, speeds, step, knot, -1)}</g>
+      <g data-part="metres">${tape(208, heights, step, metre, 1)}</g>
     </g>
     <path fill="#161d19" d="M6 24V18a12 12 0 0 1 12-12h34v18zM254 24V18a12 12 0 0 0-12-12h-34v18z"/>
     <path class="wings" d="M88 70h26l8 8M172 70h-26l-8 8M130 68v4"/>
@@ -180,8 +182,9 @@ export class Dashboard {
     if (fuel) this.fill(fuel, fresh);
     this.name(speed, fuel);
   }
-  fly({ speed, height, roll, pitch, fuel }: Flight) {
-    const fresh = this.build("cockpit", cockpit);
+  fly({ speed, height, roll, pitch, fuel, fast }: Flight) {
+    const scale = fast ? FAST : SLOW;
+    const fresh = this.build(fast ? "jet" : "cockpit", () => cockpit(scale));
     this.put(
       "horizon",
       "transform",
@@ -190,12 +193,12 @@ export class Dashboard {
     this.put(
       "knots",
       "transform",
-      `translate(0 ${(70 + speed * KNOT).toFixed(1)})`,
+      `translate(0 ${(70 + speed * scale.knot).toFixed(1)})`,
     );
     this.put(
       "metres",
       "transform",
-      `translate(0 ${(70 + height * METRE).toFixed(1)})`,
+      `translate(0 ${(70 + height * scale.metre).toFixed(1)})`,
     );
     this.put("speed", "text", `${Math.round(speed)}`);
     this.put("height", "text", `${Math.round(Math.max(0, height))}`);

@@ -19,6 +19,7 @@ import { WHEEL } from "../src/dairy";
 import { CROSSINGS, paced, railHeight } from "../src/earthworks";
 import { DEPOT_BUSES } from "../src/depot";
 import { assemble } from "../src/towns";
+import { unpack } from "../src/pack";
 import { fileOf, TOWN_LIST } from "../src/town-list";
 import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
@@ -211,7 +212,7 @@ test("road ribbons join across bends without grass notches or long spikes", () =
 });
 
 const extract = (town: string): WorldData =>
-  JSON.parse(readFileSync(`public/data/${town}.json`, "utf8"));
+  unpack(JSON.parse(readFileSync(`public/data/${town}.json`, "utf8")));
 /** As the game loads it, with all the towns. */
 const gambara = () =>
   assemble(
@@ -1016,9 +1017,7 @@ test("start, monuments, shops and colours sit on the surveyed town", () => {
 });
 
 test("the square is level, the steps climb and the moat keeps people out", () => {
-  const data = JSON.parse(
-    readFileSync("public/data/world.json", "utf8"),
-  ) as WorldData;
+  const data = extract("world");
   loadTerrain(data.terrain);
   const nav = new Navigation(data);
   // Piazza Venticinque Aprile, across and along.
@@ -1078,7 +1077,7 @@ test("roundabouts, supermarkets and the memorial square match the town", () => {
   loadTerrain(data.terrain);
   const nav = new Navigation(data);
   const rounds = roundabouts(data.features);
-  assert.equal(rounds.length, 30);
+  assert.equal(rounds.length, 59);
   for (const r of rounds)
     for (const p of r.outline(0))
       assert.ok(nav.isFree(p, 1), `ring of ${r.centre} at ${p}`);
@@ -1674,7 +1673,7 @@ test("the neighbouring towns join Gambara without changing it", () => {
   retouch(alone);
   const kept = new Set(ids);
   assert.ok(alone.features.every((f) => kept.has(f.id)));
-  assert.ok(Math.abs(data.areaKm2 - 187.4) < 0.5, `${data.areaKm2} km²`);
+  assert.ok(Math.abs(data.areaKm2 - 248.3) < 0.5, `${data.areaKm2} km²`);
   assert.equal(
     new Set(data.places.map((p) => p.name)).size,
     data.places.length,
@@ -1861,6 +1860,7 @@ test("every town has a post office with a free doorstep", () => {
       "Poste Italiane di Gottolengo",
       "Poste Italiane di Remedello",
       "Poste Italiane di Isorella",
+      "Poste Italiane di Ghedi",
     ],
   );
 });
@@ -1895,6 +1895,8 @@ test("the ring road of Asola runs level onto its bridges, clear of the rails", (
   }
   const crossing: Point = [8489, 3184.4];
   assert.ok(elevation(crossing) - railHeight(crossing) > 5.5);
+  const over: Point = [248.2, -16092.5];
+  assert.ok(elevation(over) - railHeight(over) > 5.5);
   for (const { at, height } of CROSSINGS)
     assert.ok(Math.abs(railHeight(at) - height) < 0.3, `rails at ${at}`);
 });
@@ -1994,21 +1996,26 @@ test("the train cabin has a solid ceiling and a clear view through both windows"
   }
 });
 
-test("trains call at the platforms of Asola", () => {
+test("trains call at the platforms of Asola and of Ghedi", () => {
   const data = gambara();
   loadTerrain(data.terrain);
   const railway = new Railway(new Scene(), new Navigation(data));
-  const stops: Point[] = [];
-  let still = false;
-  for (let i = 0; i < 20 * 300; i++) {
-    railway.update(1 / 20, [8542, 3888], () => false);
-    const now = !!railway.run && railway.speed === 0;
-    if (now && !still) stops.push(railway.position!);
-    still = now;
+  for (const [x, z] of [
+    [8537, 3888],
+    [-1012.5, -17169],
+  ]) {
+    const stops: Point[] = [];
+    let still = false;
+    for (let i = 0; i < 20 * 300; i++) {
+      railway.update(1 / 20, [x + 5, z], () => false);
+      const now = !!railway.run && railway.speed === 0;
+      if (now && !still) stops.push(railway.position!);
+      still = now;
+    }
+    assert.ok(stops.length >= 2, `${stops.length} stops`);
+    for (const p of stops)
+      assert.ok(Math.hypot(p[0] - x, p[1] - z) < 5, `stopped at ${p}`);
   }
-  assert.ok(stops.length >= 2, `${stops.length} stops`);
-  for (const p of stops)
-    assert.ok(Math.hypot(p[0] - 8537, p[1] - 3888) < 5, `stopped at ${p}`);
 });
 
 test("a train of the timetable leaves at its time, and the board foretells it", () => {
@@ -2047,7 +2054,8 @@ test("trains call at both stations of Remedello and at Asola, each at its time",
   loadTerrain(data.terrain);
   const railway = new Railway(new Scene(), new Navigation(data));
   const now = Date.now();
-  const calls = STATIONS.map(({ stop }, i) => ({
+  const stations = STATIONS.filter(({ at }) => at[1] > -8000);
+  const calls = stations.map(({ stop }, i) => ({
     at: now + [200, 420, 780][i] * 1000,
     to: "PARMA",
     dir: 1 as const,
@@ -2067,11 +2075,11 @@ test("trains call at both stations of Remedello and at Asola, each at its time",
   }
   assert.deepEqual(
     [...left.keys()],
-    STATIONS.map((s) => s.stop),
+    stations.map((s) => s.stop),
   );
   for (const [i, t] of [200, 420, 780].entries()) {
-    const late = left.get(STATIONS[i].stop)! - t;
-    assert.ok(late > -1 && late < 30, `${STATIONS[i].name}: ${late} s`);
+    const late = left.get(stations[i].stop)! - t;
+    assert.ok(late > -1 && late < 30, `${stations[i].name}: ${late} s`);
   }
 });
 

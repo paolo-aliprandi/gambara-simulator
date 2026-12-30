@@ -20,8 +20,11 @@ import { Damage, Effects } from "./damage";
 import { addDitches, SHALLOW } from "./ditches";
 import { assemble, GROUPS } from "./towns";
 import { fileOf, TOWN_LIST } from "./town-list";
-import { burnt, burntFlying, HELI_TANK, quote, tankOf } from "./fuel";
+import { burnt, burntFlying, quote, tankOf } from "./fuel";
+import type { Craft, Stick } from "./craft";
+import { HANGAR } from "./ghedi-airbase";
 import { fly, Helicopter } from "./helicopter";
+import { flyJet, HARD, MODELS, Plane, ROTATE, STALL } from "./plane";
 import { Dashboard } from "./hud";
 import { CANNONS, Shots } from "./cannon";
 import { createMarket, SQUARE } from "./market";
@@ -226,7 +229,14 @@ async function boot() {
     { position: SQUARE.pad, heading: Math.PI / 2 },
     elevation(SQUARE.pad),
   );
-  scene.add(heli.group);
+  const planes = HANGAR.map(
+    ({ model, position, heading }) =>
+      new Plane(MODELS[model], { position, heading }, elevation(position)),
+  );
+  const crafts: Craft[] = [heli, ...planes];
+  scene.add(...crafts.map((c) => c.group));
+  /** The one being flown, or the last one that was. */
+  let craft: Craft = heli;
   const painter = new MapPainter(data);
   const sound = new Sound();
 
@@ -370,9 +380,9 @@ async function boot() {
   function mark(): THREE.Vector3 | null {
     if (aboard || stunned || inWater()) return null;
     if (flying)
-      return heli.failed
+      return craft.failed
         ? null
-        : heli.group.position.clone().setY(heli.flight.y + 1.2);
+        : craft.group.position.clone().setY(craft.flight.y + 1.2);
     const { position: at } =
       car && car.kind !== "cannone" ? car.group : avatar.group;
     return at.clone().setY(at.y + 0.95);
@@ -391,8 +401,8 @@ async function boot() {
     effects.smoke(at, 2, 0.16, ["#ffd76b", "#c9c5bb"]);
     flash();
     if (flying) {
-      heli.damage = Math.min(1, heli.damage + 0.025);
-      if (heli.failed) notify("Elicottero abbattuto!");
+      craft.damage = Math.min(1, craft.damage + 0.025);
+      if (craft.failed) notify(`${craft.name} abbattuto!`);
     } else if (car && car.kind !== "cannone") {
       wound([at.x, at.z], 0.022);
     } else if (!stunned) {
@@ -541,8 +551,8 @@ async function boot() {
       effects.smoke(at, 14, 1.4, ["#f2b84b", "#e2703a", "#8b8880", "#c9c5bb"]);
       sound.boom(Math.max(0.05, 0.9 - away / 200));
       if (!hit) return stun([at.x, at.z], away);
-      heli.jolt();
-      notify(heli.failed ? "Elicottero abbattuto!" : "Elicottero colpito!");
+      craft.jolt();
+      notify(`${craft.name} ${craft.failed ? "abbattuto" : "colpito"}!`);
     },
   );
   traffic.onKnock = crowd.onKnock = () => police.crime(2);
@@ -762,8 +772,8 @@ async function boot() {
         gap(v.position, m.position) < 14 &&
         !v.hits(m.position, m.heading, length),
     );
-    const besideHeli = bodyPoints(m.position, m.heading, length).some(
-      (q) => heli.distance(q) <= width / 2,
+    const besideCraft = bodyPoints(m.position, m.heading, length).some(
+      (q) => craftGap(q) <= width / 2,
     );
     const held = bodyPoints(m.position, m.heading, length).some(
       (q) => railway.distance(q) <= width / 2 || railway.barred(q, width / 2),
@@ -777,7 +787,7 @@ async function boot() {
           nav.isFree(q, width / 2, true) &&
           // Once in the water it does not climb out.
           (vehicle.sinking === null || nav.wet(p)) &&
-          (besideHeli || heli.distance(q) > width / 2),
+          (besideCraft || craftGap(q) > width / 2),
       ) && !others.some((v) => v.hits(p, h, length));
   }
   const REACH = 2.2;
@@ -794,9 +804,14 @@ async function boot() {
     }
     return best;
   }
-  const heliNear = () =>
-    heli.distance(position) <
-    Math.min(REACH, reachable()?.distance(position) ?? REACH);
+  const craftGap = (p: Point) => Math.min(...crafts.map((c) => c.distance(p)));
+  /** What could be flown from here, unless a car is closer. */
+  function craftNear(): Craft | null {
+    const away = craftGap(position);
+    return away < Math.min(REACH, reachable()?.distance(position) ?? REACH)
+      ? crafts.find((c) => c.distance(position) === away)!
+      : null;
+  }
   /** What the skids can rest on: ground, roofs, or the top of an obstacle. */
   function landing(p: Point): number {
     if (!inBoundary(p, data.boundary)) return Infinity;
@@ -817,6 +832,19 @@ async function boot() {
       traffic.vehicles.some((v) => gap(v.position, p) < 6 && v.distance(p) < 1);
     return busy ? ground + 2.4 : ground;
   }
+  /** Same for a jet: in flight its wing tips must clear the houses too. */
+  function runway(p: Point): number {
+    if (height < 0.5) return landing(p);
+    // It may stray over the border while it turns back.
+    let top = inBoundary(p, data.boundary) ? landing(p) : elevation(p);
+    const [dx, dz] = direction(craft.flight.heading);
+    for (const side of [-4, 4]) {
+      const q: Point = [p[0] + dz * side, p[1] - dx * side];
+      const roof = nav.heightAt(q);
+      if (roof) top = Math.max(top, elevation(q) + roof);
+    }
+    return top;
+  }
   function setFlying(on: boolean) {
     flying = on;
     document.body.classList.toggle("flying", on);
@@ -824,18 +852,36 @@ async function boot() {
     pace = lift = 0;
     lookIdle = 9;
   }
-  function board() {
+  function board(into: Craft) {
     if (cycling) toggleBike();
+    craft = into;
     setFlying(true);
-    position = [...heli.flight.position];
-    notify(coarse ? "Su e Giù per volare" : "Spazio sali · Shift scendi");
+    position = [...craft.flight.position];
+    notify(
+      craft instanceof Plane
+        ? coarse
+          ? "Accelera in pista, poi Su per decollare"
+          : "W accelera · a 220 km/h Spazio decolla"
+        : coarse
+          ? "Su e Giù per volare"
+          : "Spazio sali · Shift scendi",
+    );
   }
   function alight() {
-    const { flight } = heli;
+    const { flight } = craft;
     if (flight.y > landing(flight.position) + 0.1)
       return notify("Atterra per scendere");
+    if (Math.abs(flight.speed) > 3) return notify("Frena per scendere");
+    flight.speed = 0;
     const [dx, dz] = direction(flight.heading);
     const spot = [
+      ...(craft === heli
+        ? []
+        : [
+            [1.6, 4],
+            [-1.6, 4],
+            [0, 6.2],
+          ]),
       [1.3, 0.6],
       [-1.3, 0.6],
       [1.3, -1],
@@ -852,39 +898,57 @@ async function boot() {
           nav.isFree(p) &&
           traffic.vehicles.every((v) => v.distance(p) > 0.4),
       );
-    if (!spot && heli.fuel > 0) return notify("Qui non si può scendere");
+    if (!spot && craft.fuel > 0) return notify("Qui non si può scendere");
     setFlying(false);
     height = 0;
     heading = flight.heading;
     if (spot) position = spot;
     else {
-      // Stuck on a roof with an empty tank.
-      position = nav.safeDestination(flight.position) ?? position;
-      heli.reset(elevation(heli.home.position));
-      notify("A secco sul tetto: ti aiutano a scendere");
+      // Stuck on a roof, or out of bounds, with an empty tank.
+      position = refuge(flight.position);
+      goHome(craft);
+      notify("Rimasto a secco: ti aiutano a scendere");
     }
   }
-  const tank = () => (flying ? HELI_TANK : car && tankOf(car.kind));
+  const goHome = (c: Craft) => c.reset(elevation(c.home.position));
+  /** Free ground close to a point, or next to where the craft is kept. */
+  const refuge = (p: Point) =>
+    nav.safeDestination(p) ?? nav.safeDestination(craft.home.position) ?? p;
+  const tank = () => (flying ? craft.tank : car && tankOf(car.kind));
   /** What the pump next to the vehicle offers, if it can take any. */
-  function offer() {
+  const BASE = 900;
+  function offer(): (ReturnType<typeof quote> & { free?: boolean }) | null {
     const now = tank();
-    if (!now || inWater() || car?.wrecked || heli.failed) return null;
+    if (!now || inWater() || car?.wrecked || craft.failed) return null;
+    // The Air Force fills up its own jets.
+    if (flying && craft instanceof Plane)
+      return height < 0.2 &&
+        Math.abs(craft.flight.speed) < 1 &&
+        craft.fuel < 0.98 &&
+        gap(position, craft.home.position) < BASE
+        ? { cost: 0, full: true, share: 1, free: true }
+        : null;
     const beside = flying
       ? height < 0.2 && world.fuel.nearest((p) => gap(p, position)) < 12
       : Math.abs(car!.motion.speed) < 0.5 &&
         world.fuel.nearest((p) => car!.distance(p)) < 3.5;
     return beside
-      ? quote(now.litres, flying ? heli.fuel : car!.fuel, money)
+      ? quote(now.litres, flying ? craft.fuel : car!.fuel, money)
       : null;
   }
   function refuel() {
     const deal = offer();
     if (!deal) return;
-    if (!deal.cost) return notify("Non hai soldi: fai una consegna");
+    if (!deal.cost && !deal.free)
+      return notify("Non hai soldi: fai una consegna");
     money -= deal.cost;
-    (flying ? heli : car!).fuel = deal.share;
+    (flying ? craft : car!).fuel = deal.share;
     sound.pump();
-    notify(`${deal.full ? "Pieno" : "Rifornito"}! −€ ${deal.cost}`);
+    notify(
+      deal.free
+        ? "Pieno! Offre l'Aeronautica"
+        : `${deal.full ? "Pieno" : "Rifornito"}! −€ ${deal.cost}`,
+    );
     updateHud();
   }
   /** Burns some of the tank, saying so when it runs low or out. */
@@ -893,6 +957,8 @@ async function boot() {
     of.fuel = Math.max(0, was - share);
     if (was > 0 && !of.fuel)
       notify(flying ? "Carburante finito: scendi!" : "Sei a secco!");
+    else if (was > RESERVE && of.fuel <= RESERVE && of instanceof Plane)
+      notify("In riserva: torna alla base");
     else if (was > RESERVE && of.fuel <= RESERVE) {
       const far = world.fuel.nearest((p) => gap(p, position));
       notify(
@@ -933,7 +999,7 @@ async function boot() {
     const near = Math.min(
       REACH,
       reachable()?.distance(position) ?? REACH,
-      heli.distance(position),
+      craftGap(position),
     );
     return offices.find((o) => gap(o.door, position) < near) ?? null;
   }
@@ -1011,8 +1077,9 @@ async function boot() {
     }
     const office = officeNear();
     if (office) return enterOffice(office);
+    const near = !car && !flying && craftNear();
     if (flying) alight();
-    else if (!car && heliNear()) board();
+    else if (near) board(near);
     else if (car) {
       const vehicle = car;
       const afloat = vehicle.sinking !== null;
@@ -1071,7 +1138,7 @@ async function boot() {
     if (car) leaveCar(car);
     if (flying) {
       setFlying(false);
-      heli.reset(elevation(heli.home.position));
+      goHome(craft);
     }
     aboard = false;
     stunned = null;
@@ -1455,7 +1522,7 @@ async function boot() {
       mapCanvas.height / (maxZ - minZ),
     ) * 0.88;
   const facing = () =>
-    flying ? heli.flight.heading : (car?.motion.heading ?? heading);
+    flying ? craft.flight.heading : (car?.motion.heading ?? heading);
   type Danger = { point: Point; kind: "patrol" | "chopper" | "missile" };
   /** Whatever is after the player, as far as it is worth knowing about. */
   function dangers(): Danger[] {
@@ -1507,7 +1574,9 @@ async function boot() {
     route,
     goal: goal?.point ?? null,
     parked: car ? null : (mine?.position ?? null),
-    helicopter: flying ? null : heli.flight.position,
+    aircraft: crafts
+      .filter((c) => !flying || c !== craft)
+      .map((c) => c.flight.position),
     fuel: world.fuel.stations(),
     dangers: dangers().map(({ point, kind }) => ({
       point,
@@ -1642,9 +1711,10 @@ async function boot() {
     if (aboard) return "Scendi";
     if (!car && !flying && trainNear()) return "Sali";
     if (officeNear()) return "Entra";
-    if (flying) return height > 0.2 ? "" : "Scendi";
+    if (flying)
+      return height > 0.2 || Math.abs(craft.flight.speed) > 3 ? "" : "Scendi";
     if (car) return inWater() ? "Esci" : "Scendi";
-    return heliNear() || reachable() ? "Sali" : "";
+    return craftNear() || reachable() ? "Sali" : "";
   }
   function prompts(): Prompt[] {
     const bus = timetable();
@@ -1678,22 +1748,36 @@ async function boot() {
     const deal = offer();
     const pump: Prompt[] = !deal
       ? []
-      : deal.cost
-        ? [
-            {
-              key: "R",
-              code: "KeyR",
-              label: `${deal.full ? "Fai il pieno" : "Fai rifornimento"} · € ${deal.cost}`,
-            },
-          ]
-        : [{ label: "Distributore · Ti servono soldi" }];
+      : deal.free
+        ? [{ key: "R", code: "KeyR", label: "Fai il pieno alla base" }]
+        : deal.cost
+          ? [
+              {
+                key: "R",
+                code: "KeyR",
+                label: `${deal.full ? "Fai il pieno" : "Fai rifornimento"} · € ${deal.cost}`,
+              },
+            ]
+          : [{ label: "Distributore · Ti servono soldi" }];
     if (flying) {
-      if (heli.fuel <= 0)
+      if (craft.fuel <= 0)
         return [
           { label: "Senza carburante" },
           ...pump,
           ...(height > 0.2 ? [] : [main("Scendi")]),
         ];
+      const { speed } = craft.flight;
+      if (craft instanceof Plane) {
+        if (height > 0.2)
+          return speed < STALL ? [{ label: "Stallo! Dai gas" }] : [];
+        if (speed >= ROTATE)
+          return [
+            { key: "Spazio", label: coarse ? "Su · Decolla" : "Decolla" },
+          ];
+        return speed > 3
+          ? []
+          : [...pump, { key: "W", label: "Accelera" }, main("Scendi")];
+      }
       return height > 0.2
         ? []
         : [
@@ -1709,7 +1793,8 @@ async function boot() {
     }
     if (trainNear()) return [main("Sali: Treno")];
     if (officeNear()) return [main("Entra: Poste Italiane")];
-    if (heliNear()) return [main("Sali: Elicottero")];
+    const ready = craftNear();
+    if (ready) return [main(`Sali: ${ready.name}`)];
     const near = reachable();
     return near ? [main(`Sali: ${near.name}`)] : [];
   }
@@ -1736,7 +1821,7 @@ async function boot() {
   const dashboard = new Dashboard(element("dash"));
   function updateDashboard() {
     const now = tank();
-    const share = flying ? heli.fuel : (car?.fuel ?? 0);
+    const share = flying ? craft.fuel : (car?.fuel ?? 0);
     const fuel = now && {
       share,
       litres: share * now.litres,
@@ -1745,8 +1830,17 @@ async function boot() {
           ? `${((share * now.range) / 1000).toFixed(share < 0.1 ? 1 : 0).replace(".", ",")} km`
           : `${Math.ceil((share * now.seconds) / 60)} min`,
     };
-    if (flying) {
-      const { speed, turn } = heli.flight;
+    if (flying && craft instanceof Plane)
+      dashboard.fly({
+        speed: Math.abs(craft.flight.speed) * 3.6,
+        height,
+        roll: (-craft.bank * 180) / Math.PI,
+        pitch: (-craft.pitch * 360) / Math.PI,
+        fuel: fuel!,
+        fast: true,
+      });
+    else if (flying) {
+      const { speed, turn } = craft.flight;
       dashboard.fly({
         speed: Math.abs(speed) * 3.6,
         height,
@@ -1908,8 +2002,8 @@ async function boot() {
       const [dx, dz] = direction(heading);
       position = nav.move(position, dx * pace * dt, dz * pace * dt, 0.32, true);
     }
-    const beside = heli.distance(position);
-    if (beside < 0.3 && beside <= heli.distance(before)) position = before;
+    const beside = craftGap(position);
+    if (beside < 0.3 && beside <= craftGap(before)) position = before;
     const train = railway.distance(position);
     if (train < 0.32 && train <= railway.distance(before)) position = before;
     for (const v of traffic.vehicles) {
@@ -2087,25 +2181,57 @@ async function boot() {
     if (lookIdle > 1.2 && Math.abs(m.speed) > 1)
       camYaw += angleDelta(camYaw, m.heading) * (1 - Math.exp(-2.8 * dt));
   }
+  /** Jets that come to the edge of the map turn back by themselves. */
+  let returning = false;
+  function turnBack(jet: Plane, stick: Stick) {
+    const { flight } = jet;
+    const [dx, dz] = direction(flight.heading);
+    const inside = (seconds: number) =>
+      inBoundary(
+        [
+          position[0] + dx * flight.speed * seconds,
+          position[1] + dz * flight.speed * seconds,
+        ],
+        data.boundary,
+      );
+    const [x, z] = jet.home.position;
+    const delta = angleDelta(
+      flight.heading,
+      Math.atan2(x - position[0], z - position[1]),
+    );
+    // Once turning, it goes on until it really points into the map.
+    const safe = returning
+      ? inside(0) && (Math.abs(delta) < 0.2 || [3, 6, 10].every(inside))
+      : [0, 2, 4].every(inside);
+    const out = height > 0.5 && !safe;
+    if (out && !returning) notify("Fine della mappa: si torna indietro");
+    returning = out;
+    if (!out) return;
+    stick.steer = Math.max(-1, Math.min(1, -delta * 3));
+    if (height < 60) stick.lift = 0.6;
+  }
   function pilot(dt: number) {
-    const { flight } = heli;
+    const { flight } = craft;
+    const jet = craft instanceof Plane ? craft : null;
     const before = flight.position;
     const throttle = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
     let lift = down("Space") - down("ShiftLeft", "ShiftRight");
+    const dry = craft.fuel <= 0;
     // Without fuel the blades still turn, enough for a soft landing.
-    if (heli.fuel <= 0) lift = Math.min(lift, -0.6);
-    const impact = fly(
-      flight,
-      heli.failed
-        ? { throttle: 0, steer: 2.8, lift: 0, falling: true }
-        : {
-            throttle,
-            steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
-            lift,
-          },
-      dt,
-      landing,
-    );
+    if (dry && !jet) lift = Math.min(lift, -0.6);
+    const stick: Stick = craft.failed
+      ? { throttle: 0, steer: 2.8, lift: 0, falling: true }
+      : {
+          throttle,
+          steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
+          lift,
+          dry,
+        };
+    if (jet && !craft.failed) turnBack(jet, stick);
+    const impact = jet
+      ? flyJet(flight, stick, dt, runway, jet.model)
+      : fly(flight, stick, dt, landing);
+    if (jet) jet.burning = throttle > 0 && !dry && !craft.failed;
     if (impact > 3) {
       crashes++;
       sound.thud();
@@ -2113,47 +2239,62 @@ async function boot() {
     position = [...flight.position];
     height = flight.y - elevation(position);
     distance += gap(before, position);
-    if (heli.fuel > 0 && !heli.failed)
+    const rest = inBoundary(position, data.boundary)
+      ? landing(position)
+      : elevation(position);
+    if (craft.fuel > 0 && !craft.failed)
       burn(
-        heli,
+        craft,
         burntFlying(
-          flight.y > landing(position) + 0.1,
+          craft.tank,
+          flight.y > rest + 0.1,
           Math.abs(throttle) * 0.6 + Math.max(0, lift) * 0.4,
           dt,
         ),
       );
-    if (heli.failed && flight.y <= landing(position) + 0.1) return wreckHeli();
-    if (nav.wet(position) && flight.y <= landing(position) + 0.05)
-      return ditch();
+    if ((craft.failed && flight.y <= rest + 0.1) || (jet && impact > HARD - 1))
+      return wreckCraft();
+    if (nav.wet(position) && flight.y <= rest + 0.05) return ditch();
     if (lookIdle > 1.2)
-      camYaw += angleDelta(camYaw, flight.heading) * (1 - Math.exp(-2.8 * dt));
+      camYaw +=
+        angleDelta(camYaw, flight.heading) *
+        (1 - Math.exp(-(jet ? 4 : 2.8) * dt));
   }
   /** Down in the water: it sinks, and the player has to swim. */
   function ditch() {
     splash(position);
-    heading = heli.flight.heading;
+    heading = craft.flight.heading;
     setFlying(false);
-    heli.sinking = true;
+    craft.sinking = true;
     missiles.clear();
     height = 0;
     swimming = true;
     dip = WATERLINE;
-    notify("L'elicottero affonda: nuota!");
+    notify(`${craft.name} a fondo: nuota!`);
   }
-  /** Shot down: the player crawls out, and another one waits on the pad. */
-  function wreckHeli() {
-    const at = heli.group.position.clone();
+  /** Shot down or crashed: the player gets out, another one waits at base. */
+  function wreckCraft() {
+    const at = craft.group.position.clone();
     const p = position;
+    const shot = craft.failed;
     effects.smoke(at, 18, 1.8, ["#f2b84b", "#e2703a", "#3a3836", "#8b8880"]);
-    effects.shatter(at, new THREE.Vector3(0, 1, 0), 14, "#b8322a");
+    effects.shatter(
+      at,
+      new THREE.Vector3(0, 1, 0),
+      14,
+      craft === heli ? "#b8322a" : "#7d8386",
+    );
     sound.boom();
     damage.burn(p);
     setFlying(false);
-    heli.reset(elevation(heli.home.position));
+    goHome(craft);
     missiles.clear();
     height = 0;
-    position = nav.safeDestination(p) ?? p;
-    knockDown([0, 0], "Elicottero abbattuto!");
+    position = refuge(p);
+    knockDown(
+      [0, 0],
+      `${craft.name} ${shot ? "abbattuto" : "distrutto"}!${craft === heli ? "" : " Eiettato in tempo"}`,
+    );
   }
   /** Opens the market and the churches on the days and at the hours due. */
   function updateCalendar() {
@@ -2199,12 +2340,14 @@ async function boot() {
       return;
     }
     const speed = Math.abs(
-      flying ? heli.flight.speed : (car?.motion.speed ?? 0),
+      flying ? craft.flight.speed : (car?.motion.speed ?? 0),
     );
     const wanted = aboard
       ? 17
       : flying
-        ? 9.5 + speed * 0.05
+        ? craft === heli
+          ? 9.5 + speed * 0.05
+          : 13 + speed * 0.02
         : car
           ? car.spec.length + 1.9 + speed * 0.03
           : cycling
@@ -2282,27 +2425,34 @@ async function boot() {
       else moveOnFoot(dt);
       breath = inWater() ? breath - dt : Math.min(BREATH, breath + 4 * dt);
       if (breath < 0) drown();
-      if (heli.sinking) {
-        const { flight } = heli;
-        flight.y -= 0.55 * dt;
-        flight.speed = 0;
-        if (flight.y < bed(flight.position) - WATERLINE - 2.8)
-          heli.reset(elevation(heli.home.position));
+      for (const c of crafts) {
+        const { flight } = c;
+        const flown = flying && c === craft;
+        if (c.sinking) {
+          flight.y -= 0.55 * dt;
+          flight.speed = 0;
+          if (flight.y < bed(flight.position) - WATERLINE - 2.8) goHome(c);
+        }
+        if (!flown) {
+          flight.rotor = Math.max(0, flight.rotor - dt / 4);
+          c.damage = Math.max(0, c.damage - dt / 60);
+          // Left behind with an empty tank, it goes back where it is kept.
+          if (!c.sinking && c.fuel <= 0 && gap(flight.position, position) > 150)
+            goHome(c);
+        }
+        if (c instanceof Plane) {
+          if (!flown) c.burning = false;
+          c.settle(flown ? height : 0, position, dt);
+        }
+        if (c.group.visible) c.sync(dt);
       }
-      if (!flying) heli.flight.rotor = Math.max(0, heli.flight.rotor - dt / 4);
-      if (!flying) heli.damage = Math.max(0, heli.damage - dt / 60);
-      // Left behind with an empty tank, it goes back to its pad.
-      if (
-        !flying &&
-        !heli.sinking &&
-        heli.fuel <= 0 &&
-        gap(heli.flight.position, position) > 150
-      )
-        heli.reset(elevation(heli.home.position));
-      heli.sync(dt);
-      const { flight } = heli;
-      traffic.obstacle =
-        flight.y < elevation(flight.position) + 2 ? flight.position : null;
+      const low = crafts
+        .map((c) => c.flight)
+        .filter((f) => f.y < elevation(f.position) + 2)
+        .map((f) => f.position);
+      traffic.obstacle = low.length
+        ? low.reduce((a, b) => (gap(a, position) <= gap(b, position) ? a : b))
+        : null;
       clockTime += dt;
       reload -= dt;
       shots.update(dt);
@@ -2310,13 +2460,14 @@ async function boot() {
       smokeClock -= dt;
       if (smokeClock < 0) {
         smokeClock = 0.25;
-        if (heli.damage > 0.3)
-          effects.smoke(
-            heli.group.position.clone().setY(flight.y + 2),
-            1,
-            0.6,
-            [heli.failed ? "#3a3836" : "#a9a7a1"],
-          );
+        for (const c of crafts)
+          if (c.damage > 0.3)
+            effects.smoke(
+              c.group.position.clone().setY(c.flight.y + 2),
+              1,
+              0.6,
+              [c.failed ? "#3a3836" : "#a9a7a1"],
+            );
         for (const v of traffic.vehicles)
           if (v.damage > 0.5 && gap(v.position, position) < 90)
             effects.smoke(
@@ -2367,12 +2518,14 @@ async function boot() {
       );
       missiles.update(
         dt,
-        flying && height > 4 && !heli.failed
-          ? heli.group.position.clone().setY(flight.y + 1.2)
+        flying && height > 4 && !craft.failed
+          ? craft.group.position.clone().setY(craft.flight.y + 1.2)
           : null,
         police.stars,
       );
-      if (flying) sound.setRotor(flight.rotor);
+      const jet = flying && craft instanceof Plane ? craft : null;
+      sound.setJet(jet && jet.flight.rotor, jet?.burning);
+      if (flying) sound.setRotor(jet ? null : craft.flight.rotor);
       else sound.setEngine(car && !dry(car) ? car.motion.speed : null);
       sound.setHorn(
         car && car.kind !== "cannone" && (honk || down("KeyH"))
@@ -2415,7 +2568,9 @@ async function boot() {
       radarClock = now;
       const speed = Math.abs(car?.motion.speed ?? 0);
       const scale = flying
-        ? 0.9 - Math.min(0.55, height * 0.006)
+        ? craft === heli
+          ? 0.9 - Math.min(0.55, height * 0.006)
+          : 0.6 - Math.min(0.4, Math.abs(craft.flight.speed) * 0.003)
         : 1.5 - Math.min(0.7, speed * 0.022);
       painter.draw(
         radar,
@@ -2486,7 +2641,9 @@ async function boot() {
       wanted: police.stars,
       blue: police.blue,
       health,
-      fuel: flying ? heli.fuel : (car?.fuel ?? null),
+      craft: flying ? craft.name : null,
+      planes: planes.map((p) => [...p.flight.position]),
+      fuel: flying ? craft.fuel : (car?.fuel ?? null),
       bullets: { fired: gunfire.fired, hits: gunfire.hits },
       troopers: police.squad.troopers.map((t) => [...t.position]),
       chopper: police.chopper.active
@@ -2539,13 +2696,14 @@ async function boot() {
         traffic,
         police,
         heli,
+        planes,
         railway,
         scene,
         offices,
         fuel: world.fuel,
         stock(euros: number, share: number) {
           money = euros;
-          (flying ? heli : (car ?? heli)).fuel = share;
+          (flying ? craft : (car ?? heli)).fuel = share;
         },
         fronts: world.fronts,
         signs: world.signs,

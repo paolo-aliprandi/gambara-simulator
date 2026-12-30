@@ -15,6 +15,7 @@ const STANDS: { p: Point; heading: number }[] = [
   { p: [6700.5, -2570], heading: 0.3 + Math.PI / 2 },
   { p: [7438.6, -233], heading: 0.3 },
   { p: [7424, -231], heading: 0.3 + Math.PI / 2 },
+  { p: [-1019, -17164], heading: 0.71 },
 ];
 const WIDTH = 2.7,
   HEIGHT = 1.5,

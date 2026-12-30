@@ -12,6 +12,8 @@ type State = {
   height: number;
   flying: boolean;
   helicopter: Point;
+  planes: Point[];
+  craft: string | null;
   market: boolean;
   mass: boolean;
   crowd: Point[];
@@ -320,6 +322,59 @@ test("the helicopter flies from the market square and lands again", async ({
     flying: false,
     clearOfBuildings: true,
   });
+  expect(errors).toEqual([]);
+});
+
+test("a jet takes off from the air base of Ghedi and is lost in a crash", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const errors = await start(page);
+  const home = (await state(page)).planes[0];
+  await place(page, [home[0] + 1.6, home[1] + 1.2], 0);
+  await expect(page.locator("#hint")).toContainText("Tornado");
+  await page.keyboard.press("f");
+  expect((await state(page)).craft).toContain("Tornado");
+  type Flight = {
+    position: Point;
+    heading: number;
+    speed: number;
+    y: number;
+    climb: number;
+  };
+  const flight = (changes: Partial<Flight> = {}) =>
+    page.evaluate((changes) => {
+      const { flight } = (
+        window as unknown as { __gambaraDev: { planes: { flight: Flight }[] } }
+      ).__gambaraDev.planes[0];
+      return { ...Object.assign(flight, changes) };
+    }, changes);
+  // The start of the main runway.
+  await flight({ position: [-3000, -20664], heading: Math.PI / 4 });
+  await page.waitForTimeout(200);
+  const above = (await state(page)).height;
+  await flight({ y: (await flight()).y - above });
+  // Too slow: it stays on the wheels.
+  await hold(page, "Space", 800);
+  expect((await state(page)).height).toBeLessThan(0.1);
+  await page.keyboard.down("w");
+  await expect
+    .poll(async () => (await flight()).speed, { timeout: 20000 })
+    .toBeGreaterThan(65);
+  await page.keyboard.down("Space");
+  await expect
+    .poll(async () => (await state(page)).height, { timeout: 20000 })
+    .toBeGreaterThan(40);
+  await page.keyboard.up("Space");
+  await page.keyboard.up("w");
+  await page.keyboard.press("f");
+  expect((await state(page)).flying).toBe(true);
+  const { height } = await state(page);
+  await flight({ climb: -60, y: (await flight()).y - height + 4 });
+  await expect
+    .poll(async () => (await state(page)).flying, { timeout: 15000 })
+    .toBe(false);
+  expect(gap((await state(page)).planes[0], home)).toBeLessThan(1);
   expect(errors).toEqual([]);
 });
 
@@ -909,7 +964,7 @@ test("in by the post office of one town, out by that of the other", async ({
   expect(errors).toEqual([]);
 });
 
-test("all six post offices have visible fronts and working return journeys", async ({
+test("all seven post offices have visible fronts and working return journeys", async ({
   page,
 }) => {
   const errors = await start(page);
@@ -923,6 +978,7 @@ test("all six post offices have visible fronts and working return journeys", asy
     "Gottolengo",
     "Remedello",
     "Isorella",
+    "Ghedi",
   ]);
   const dialog = page.locator("#post");
   for (const office of offices) {
@@ -939,7 +995,7 @@ test("all six post offices have visible fronts and working return journeys", asy
     await expect(page.locator("#hint")).toContainText("Entra: Poste Italiane");
     await page.keyboard.press("f");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("button")).toHaveCount(6);
+    await expect(dialog.getByRole("button")).toHaveCount(7);
     await expect(dialog).toHaveAccessibleName(`Poste di ${office.town}`);
     const next = offices[(offices.indexOf(office) + 1) % offices.length];
     await dialog.getByRole("button", { name: next.town, exact: true }).click();

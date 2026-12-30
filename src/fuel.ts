@@ -33,11 +33,15 @@ export function burnt(
   // Standing still with the engine on counts as 5 m/s.
   return (metres * (throttle ? 1 : 0.5) + 5 * dt) / tank.range;
 }
-/** Share of the tank burnt by the helicopter. */
-export function burntFlying(airborne: boolean, effort: number, dt: number) {
+/** Share of the tank burnt by whatever flies. */
+export function burntFlying(
+  tank: { seconds: number },
+  airborne: boolean,
+  effort: number,
+  dt: number,
+) {
   return (
-    ((airborne ? 0.6 + 0.4 * Math.min(1, effort) : 0.15) * dt) /
-    HELI_TANK.seconds
+    ((airborne ? 0.6 + 0.4 * Math.min(1, effort) : 0.15) * dt) / tank.seconds
   );
 }
 /** What the money at hand buys, in whole euros; null when it is full. */

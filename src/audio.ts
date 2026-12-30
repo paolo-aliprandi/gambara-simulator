@@ -19,6 +19,8 @@ export class Sound {
   private rainGain!: GainNode;
   private trainGain!: GainNode;
   private bladesGain!: GainNode;
+  private jetGain!: GainNode;
+  private jetTone!: BiquadFilterNode;
   private rain = 0;
   private muted = false;
   private horn: {
@@ -66,6 +68,16 @@ export class Sound {
     this.trainGain.gain.value = 0;
     wheels.connect(dull).connect(this.trainGain).connect(this.master);
     wheels.start();
+    const blast = this.ctx.createBufferSource();
+    blast.buffer = drops.buffer;
+    blast.loop = true;
+    this.jetTone = this.ctx.createBiquadFilter();
+    this.jetTone.type = "bandpass";
+    this.jetTone.Q.value = 0.5;
+    this.jetGain = this.ctx.createGain();
+    this.jetGain.gain.value = 0;
+    blast.connect(this.jetTone).connect(this.jetGain).connect(this.master);
+    blast.start();
     const blades = this.ctx.createOscillator();
     blades.type = "sawtooth";
     blades.frequency.value = 12;
@@ -129,6 +141,21 @@ export class Sound {
       power === null ? 0 : 0.1 + 0.25 * power,
       now,
       0.1,
+    );
+  }
+  /** Engines of a jet, from 0 to 1; null for silence. */
+  setJet(power: number | null, burning = false) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.jetTone.frequency.setTargetAtTime(
+      burning ? 420 : 500 + 700 * (power ?? 0),
+      now,
+      0.3,
+    );
+    this.jetGain.gain.setTargetAtTime(
+      power === null ? 0 : (burning ? 0.75 : 0.35) * power,
+      now,
+      0.2,
     );
   }
   /** Pass null when not driving or when the game is paused. */

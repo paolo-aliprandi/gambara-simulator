@@ -10,6 +10,7 @@ import {
 } from "../src/geo.ts";
 import { RoadGraph, pathLength } from "../src/roads.ts";
 import { regional } from "./regional.mjs";
+import { unpack } from "../src/pack.ts";
 import { joinRoads } from "./join-roads.ts";
 import { fileOf, TOWN_LIST } from "../src/town-list.ts";
 import { roundabouts } from "../src/roundabouts.ts";
@@ -27,7 +28,7 @@ const cached = async (suffix) => {
 const previous = await load(
   `../public/data/${fileOf(TOWN_LIST.at(-1).id)}.json`,
 );
-const asola = await load("../public/data/asola.json");
+const asola = unpack(await load("../public/data/asola.json"));
 const raw = await cached("-asola");
 const roads = osmtogeojson(raw, { flatProperties: true }).features.flatMap(
   (f) =>

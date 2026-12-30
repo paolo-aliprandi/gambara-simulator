@@ -16,5 +16,33 @@
     "missing:way/512901585": "A filling station without a name on OpenStreetMap: not invented.",
     "missing:way/519358450": "A filling station without a name on OpenStreetMap: not invented.",
     "missing:way/521820410": "A sports centre without a name on OpenStreetMap: not invented."
+  },
+  "ghedi": {
+    "tall:gh-v218": "A tower of the feed mill near (30,-13415), beside round steel silos on the orthophoto.",
+    "tall:gh-v982": "A tower of the feed mill near (30,-13415), beside round steel silos on the orthophoto.",
+    "tall:gh-v8336": "A tower of the feed mill near (30,-13415), beside round steel silos on the orthophoto.",
+    "tall:gh-v1512": "A tower of the feed mill near (30,-13415), beside round steel silos on the orthophoto.",
+    "tall:gh-v5063": "A tower of the feed mill near (30,-13415), beside round steel silos on the orthophoto.",
+    "tall:gh-v343": "Part of the stepped concrete tower of the feed mill, seen on Street View.",
+    "tall:gh-v3682": "Part of the stepped concrete tower of the feed mill, seen on Street View.",
+    "tall:gh-v5249": "Part of the stepped concrete tower of the feed mill, seen on Street View.",
+    "tall:gh-v7356": "Part of the stepped concrete tower of the feed mill, seen on Street View.",
+    "tall:gh-v8456": "Part of the stepped concrete tower of the feed mill, seen on Street View.",
+    "tall:gh-v2217": "The concrete tower of a plant, beside white silos.",
+    "tall:gh-v4327": "A long flat-roofed block of several storeys.",
+    "tall:gh-v4766": "A tall white-topped volume: its long shadow on the orthophoto fits the height.",
+    "tall:gh-v8788": "A red-roofed apartment house: its long shadow fits the height.",
+    "missing:node/972364045": "A petrol station without a name on OpenStreetMap: not invented.",
+    "missing:node/5851841576": "A petrol station without a name on OpenStreetMap: not invented.",
+    "missing:node/5851845501": "A petrol station without a name on OpenStreetMap: not invented.",
+    "missing:node/8002752668": "A tower without a name inside the air base.",
+    "missing:way/1034203538": "The control tower of the air base: modelled by hand, part of Aeroporto di Ghedi.",
+    "missing:way/1122746352": "The tower of a chapel, without a name.",
+    "missing:node/13277709858": "A monument without a name: not invented.",
+    "missing:node/13277852529": "A small memorial, not modelled: not a destination.",
+    "missing:node/13356465930": "A small memorial, not modelled: not a destination.",
+    "missing:way/390435581": "A sports centre without a name: not invented.",
+    "missing:way/160409427": "A sports centre without a name: not invented.",
+    "missing:way/390435535": "Only a generic word for a gym, not a name."
   }
 }

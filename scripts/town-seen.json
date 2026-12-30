@@ -93,5 +93,134 @@
       "parts": ["is-v204"],
       "saw": "F473C: orange upper storey behind Farmacia Losio, seen on Street View over the grey front from Via V. Emanuele II: plain orange plaster, small dark windows, low tiled roof; its rear walls are not visible from the street"
     }
+  },
+  "ghedi": {
+    "gh-v3392": {
+      "parts": ["gh-v3392", "gh-v8713", "gh-v8553", "gh-v8156"],
+      "saw": "1E766: yellow plaster on a cream banded ground floor with arched green doors, an orange band with MUNICIPIO and the flags"
+    },
+    "gh-v8042": {
+      "parts": [
+        "gh-v8042",
+        "gh-v2745",
+        "gh-v4257",
+        "gh-v8476",
+        "gh-v5377",
+        "gh-v2864",
+        "gh-v4621",
+        "gh-v3109"
+      ],
+      "saw": "F71D1: ochre front with two orders of cream pilasters, a three-part window, statues in niches, a gable with pinnacles; brick sides and a brick belfry with a clock"
+    },
+    "gh-v8601": {
+      "parts": [
+        "gh-v8601",
+        "gh-v223",
+        "gh-v2086",
+        "gh-v6428",
+        "gh-v6810",
+        "gh-v7238",
+        "gh-v6819"
+      ],
+      "saw": "0EAAA: cream front, portal with a broken pediment, barred window above, small belfry behind"
+    },
+    "gh-v5065": {
+      "parts": ["gh-v5065", "gh-v5093", "gh-v7557"],
+      "saw": "5E161: white front with a curved gable and pinnacles, brown arched door, window above, two small windows at the sides, a low wing with its own door"
+    },
+    "gh-v5905": {
+      "parts": ["gh-v5905", "gh-v2277"],
+      "saw": "4AD1F: red brick between concrete ribs, windows under the roof, a gabled roof on four pillars with a crucifix, glazed doors"
+    },
+    "gh-v1356": {
+      "parts": ["gh-v1356"],
+      "saw": "AF174: yellow plaster over a grey stone base, arched doors, the blue station sign"
+    },
+    "gh-v8957": {
+      "parts": ["gh-v8957"],
+      "saw": "658FE: yellow school with painted murals and rows of wide windows"
+    },
+    "gh-v9147": {
+      "parts": ["gh-v9147", "gh-v5776"],
+      "saw": "1BF2F: a plain salmon box with two grey rolling shutters and the sign of the theatre"
+    },
+    "gh-v7703": {
+      "parts": ["gh-v7703", "gh-v3369"],
+      "saw": "C081E: yellow plaster, dark-green shutters with shells and ovals above, barred windows below, arched portal at the corner, white turret with arches"
+    },
+    "gh-v4060": {
+      "parts": ["gh-v4060"],
+      "saw": "4D0B1: green apartment block of six storeys with pale bands, orange blinds and shops at the ground floor"
+    },
+    "gh-ab-row0": {
+      "parts": ["gh-ab-row0", "gh-ab-row1", "gh-ab-row2"],
+      "saw": "34E92: only from above, long row of new light-roofed shelters among building works; the openings are estimated"
+    },
+    "gh-ab-dark0": {
+      "parts": ["gh-ab-dark0", "gh-ab-dark1"],
+      "saw": "98F63: only from above, dark green ribbed shelter with cut corners"
+    },
+    "gh-ab-tower": {
+      "parts": ["gh-ab-tower"],
+      "saw": "94047: only from above, octagonal tower with a grey roof and a pale gallery; height estimated by its shadow"
+    },
+    "gh-ab-bunker0": {
+      "parts": [
+        "gh-ab-bunker0",
+        "gh-ab-bunker1",
+        "gh-ab-bunker2",
+        "gh-ab-bunker3",
+        "gh-ab-bunker4",
+        "gh-ab-bunker5",
+        "gh-ab-bunker6",
+        "gh-ab-bunker7",
+        "gh-ab-bunker8",
+        "gh-ab-bunker9",
+        "gh-ab-bunker10",
+        "gh-ab-bunker11",
+        "gh-ab-bunker12"
+      ],
+      "saw": "822B4: only from above, stores under grassed earth"
+    },
+    "gh-v1210": {
+      "parts": [
+        "gh-v1210",
+        "gh-v763",
+        "gh-v1510",
+        "gh-v4054",
+        "gh-v963",
+        "gh-v9297"
+      ],
+      "saw": "52044: only from above, light flat sunshades on the apron"
+    },
+    "gh-v7423": {
+      "parts": [
+        "gh-v7423",
+        "gh-v3304",
+        "gh-v2918",
+        "gh-v1598",
+        "gh-v9528",
+        "gh-v3610",
+        "gh-v8941",
+        "gh-v7753",
+        "gh-v8515",
+        "gh-v4031",
+        "gh-v8796"
+      ],
+      "saw": "CE997: only from above, grey hardened shelter with a ridge, opening on the hardstand"
+    },
+    "gh-v4953": {
+      "parts": [
+        "gh-v4953",
+        "gh-v4051",
+        "gh-v8122",
+        "gh-v7663",
+        "gh-v5635",
+        "gh-v1752",
+        "gh-v1070",
+        "gh-v8825"
+      ],
+      "saw": "270D2: only from above, mounds covered with grass along the taxiway"
+    }
   }
 }

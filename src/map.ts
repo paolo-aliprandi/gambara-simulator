@@ -3,8 +3,9 @@ import { roadWidth } from "./roads";
 import type { Feature, WorldData } from "./types";
 
 type Item = {
-  path: Path2D;
-  box: [number, number, number, number];
+  lines: Point[][];
+  /** Made when first drawn: most of the towns never are. */
+  path?: Path2D;
   color: string;
   width: number;
   order: number;
@@ -15,7 +16,7 @@ export type Marks = {
   route: Point[];
   goal: Point | null;
   parked: Point | null;
-  helicopter: Point | null;
+  aircraft: Point[];
   fuel: Point[];
   /** Carabinieri after the player, and missiles. */
   dangers: { point: Point; color: string }[];
@@ -48,18 +49,14 @@ const USE: Record<string, string> = {
 
 export class MapPainter {
   private items: Item[] = [];
+  /** West, north, east and south of each item. */
+  private boxes: Float32Array;
   private border = new Path2D();
   constructor(private data: WorldData) {
     for (const polygon of data.boundary)
       for (const ring of polygon) trace(this.border, ring);
     for (const f of data.features) {
       if (f.kind === "wall" || f.tags.surface === "verge") continue;
-      const path = new Path2D(),
-        points = [...(f.lines ?? []), ...(f.polygons ?? []).flat()];
-      for (const line of points) trace(path, line);
-      const all = points.flat();
-      const xs = all.map((p) => p[0]),
-        zs = all.map((p) => p[1]);
       const [base, order] = STYLE[f.kind];
       const color =
         (f.kind === "building" && USE[(f.tags.use ?? "").slice(0, 2)]) || base;
@@ -67,15 +64,9 @@ export class MapPainter {
         f.tags.highway,
       );
       this.items.push({
-        path,
+        lines: f.lines ?? f.polygons?.flat() ?? [],
         order: order - (minor ? 0.5 : 0),
         color: minor ? "#c5b487" : color,
-        box: [
-          Math.min(...xs),
-          Math.min(...zs),
-          Math.max(...xs),
-          Math.max(...zs),
-        ],
         width: f.lines
           ? f.kind === "road"
             ? roadWidth(f.tags.highway)
@@ -86,6 +77,18 @@ export class MapPainter {
       });
     }
     this.items.sort((a, b) => a.order - b.order);
+    this.boxes = new Float32Array(this.items.length * 4);
+    for (const [i, { lines }] of this.items.entries()) {
+      const box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const line of lines)
+        for (const [x, z] of line) {
+          if (x < box[0]) box[0] = x;
+          if (z < box[1]) box[1] = z;
+          if (x > box[2]) box[2] = x;
+          if (z > box[3]) box[3] = z;
+        }
+      this.boxes.set(box, i * 4);
+    }
   }
   draw(ctx: CanvasRenderingContext2D, view: View, marks: Marks, names = false) {
     const { width: w, height: h } = ctx.canvas;
@@ -107,14 +110,21 @@ export class MapPainter {
     const reach = Math.hypot(w, h) / 2 / s;
     const [cx, cz] = view.center;
     ctx.lineCap = ctx.lineJoin = "round";
-    for (const { path, box, color, width } of this.items) {
+    const { boxes } = this;
+    for (const [i, item] of this.items.entries()) {
       if (
-        box[2] < cx - reach ||
-        box[0] > cx + reach ||
-        box[3] < cz - reach ||
-        box[1] > cz + reach
+        boxes[i * 4 + 2] < cx - reach ||
+        boxes[i * 4] > cx + reach ||
+        boxes[i * 4 + 3] < cz - reach ||
+        boxes[i * 4 + 1] > cz + reach
       )
         continue;
+      const { color, width } = item;
+      let { path } = item;
+      if (!path) {
+        path = item.path = new Path2D();
+        for (const line of item.lines) trace(path, line);
+      }
       if (width) {
         ctx.strokeStyle = color;
         ctx.lineWidth = Math.max(width, (width > 6 ? 2 : 1) / s);
@@ -177,7 +187,7 @@ export class MapPainter {
     }
     if (marks.parked) blip(marks.parked, "#4aa3df", false);
     for (const p of marks.fuel) blip(p, "#58b7e8", false);
-    if (marks.helicopter) blip(marks.helicopter, "#e8743b", false);
+    for (const p of marks.aircraft) blip(p, "#e8743b", false);
     for (const { point, color } of marks.dangers) blip(point, color, false);
     if (marks.goal) blip(marks.goal, "#f3c53c", true);
     const [x, y] = screen(marks.player);

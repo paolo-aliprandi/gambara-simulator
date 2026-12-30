@@ -5,8 +5,12 @@ import {
   DECKS,
   paced,
   railHeight,
+  RAILS,
   SIDINGS,
   TRACK,
+  TRACKS,
+  GHEDI_SIDINGS,
+  GHEDI_TRACK,
   UNDERPASSES,
   underRails,
 } from "./earthworks";
@@ -35,10 +39,7 @@ const CONCRETE = "#b9b5aa",
   STEEL = "#6a5a50",
   BRICK = "#a9745a";
 /** Piers, as distances along each bridge: clear of the rails and the lane. */
-const PIERS = [
-  [28, 56, 88],
-  [30, 64],
-];
+const PIERS = [[28, 56, 88], [30, 64], [], []];
 const THICK = 0.9;
 /** Where cars wait, from the middle of a crossing. */
 export const STOP = 6.6;
@@ -124,10 +125,11 @@ function viaducts(at: At, nav: Navigation) {
 
 /** Sleepers, rails and ballast; across a road only the rails are left. */
 function lay(line: Point[], at: At, paving: Paving) {
+  const gates = CROSSINGS.map((c) => ({ ...c, dir: heading(c.at) }));
   const crossing = (p: Point, margin: number) =>
-    CROSSINGS.some((c) => {
+    gates.some((c) => {
       const [x, z] = [p[0] - c.at[0], p[1] - c.at[1]];
-      const [dx, dz] = heading(c.at);
+      const [dx, dz] = c.dir;
       return (
         Math.abs(x * dx + z * dz) < c.road / 2 + margin &&
         Math.abs(x * dz - z * dx) < 7
@@ -198,18 +200,21 @@ function lay(line: Point[], at: At, paving: Paving) {
   }
 }
 
+const offTracks = (p: Point) =>
+  Math.min(...TRACKS.map((track) => nearestOnLine(p, track).distance));
 /** Direction of the track where it passes closest to p. */
 function heading(p: Point): Point {
   let best = Infinity,
     dir: Point = [0, 1];
-  for (let i = 1; i < TRACK.length; i++) {
-    const [a, b] = [TRACK[i - 1], TRACK[i]];
-    const { distance } = nearestOnLine(p, [a, b]);
-    if (distance >= best) continue;
-    best = distance;
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-  }
+  for (const track of TRACKS)
+    for (let i = 1; i < track.length; i++) {
+      const [a, b] = [track[i - 1], track[i]];
+      const { distance } = nearestOnLine(p, [a, b]);
+      if (distance >= best) continue;
+      best = distance;
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      dir = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    }
   return dir;
 }
 
@@ -244,7 +249,7 @@ function underpasses(at: At, nav: Navigation) {
         middle[1] + dir[1] * u + dir[0] * off * side,
       ];
       const crest = (p: Point) => {
-        const away = nearestOnLine(p, TRACK).distance;
+        const away = offTracks(p);
         return away < 2.5
           ? railHeight(p) - 0.1
           : railHeight(p) - Math.max(0, away - 2.6) / 1.4 + 0.3;
@@ -381,7 +386,7 @@ function crossings(at: At, nav: Navigation, paving: Paving) {
 
 export function addRailway(at: At, nav: Navigation, paving: Paving) {
   viaducts(at, nav);
-  for (const line of [TRACK, ...SIDINGS]) lay(line, at, paving);
+  for (const line of RAILS) lay(line, at, paving);
   underpasses(at, nav);
   crossings(at, nav, paving);
   // Buffers at the end of the disused track.
@@ -455,8 +460,57 @@ export const PLATFORMS: Point[][] = [
   ],
 ];
 
-/** No track passes further west or east. */
-const beyond = (p: Point) => p[0] < 5850 || p[0] > 8650;
+/** No track passes there. */
+const beyond = (p: Point) => (p[0] < 5850 && p[1] > -12900) || p[0] > 8650;
+
+const PLATFORMS_GHEDI: Point[][] = [
+  [
+    [-1045.6, -17188.6],
+    [-1048.4, -17185.3],
+    [-1024.2, -17164.4],
+    [-1025.1, -17163.6],
+    [-1022.8, -17161.7],
+    [-1008.8, -17150.3],
+    [-1010.9, -17147.8],
+    [-1000, -17138.6],
+    [-995.9, -17142.8],
+    [-984.4, -17132.6],
+    [-982.3, -17134.8],
+    [-1045.6, -17188.6],
+  ],
+  [
+    [-974.6, -17132.2],
+    [-1053.2, -17199.1],
+    [-1051.9, -17200.6],
+    [-973.3, -17133.7],
+    [-974.6, -17132.2],
+  ],
+];
+function addTracks(
+  town: WorldData,
+  prefix: string,
+  platforms: Point[][],
+  lines: Point[][],
+) {
+  platforms.forEach((ring, i) =>
+    town.features.push({
+      id: `${prefix}platform${i}`,
+      kind: "surface",
+      tags: { surface: "pavement", tint: "#bdb8ac" },
+      polygons: [[ring]],
+    }),
+  );
+  town.features.push({
+    id: `${prefix}railway`,
+    kind: "railway",
+    tags: {},
+    lines,
+  });
+}
+export function addGhediTracks(ghedi: WorldData) {
+  clearTracks(ghedi);
+  addTracks(ghedi, "gh-", PLATFORMS_GHEDI, [GHEDI_TRACK, ...GHEDI_SIDINGS]);
+}
 
 /** Puts the railway in the survey, and out of its way what it crosses. */
 export function retouchRailway(asola: WorldData) {
@@ -474,29 +528,28 @@ export function retouchRailway(asola: WorldData) {
       f.widths = [widths.slice(0, i), widths.slice(i + 1)];
     }
   clearTracks(asola);
-  PLATFORMS.forEach((ring, i) =>
-    asola.features.push({
-      id: `as-platform${i}`,
-      kind: "surface",
-      tags: { surface: "pavement", tint: "#bdb8ac" },
-      polygons: [[ring]],
-    }),
-  );
-  asola.features.push({
-    id: "as-railway",
-    kind: "railway",
-    tags: {},
-    lines: [TRACK, ...SIDINGS],
-  });
+  addTracks(asola, "as-", PLATFORMS, [TRACK, ...SIDINGS]);
 }
 
 /** Nothing solid closer to the middle of the rails than this. */
 const GAUGE = 2;
 /** Trees, canals, fences and buildings of a town leave room for the rails. */
 export function clearTracks(town: WorldData) {
-  const lines = [TRACK, ...SIDINGS];
+  const lines = RAILS;
+  // Only the squares the rails cross, with their neighbours, need a measure.
+  const cell = (x: number, z: number) =>
+    Math.floor(x / 8) * 100_003 + Math.floor(z / 8);
+  const near = new Set(
+    lines.flatMap((line) =>
+      paced(line, 2).flatMap(({ p }) =>
+        [-8, 0, 8].flatMap((x) =>
+          [-8, 0, 8].map((z) => cell(p[0] + x, p[1] + z)),
+        ),
+      ),
+    ),
+  );
   const off = (p: Point) =>
-    beyond(p)
+    beyond(p) || !near.has(cell(p[0], p[1]))
       ? Infinity
       : Math.min(...lines.map((line) => nearestOnLine(p, line).distance));
   const cut = (line: Point[], step: number, room: number) => {

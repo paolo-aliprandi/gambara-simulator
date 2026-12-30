@@ -1,4 +1,5 @@
 import type { Point } from "./geo";
+import { unpack } from "./pack";
 import { withPlaces, type Place } from "./places";
 import { retouch } from "./services";
 import { TOWN_CODE } from "./town-code";
@@ -50,6 +51,7 @@ export function assemble(
 ): WorldData {
   if (towns.length !== TOWN_LIST.length)
     throw new Error("Not the towns of town-list.ts");
+  unpack(towns);
   const [gambara, ...neighbours] = towns;
   const last = towns[towns.length - 1];
   gambara.places = withPlaces(gambara.places);

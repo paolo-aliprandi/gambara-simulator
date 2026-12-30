@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Point } from "../src/geo";
-import { fly, type Flight, type Stick } from "../src/helicopter";
+import type { Flight, Stick } from "../src/craft";
+import { fly } from "../src/helicopter";
 
 const parked = (): Flight => ({
   position: [0, 0],

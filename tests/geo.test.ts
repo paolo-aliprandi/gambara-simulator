@@ -10,6 +10,7 @@ import {
   type MultiPolygon,
   type Point,
 } from "../src/geo";
+import { pack, unpack } from "../src/pack";
 import { Navigation } from "../src/navigation";
 import type { WorldData } from "../src/types";
 
@@ -103,8 +104,10 @@ test("nearest road position handles repeated vertices", () => {
     { point: [5, 0], distance: 5 },
   );
 });
-const data: WorldData = JSON.parse(
-  readFileSync(new URL("../public/data/world.json", import.meta.url), "utf8"),
+const data: WorldData = unpack(
+  JSON.parse(
+    readFileSync(new URL("../public/data/world.json", import.meta.url), "utf8"),
+  ),
 );
 test("real extract covers relation 44490, complete boundary and real settlements", () => {
   assert.equal(data.metadata.relation, 44490);
@@ -198,4 +201,30 @@ test("streets are free of surveyed walls and buildings along their centreline", 
     }
   }
   assert.ok(blocked / total < 0.0005, `${blocked} of ${total} blocked`);
+});
+
+test("corners that rounding brings together are read as one", () => {
+  const ring: Point[] = [
+    [0, 0],
+    [4, 0],
+    [4.001, 0.001],
+    [4, 3],
+    [0, 0],
+  ];
+  const town = pack({
+    features: [{ id: "a", kind: "building", tags: {}, polygons: [[ring]] }],
+    trees: [],
+    lamps: [],
+    pylons: [],
+  } as unknown as WorldData);
+  assert.deepEqual(unpack(town).features[0].polygons, [
+    [
+      [
+        [0, 0],
+        [4, 0],
+        [4, 3],
+        [0, 0],
+      ],
+    ],
+  ]);
 });

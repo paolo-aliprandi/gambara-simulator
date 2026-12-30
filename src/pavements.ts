@@ -9,7 +9,7 @@ const EDGE = "#dad4c6",
 /** Pavements standing above the street: their paving, and the kerb around. */
 export class Pavements {
   readonly top = new MeshBuilder(true);
-  readonly kerbs = new MeshBuilder();
+  readonly kerbs = new MeshBuilder(true);
   /** `built` tells where a wall hides the kerb. */
   constructor(private built: (p: Point) => boolean) {
     this.top.drape = (p) => bed(p) + KERB;

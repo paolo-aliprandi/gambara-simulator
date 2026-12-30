@@ -1,26 +1,10 @@
 import * as THREE from "three";
+import { Craft, type Flight, type Stick } from "./craft";
 import { angleDelta, direction, SCALE } from "./driving";
+import { HELI_TANK } from "./fuel";
 import type { Point } from "./geo";
 import { MeshBuilder } from "./mesh";
 
-export type Flight = {
-  position: Point;
-  /** Height of the skids, on the scale of `elevation`. */
-  y: number;
-  heading: number;
-  speed: number;
-  climb: number;
-  turn: number;
-  /** 0 still, 1 fast enough to fly. */
-  rotor: number;
-};
-export type Stick = {
-  throttle: number;
-  steer: number;
-  lift: number;
-  /** Shot down: nothing holds it up any more. */
-  falling?: boolean;
-};
 /** Metres per second squared, a little more than gravity, and the limit. */
 const PLUNGE = 17,
   TERMINAL = 65;
@@ -85,35 +69,23 @@ function mesh(build: (b: MeshBuilder) => void) {
 }
 
 /** Light helicopter, about nine metres long before it is scaled. */
-export class Helicopter {
-  readonly group = new THREE.Group();
-  readonly flight: Flight;
+export class Helicopter extends Craft {
+  readonly name = "Elicottero";
+  readonly tank = HELI_TANK;
+  // Cabin and skids; people walk under the tail boom.
+  protected readonly hull: [number, number, number] = [0.7, 1.4, 1.1];
   private body: THREE.Group;
   private mast: THREE.Object3D;
   private tail: THREE.Object3D;
   private lean = 0;
-  /** From 0, intact, to 1, falling out of the sky. */
-  damage = 0;
-  /** Share of the tank left. */
-  fuel = 1;
-  /** Going to the bottom, with nobody on board. */
-  sinking = false;
   constructor(
-    readonly home: { position: Point; heading: number },
+    home: { position: Point; heading: number },
     ground: number,
     paint = { hull: "#b8322a", trim: "#eeeae0" },
   ) {
+    super(home, ground);
     const RED = paint.hull,
       WHITE = paint.trim;
-    this.flight = {
-      ...home,
-      position: [...home.position],
-      y: ground,
-      speed: 0,
-      climb: 0,
-      turn: 0,
-      rotor: 0,
-    };
     const hull = mesh((b) => {
       b.box(1.7, 0.75, 3.2, 0, 0.62, 0.35, RED, 0.12);
       b.box(1.72, 0.16, 3.0, 0, 0.98, 0.35, WHITE, 0.02);
@@ -154,44 +126,6 @@ export class Helicopter {
     this.group.add(this.body);
     this.group.scale.setScalar(SCALE);
     this.group.rotation.order = "YXZ";
-    this.sync(0);
-  }
-  distance(p: Point): number {
-    if (this.sinking) return Infinity;
-    const { position: q, heading } = this.flight;
-    const [dx, dz] = direction(heading);
-    const x = p[0] - q[0],
-      z = p[1] - q[1];
-    const along = dx * x + dz * z,
-      side = Math.abs(dx * z - dz * x);
-    // Cabin and skids; people walk under the tail boom.
-    return Math.hypot(
-      Math.max(0, side - 0.7),
-      Math.max(0, along - 1.4, -1.1 - along),
-    );
-  }
-  /** Hit by a missile: it lurches and loses height. */
-  jolt() {
-    this.damage = Math.min(1, this.damage + 0.34);
-    this.flight.speed *= 0.5;
-    this.flight.climb -= 5;
-    this.flight.turn += Math.random() < 0.5 ? 2 : -2;
-  }
-  get failed() {
-    return this.damage >= 1;
-  }
-  reset(ground: number) {
-    this.damage = 0;
-    this.fuel = 1;
-    this.sinking = false;
-    Object.assign(this.flight, this.home, {
-      position: [...this.home.position],
-      y: ground,
-      speed: 0,
-      climb: 0,
-      turn: 0,
-      rotor: 0,
-    });
     this.sync(0);
   }
   sync(dt: number) {

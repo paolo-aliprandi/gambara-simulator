@@ -1,21 +1,20 @@
 import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
 import osmtogeojson from "osmtogeojson";
 import clipping from "polygon-clipping";
-import {
-  project,
-  clipLine,
-  inBoundary,
-  nearestOnLine,
-  signedArea,
-} from "../src/geo.ts";
+import { project, clipLine, inBoundary, signedArea } from "../src/geo.ts";
 import { fileOf, TOWN_LIST } from "../src/town-list.ts";
 import { regional } from "./regional.mjs";
 import { joinRoads } from "./join-roads.ts";
+import { lighten } from "./lighten.ts";
+import { pack, unpack } from "../src/pack.ts";
 
 const target = new URL("../public/data/", import.meta.url);
 await mkdir(target, { recursive: true });
 const readData = async (name) =>
   JSON.parse(await readFile(new URL(name, target), "utf8"));
+/** The ground of the towns that others were joined to since. */
+const terrainOf = (id) =>
+  new URL(`../data/terrain-${id}.json`, import.meta.url);
 const id = process.argv[2] ?? "gambara";
 const place = TOWN_LIST.findIndex((t) => t.id === id);
 if (place < 0)
@@ -25,10 +24,16 @@ const town = { ...TOWN_LIST[place], folder: `dbgt${suffix}` };
 if (place) {
   // The last one was joined to those before it.
   const towns = await Promise.all(
-    TOWN_LIST.slice(0, place).map((t) => readData(`${fileOf(t.id)}.json`)),
+    TOWN_LIST.slice(0, place).map(async (t) =>
+      unpack(await readData(`${fileOf(t.id)}.json`)),
+    ),
   );
+  const before = towns.at(-1);
   town.neighbour = {
-    ...towns.at(-1),
+    ...before,
+    terrain:
+      before.terrain ??
+      JSON.parse(await readFile(terrainOf(TOWN_LIST[place - 1].id), "utf8")),
     features: towns.flatMap((t) => t.features),
   };
 }
@@ -213,7 +218,7 @@ if (town.neighbour)
     town.prefix,
   );
 for (const f of survey.features) delete f.box;
-if (town.slack) lighten(survey.features);
+lighten(survey.features);
 const world = {
   boundary: playable,
   bounds,
@@ -240,7 +245,28 @@ const world = {
     ),
   },
 };
-await writeFile(new URL(`${fileOf(id)}.json`, target), JSON.stringify(world));
+// The game takes the ground from the last town, which has that of all the
+// others too; Gambara keeps its own for the tests that load it alone.
+if (place && place < TOWN_LIST.length - 1) {
+  await writeFile(terrainOf(id), JSON.stringify(world.terrain));
+  delete world.terrain;
+}
+if (place > 1) {
+  const name = `${fileOf(TOWN_LIST[place - 1].id)}.json`;
+  const before = await readData(name);
+  if (before.terrain) {
+    await writeFile(
+      terrainOf(TOWN_LIST[place - 1].id),
+      JSON.stringify(before.terrain),
+    );
+    delete before.terrain;
+    await writeFile(new URL(name, target), JSON.stringify(before));
+  }
+}
+await writeFile(
+  new URL(`${fileOf(id)}.json`, target),
+  JSON.stringify(pack(world)),
+);
 console.log(
   JSON.stringify(
     {
@@ -253,37 +279,3 @@ console.log(
     2,
   ),
 );
-
-/** Drops the corners that a straight side passes close to anyway. */
-function straighten(line, slack) {
-  if (line.length < 3) return line;
-  const [a, b] = [line[0], line.at(-1)];
-  let worst = 0,
-    at = 0;
-  for (let i = 1; i < line.length - 1; i++) {
-    const distance =
-      a[0] === b[0] && a[1] === b[1]
-        ? Math.hypot(line[i][0] - a[0], line[i][1] - a[1])
-        : nearestOnLine(line[i], [a, b]).distance;
-    if (distance > worst) [worst, at] = [distance, i];
-  }
-  if (worst < slack) return [a, b];
-  return [
-    ...straighten(line.slice(0, at + 1), slack).slice(0, -1),
-    ...straighten(line.slice(at), slack),
-  ];
-}
-/** The survey follows every bank within centimetres; nobody would notice. */
-function lighten(features) {
-  for (const f of features) {
-    if (!["land", "water", "surface"].includes(f.kind)) continue;
-    const slack = f.kind === "land" ? (town.slack[f.tags.cover] ?? 0.15) : 0.1;
-    f.polygons = f.polygons
-      .map((polygon) =>
-        polygon
-          .map((ring) => straighten(ring, slack))
-          .filter((ring) => ring.length > 3),
-      )
-      .filter((polygon) => polygon.length);
-  }
-}

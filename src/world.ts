@@ -31,7 +31,7 @@ import { addAsola, addAsolaWorks } from "./asola";
 import { addFiesse } from "./fiesse";
 import { addLandmarks, gardenWall, landmarkStyle } from "./landmarks";
 import { Nearby, viewRadius } from "./nearby";
-import { MeshBuilder, textSprite } from "./mesh";
+import { MeshBuilder, release, textSprite } from "./mesh";
 import { hash, type Navigation } from "./navigation";
 import { roadWidth } from "./roads";
 import { addSignals } from "./signals";
@@ -441,7 +441,8 @@ export function createWorld(
     },
     raise,
   );
-  const watersNear = indexWaters();
+  const waters = indexWaters();
+  const watersNear = waters.near;
   for (const f of data.features) {
     if (f.kind === "building" || f.kind === "wall") {
       const first = (f.polygons?.[0]?.[0] ?? f.lines?.[0])?.[0];
@@ -489,6 +490,7 @@ export function createWorld(
   const boards = signs.build();
   boards.traverse((o) => (o.userData.breakable = true));
   scene.add(boards);
+  waters.clear();
   for (const b of [land, channels, paths, lanes, stone, asphalt, kerbs, marks])
     b.finish();
   const solid = new THREE.Mesh(
@@ -523,6 +525,7 @@ export function createWorld(
     );
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
+    grounds.push(mesh.geometry);
     scene.add(mesh);
   }
   const covered = new THREE.Mesh(
@@ -532,6 +535,7 @@ export function createWorld(
   // Before the rest, so that nothing lower down is painted over it.
   covered.renderOrder = -21;
   covered.matrixAutoUpdate = false;
+  release(covered.geometry);
   scene.add(covered);
 
   /** Finds the water within a few metres, other than `own`. */
@@ -565,7 +569,7 @@ export function createWorld(
           const [xs, zs] = [0, 1].map((k) => ring.map((p) => p[k]));
           const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
           const [z0, z1] = [Math.min(...zs), Math.max(...zs)];
-          const within = polygonTest(polygon);
+          const within = polygonTest(polygon, 3);
           add(ring, {
             own: polygon,
             depth: WATERLINE,
@@ -585,17 +589,18 @@ export function createWorld(
           });
         }
     }
-    return (p: Point, own: unknown) =>
+    const near = (p: Point, own: unknown) =>
       (
         cells.get(`${Math.floor(p[0] / SIZE)},${Math.floor(p[1] / SIZE)}`) ?? []
       ).filter((w) => w.own !== own);
+    return { near, clear: () => cells.clear() };
   }
 
   /** Water below its banks, seen through a hole the stencil cuts in the ground. */
   function createChannels(map: THREE.Texture) {
-    const holes = new MeshBuilder(),
-      surface = new MeshBuilder(),
-      banks = new MeshBuilder();
+    const holes = new MeshBuilder(true),
+      surface = new MeshBuilder(true),
+      banks = new MeshBuilder(true);
     const first = order;
     order += 3;
     // Long slivers of water would stand on edge above a dip in the road.
@@ -641,6 +646,7 @@ export function createWorld(
           mesh.renderOrder = first + i;
           mesh.receiveShadow = i > 0;
           mesh.matrixAutoUpdate = false;
+          grounds.push(mesh.geometry);
           scene.add(mesh);
         }
       },
@@ -1393,6 +1399,7 @@ export function createWorld(
   let simple = false;
   let shown: Look;
   const nearby = grounds.map((g) => new Nearby(g));
+  grounds.forEach(release);
   let shownAt: Point = [Infinity, Infinity];
   let shownRadius = 0;
   /** Graphics for weak devices: no shadows, a short view and fewer details. */

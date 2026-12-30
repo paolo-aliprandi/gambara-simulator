@@ -1,0 +1,123 @@
+import type { Style } from "./buildings";
+import { AIRBASE_STYLES, retouchGhediAirbase } from "./ghedi-airbase";
+import { retouchGhediCemetery } from "./ghedi-cemetery";
+import type { Point } from "./geo";
+import { addGhediTracks } from "./railway";
+import type { WorldData } from "./types";
+
+/** Names on OpenStreetMap that other towns have too, or that say too little. */
+const NAMES: Record<string, string> = {
+  Italmark: "Italmark di Ghedi",
+  "McDonald's": "McDonald's di Ghedi",
+  "Poste Italiane": "Poste Italiane di Ghedi",
+  Unicredit: "Unicredit di Ghedi",
+  "Cinema teatro Gabbiano": "Cinema teatro Il Gabbiano",
+  "Punto acqua": "Punto acqua di Ghedi",
+  "Chiesa di San Giovanni Battista (o della Campagnola)":
+    "Chiesa di San Giovanni Battista della Campagnola",
+};
+const TYPES: Record<string, string> = {
+  post_office: "post",
+  cafe: "bar",
+  pub: "bar",
+  ice_cream: "bar",
+};
+/** Places of the map to leave out. */
+const DROPPED = new Set([
+  "Saloon",
+  "Distributore sigarette",
+  "Municipio di Ghedi",
+]);
+/** Where to stand, for places whose point is far from any road. */
+const POINTS: Record<string, Point> = { "Fienil Nuovo": [-3135, -22100] };
+/** What OpenStreetMap lacks: name, x, z of a point outdoors, type. */
+export const PLACES: [string, number, number, string][] = [
+  ["Municipio di Ghedi", -1279.8, -16273.5, "townhall"],
+  ["Loggetta delle Grida", -1316, -16256.5, "monument"],
+  ["Villa Mondella", -1383, -16383, "monument"],
+  ["Cimitero di Ghedi", -852, -16888, "cemetery"],
+  ["Stazione di Ghedi", -1024, -17144, "monument"],
+  ["Torre dell'acquedotto di Ghedi", -1357.5, -16958, "monument"],
+  ["Istituto Vincenzo Capirola", -1269, -15864, "school"],
+  ["Asilo comunale di Ghedi", -1241, -15921, "school"],
+  ["Aeroporto di Ghedi", -1812, -20012, "monument"],
+];
+/** Buildings dressed by hand in ghedi-sites.ts. */
+const bare = (wall: string, more: Partial<Style> = {}): Style => ({
+  wall,
+  brick: false,
+  windows: "none",
+  ...more,
+});
+const TILES = "#a9705a",
+  BRICK = "#b98a6c",
+  CREAM = "#eadfba",
+  WHITE = "#ebe6d9",
+  YELLOW = "#e6c477";
+export const HANDMADE: Record<string, Style> = {
+  ...AIRBASE_STYLES,
+  "gh-v8042": bare(BRICK, { brick: true, flat: true, roof: TILES }),
+  "gh-v2864": bare(BRICK, { brick: true, roof: TILES }),
+  "gh-v4257": bare(BRICK, { brick: true, roof: TILES }),
+  "gh-v4621": bare(BRICK, { brick: true, roof: TILES }),
+  "gh-v8476": bare(BRICK, { brick: true, roof: TILES }),
+  "gh-v5377": bare(BRICK, { brick: true, roof: TILES }),
+  "gh-v3109": bare(BRICK, { brick: true, roof: TILES }),
+  "gh-v7238": bare(CREAM, { flat: true, roof: TILES }),
+  "gh-v8601": bare(CREAM, { roof: TILES }),
+  "gh-v223": bare(CREAM, { roof: TILES }),
+  "gh-v2086": bare(CREAM, { roof: TILES }),
+  "gh-v6428": bare(CREAM, { roof: TILES }),
+  "gh-v6810": bare(CREAM, { roof: TILES }),
+  "gh-v6819": bare("#b3a08a", { flat: true, roof: "#a8937c" }),
+  "gh-v5065": bare(WHITE, { roof: TILES }),
+  "gh-v7557": bare(WHITE, { roof: TILES }),
+  "gh-v5905": bare("#b5603f", { brick: true, flat: true, roof: "#8c8b87" }),
+  "gh-v2277": bare("#b5603f", { brick: true, flat: true, roof: "#8c8b87" }),
+  "gh-v3392": bare(YELLOW, { roof: TILES }),
+  "gh-v8713": bare(YELLOW, { roof: TILES }),
+  "gh-v8553": bare(YELLOW, { roof: TILES }),
+  "gh-v8156": bare(YELLOW, { roof: TILES }),
+  "gh-v1356": bare("#ecd38e", { roof: "#8a6350" }),
+  "gh-v9147": bare("#cf9d78", { flat: true, roof: "#b98d78" }),
+  "gh-v5776": bare("#cf9d78", { flat: true, roof: "#b98d78" }),
+  "gh-v8957": bare("#dfab3f", { flat: true, roof: "#c6c5bf" }),
+  "gh-v7703": bare("#e3bd72", { roof: "#96614a" }),
+  "gh-v3369": bare(WHITE, { roof: "#96614a" }),
+  "gh-v4060": bare("#8d9464", { flat: true, roof: "#a5a49d" }),
+};
+/** Eaves, where photographs give another height than the survey. */
+const HEIGHTS: Record<string, string> = {
+  "gh-v8042": "19.6",
+  "gh-v7238": "9",
+  "gh-v5065": "7.6",
+  "gh-v5905": "7.6",
+  "gh-v3392": "7.5",
+  "gh-v1356": "7.5",
+  "gh-v9147": "8.2",
+  "gh-v8957": "7",
+};
+
+/** Before the Madonna del Caravaggio there are only low stones on Street View. */
+const CHURCHYARD_FENCE = "gh-f27510";
+
+export function retouchGhedi(town: WorldData) {
+  addGhediTracks(town);
+  retouchGhediCemetery(town);
+  retouchGhediAirbase(town);
+  town.features = town.features.filter((f) => f.id !== CHURCHYARD_FENCE);
+  for (const f of town.features) f.tags.height = HEIGHTS[f.id] ?? f.tags.height;
+  town.places = town.places
+    .filter((p) => !DROPPED.has(p.name))
+    .map((p) => {
+      const name = NAMES[p.name] ?? p.name;
+      // A courier, not one of the post offices one can travel between.
+      const type = name === "Mail Boxes Etc." ? "shop" : TYPES[p.type];
+      return {
+        ...p,
+        name,
+        type: type ?? p.type,
+        point: POINTS[name] ?? p.point,
+      };
+    });
+}

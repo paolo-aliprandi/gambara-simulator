@@ -6,12 +6,19 @@ Run from the root of the repository, after the import has filled data/ortho.
 
 import json
 import sys
+from itertools import accumulate
 
 from PIL import Image, ImageDraw
 
 SIZE, STEP = 1000, 10
 town, out, *views = sys.argv[1:]
 features = json.load(open(f"public/data/{'world' if town == 'gambara' else town}.json"))["features"]
+
+
+def line(steps):
+    """Undoes src/pack.ts."""
+    xs, zs = (accumulate(steps[i::2]) for i in (0, 1))
+    return [(x / 100, z / 100) for x, z in zip(xs, zs)]
 
 
 def crop(x, z, half):
@@ -28,7 +35,7 @@ def crop(x, z, half):
     for f in features:
         if f["kind"] != "building":
             continue
-        ring = [at(p) for p in f["polygons"][0][0]]
+        ring = [at(p) for p in line(f["polygons"][0][0])]
         if any(0 < a < SIZE and 0 < b < SIZE for a, b in ring):
             draw.line(ring, fill="cyan")
             draw.text(ring[0], f["id"], fill="yellow")

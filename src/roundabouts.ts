@@ -79,10 +79,17 @@ const found = new WeakMap<Feature[], Round[]>();
 export function roundabouts(features: Feature[]): Round[] {
   const known = found.get(features);
   if (known) return known;
-  const groups: Point[][] = [];
+  const groups: Point[][] = [],
+    whole: Point[][] = [];
   for (const f of features) {
     if (f.kind !== "road" || f.tags.junction !== "roundabout") continue;
     for (const line of f.lines ?? []) {
+      const [a, b] = [line[0], line.at(-1)!];
+      // A closed ring is complete, even with another one next to it.
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.1) {
+        whole.push([...line]);
+        continue;
+      }
       const group = groups.find((g) =>
         g.some((p) =>
           line.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 30),
@@ -92,7 +99,7 @@ export function roundabouts(features: Feature[]): Round[] {
       else groups.push([...line]);
     }
   }
-  const rounds = groups.map((g) => new Round(g));
+  const rounds = [...whole, ...groups].map((g) => new Round(g));
   found.set(features, rounds);
   return rounds;
 }

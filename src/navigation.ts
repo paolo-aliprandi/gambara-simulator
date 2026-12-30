@@ -1,5 +1,6 @@
 import {
   inBoundary,
+  polygonTest,
   nearestOnLine,
   pointInPolygon,
   type Point,
@@ -14,6 +15,7 @@ const CELL = 64;
 const MAX_RADIUS = 2;
 type Box = [number, number, number, number];
 type Area = { polygon: Polygon; box: Box };
+type Water = Area & { within?: (p: Point) => boolean };
 type Building = Area & { height: number };
 type Segment = { line: Point[]; half: number };
 const boxOf = (ring: Point[]): Box => {
@@ -64,7 +66,8 @@ export class Navigation {
   private segments = new Map<string, Segment[]>();
   private walls = new Map<string, Point[][]>();
   private grounds = new Map<string, (Area & { kind: string })[]>();
-  private waters = new Map<string, Area[]>();
+  private roadBoxes: Box[] = [];
+  private waters = new Map<string, Water[]>();
   private ditches = new Map<string, Segment[]>();
   private obstacles = new Map<string, { point: Point; radius: number }[]>();
   private stands = new Map<string, Area[]>();
@@ -72,11 +75,14 @@ export class Navigation {
   market = false;
   private density = new Map<string, number>();
   readonly roads: Point[][] = [];
+  private readonly borders: ((p: Point) => boolean)[];
   constructor(readonly data: WorldData) {
+    this.borders = data.boundary.map((polygon) => polygonTest(polygon));
     for (const f of data.features) {
       if (f.kind === "road")
         for (const [l, line] of (f.lines ?? []).entries()) {
           this.roads.push(line);
+          this.roadBoxes.push(boxOf(line));
           for (let i = 1; i < line.length; i++) {
             const segment = [line[i - 1], line[i]];
             this.index(this.segments, segment, 12, {
@@ -231,7 +237,12 @@ export class Navigation {
   wet(p: Point): boolean {
     return (
       this.at(this.waters, p).some(
-        ({ polygon, box }) => near(p, box) && pointInPolygon(p, polygon),
+        (w) =>
+          near(p, w.box) &&
+          // Only the long canals are worth an index.
+          (w.polygon[0].length < 60
+            ? pointInPolygon(p, w.polygon)
+            : (w.within ??= polygonTest(w.polygon))(p)),
       ) &&
       this.roadClearance(p) > 0.3 &&
       !PAVED.has(this.groundAt(p))
@@ -284,15 +295,20 @@ export class Navigation {
           return false;
       }
     }
-    return inBoundary(p, this.data.boundary);
+    return this.borders.some((within) => within(p));
   }
   safeDestination(p: Point): Point | null {
-    if (!inBoundary(p, this.data.boundary)) return null;
-    const candidates = this.roads
-      .map((line) => nearestOnLine(p, line))
-      .sort((a, b) => a.distance - b.distance);
-    for (const candidate of candidates)
-      if (this.isFree(candidate.point)) return candidate.point;
+    if (!this.borders.some((within) => within(p))) return null;
+    // Most calls end at a road close by, without measuring all the others.
+    for (const reach of [60, Infinity]) {
+      const candidates = this.roads
+        .filter((_, i) => near(p, this.roadBoxes[i], reach))
+        .map((line) => nearestOnLine(p, line))
+        .filter((c) => c.distance <= reach)
+        .sort((a, b) => a.distance - b.distance);
+      for (const candidate of candidates)
+        if (this.isFree(candidate.point)) return candidate.point;
+    }
     if (this.isFree(p)) return p;
     return null;
   }

@@ -55,25 +55,29 @@ export function pointInPolygon(p: Point, polygon: Polygon): boolean {
 }
 
 /** The same test for many points: only the sides at their height are looked at. */
-export function polygonTest(polygon: Polygon): (p: Point) => boolean {
-  const BAND = 8;
+export function polygonTest(
+  polygon: Polygon,
+  height = 8,
+): (p: Point) => boolean {
   const rings = polygon.map((ring) => {
     const bands = new Map<number, Point[]>();
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
       const [low, high] = [
         Math.min(ring[i][1], ring[j][1]) - 1e-6,
         Math.max(ring[i][1], ring[j][1]) + 1e-6,
-      ].map((z) => Math.floor(z / BAND));
+      ].map((z) => Math.floor(z / height));
       for (let k = low; k <= high; k++) {
         const band = bands.get(k);
         if (band) band.push(ring[j], ring[i]);
         else bands.set(k, [ring[j], ring[i]]);
       }
     }
+    // Growing leaves room to spare, which some of these would keep for good.
+    for (const [k, band] of bands) bands.set(k, band.slice());
     return bands;
   });
   const within = (p: Point, bands: Map<number, Point[]>) => {
-    const sides = bands.get(Math.floor(p[1] / BAND));
+    const sides = bands.get(Math.floor(p[1] / height));
     return !!sides && pointInRing(p, sides, 2);
   };
   return (p) =>
@@ -88,8 +92,10 @@ export function nearestOnLine(
   p: Point,
   line: Point[],
 ): { point: Point; distance: number } {
-  let point: Point = line[0];
-  let distance = Infinity;
+  // Called millions of times while loading: nothing is allocated on the way.
+  const [px, py] = p;
+  let [x, y] = line[0];
+  let best = Infinity;
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1],
       b = line[i];
@@ -97,19 +103,18 @@ export function nearestOnLine(
       dy = b[1] - a[1];
     const length = dx * dx + dy * dy;
     const t = length
-      ? Math.max(
-          0,
-          Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length),
-        )
+      ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / length))
       : 0;
-    const q: Point = [a[0] + t * dx, a[1] + t * dy];
-    const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
-    if (d < distance) {
-      point = q;
-      distance = d;
+    const qx = a[0] + t * dx,
+      qy = a[1] + t * dy;
+    const d = (px - qx) * (px - qx) + (py - qy) * (py - qy);
+    if (d < best) {
+      x = qx;
+      y = qy;
+      best = d;
     }
   }
-  return { point, distance };
+  return { point: [x, y], distance: Math.sqrt(best) };
 }
 
 export function signedArea(ring: Point[]): number {

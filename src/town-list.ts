@@ -11,8 +11,6 @@ export type TownEntry = {
   prefix: string;
   /** Requests to split the map in, when it is too large for one. */
   parts?: number;
-  /** How far outlines may be simplified, in metres by land cover. */
-  slack?: Readonly<Record<string, number>>;
 };
 
 /**
@@ -42,7 +40,6 @@ export const TOWN_LIST = [
     bbox: [10.3547, 45.169, 10.5053, 45.2741],
     prefix: "as-",
     parts: 2,
-    slack: { wild: 0.6, field: 0.6, green: 0.4, wood: 0.6, yard: 0.15 },
   },
   {
     id: "gottolengo",
@@ -65,6 +62,14 @@ export const TOWN_LIST = [
     relation: 44637,
     bbox: [10.2845, 45.2815, 10.3443, 45.3314],
     prefix: "is-",
+  },
+  {
+    id: "ghedi",
+    name: "Ghedi",
+    relation: 44729,
+    bbox: [10.2183, 45.3243, 10.3233, 45.4648],
+    prefix: "gh-",
+    parts: 2,
   },
 ] as const satisfies readonly TownEntry[];
 

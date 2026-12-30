@@ -149,6 +149,17 @@ export class MeshBuilder {
     this.index[this.corners++] = i;
   }
   tri(a: V3, b: V3, c: V3, color: string, uv?: [V2, V2, V2]) {
+    this.split(a, b, c, color, uv, 0);
+  }
+  /** `straight` has a bit for each side already known not to bend. */
+  private split(
+    a: V3,
+    b: V3,
+    c: V3,
+    color: string,
+    uv: [V2, V2, V2] | undefined,
+    straight: number,
+  ) {
     // Each split halves the area, so this floor also ends the recursion.
     const area =
       Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) /
@@ -163,21 +174,25 @@ export class MeshBuilder {
       const ab = span(a, b),
         bc = span(b, c),
         ca = span(c, a);
-      const sides: [V3, V3, V3][] = [
-        [a, b, c],
-        [b, c, a],
-        [c, a, b],
-      ];
       // The longest first. Deciding from the side alone keeps neighbouring
       // triangles joined.
       const longest = bc > ab ? (ca > bc ? 2 : 1) : ca > ab ? 2 : 0;
-      if (longest) sides.unshift(...sides.splice(longest, 1));
-      const bent = sides.find(([s, t]) => bends(s, t, this.drape!));
-      if (bent) {
-        const [s, t, o] = bent;
+      const next = longest ? 0 : 1;
+      const corners = [a, b, c];
+      for (const side of [longest, next, 3 - longest - next]) {
+        if (straight & (1 << side)) continue;
+        const s = corners[side],
+          t = corners[(side + 1) % 3],
+          o = corners[(side + 2) % 3];
+        if (!bends(s, t, this.drape)) {
+          straight |= 1 << side;
+          continue;
+        }
         const m: V3 = [(s[0] + t[0]) / 2, (s[1] + t[1]) / 2, (s[2] + t[2]) / 2];
-        this.tri(s, m, o, color);
-        this.tri(m, t, o, color);
+        const os = (straight >> ((side + 2) % 3)) & 1,
+          to = (straight >> ((side + 1) % 3)) & 1;
+        this.split(s, m, o, color, undefined, os << 2);
+        this.split(m, t, o, color, undefined, to << 1);
         return;
       }
     }
@@ -432,6 +447,20 @@ export class MeshBuilder {
     this.count = this.corners = 0;
     return geometry;
   }
+}
+
+/**
+ * Leaves the vertices of something that never changes to the graphics card
+ * alone, once they are there. If it loses them, the page is loaded again.
+ */
+export function release(geometry: THREE.BufferGeometry) {
+  geometry.computeBoundingSphere();
+  for (const attribute of Object.values(geometry.attributes))
+    (attribute as THREE.BufferAttribute).onUpload(function (
+      this: THREE.BufferAttribute,
+    ) {
+      (this as { array: unknown }).array = null;
+    });
 }
 
 /** Ring with positive signed area, so walls can be wound consistently. */

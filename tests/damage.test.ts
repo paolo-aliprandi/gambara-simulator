@@ -10,6 +10,7 @@ import { Missiles, MORTARS } from "../src/mortars";
 import { Navigation } from "../src/navigation";
 import { Police } from "../src/police";
 import { RoadGraph } from "../src/roads";
+import { unpack } from "../src/pack";
 import { elevation, loadTerrain } from "../src/terrain";
 import { Traffic } from "../src/traffic";
 import type { WorldData } from "../src/types";
@@ -84,8 +85,8 @@ Object.assign(globalThis, {
 });
 
 const gambara = () => {
-  const data: WorldData = JSON.parse(
-    readFileSync("public/data/world.json", "utf8"),
+  const data: WorldData = unpack(
+    JSON.parse(readFileSync("public/data/world.json", "utf8")),
   );
   loadTerrain(data.terrain);
   const graph = new RoadGraph(data.features),

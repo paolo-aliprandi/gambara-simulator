@@ -92,7 +92,10 @@ It visits every town, on a phone and on a desktop, and fails above the limits
 at the top of `tests/browser/speed.spec.ts`: memory, draw calls, triangles,
 downloads, lettering, and loading against the published game (so it needs the
 network, and has to run before the deploy). A plain town costs about 300,000 triangles
-everywhere on the map, 25 MB of memory and 2.4 MB of download.
+everywhere on the map, 25 MB of memory and 2.4 MB of download. Town files are
+packed by `src/pack.ts`, which gives features sharing a corner the same array:
+never change a point in place. When loading is over the limit, profile it: most
+of it is relief looked up along edges.
 
 Above a limit, make the town lighter: merge into the layers given by `at`; no
 material, light or texture per building; nothing per frame; less detail where

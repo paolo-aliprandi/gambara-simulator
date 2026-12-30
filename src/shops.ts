@@ -53,6 +53,7 @@ export function planShops(data: WorldData, nav: Navigation): Front[] {
       : buildings)
       for (const polygon of f.polygons ?? []) {
         const [x, z] = polygon[0][0];
+        if (Math.abs(x - point[0]) > 110) continue;
         if (Math.hypot(x - point[0], z - point[1]) > 110) continue;
         const inside = pointInPolygon(point, polygon);
         const ring = oriented(polygon[0]);
@@ -95,24 +96,30 @@ export function planShops(data: WorldData, nav: Navigation): Front[] {
   return fronts;
 }
 
-const COLUMNS = 4,
+const WIDTH = 2048,
   ROWS = 64,
+  /** The longest label, and the height of all. */
   CELL: V2 = [512, 64];
 /** All lettering in town, on one texture and one mesh. */
 export class Signs {
   private canvas = document.createElement("canvas");
   private ctx: CanvasRenderingContext2D;
   readonly mesh = new MeshBuilder();
-  private count = 0;
+  /** How much of each row is written already, in pixels. */
+  private rows = new Array<number>(ROWS).fill(0);
   /** Lettering that found no room. */
   readonly dropped: string[] = [];
-  readonly room = COLUMNS * ROWS;
+  /** In labels of full length. */
+  readonly room = (WIDTH * ROWS) / CELL[0];
   get used() {
-    return this.count;
+    return Math.ceil(this.rows.reduce((s, x) => s + x, 0) / CELL[0]);
   }
-  private labels = new Map<string, { index: number; pixels: number }>();
+  private labels = new Map<
+    string,
+    { x: number; row: number; pixels: number }
+  >();
   constructor() {
-    this.canvas.width = COLUMNS * CELL[0];
+    this.canvas.width = WIDTH;
     this.canvas.height = ROWS * CELL[1];
     this.ctx = this.canvas.getContext("2d")!;
   }
@@ -133,30 +140,30 @@ export class Signs {
     const key = JSON.stringify([text, background, ink]);
     let label = this.labels.get(key);
     if (!label) {
-      if (this.count >= this.room) {
-        this.dropped.push(text);
-        return;
-      }
-      const x = (this.count % COLUMNS) * CELL[0],
-        row = Math.floor(this.count / COLUMNS) * CELL[1];
-      const light = new THREE.Color(background).getHSL({ h: 0, s: 0, l: 0 }).l;
-      ctx.fillStyle = background;
-      ctx.fillRect(x, row, ...CELL);
-      ctx.fillStyle = ink ?? (light > 0.45 ? "#2c2a26" : "#fbf6e6");
-      ctx.textBaseline = "middle";
       const font = (px: number) => `bold ${px}px system-ui, sans-serif`;
       ctx.font = font(44);
       const wanted = ctx.measureText(text).width + 36;
-      const pixels = Math.min(CELL[0], wanted);
+      const pixels = Math.min(CELL[0], Math.ceil(wanted));
+      const line = this.rows.findIndex((x) => x + pixels <= WIDTH);
+      if (line < 0) {
+        this.dropped.push(text);
+        return;
+      }
+      const x = this.rows[line],
+        row = line * CELL[1];
+      this.rows[line] += pixels;
+      const light = new THREE.Color(background).getHSL({ h: 0, s: 0, l: 0 }).l;
+      ctx.fillStyle = background;
+      ctx.fillRect(x, row, pixels, CELL[1]);
+      ctx.fillStyle = ink ?? (light > 0.45 ? "#2c2a26" : "#fbf6e6");
+      ctx.textBaseline = "middle";
       if (wanted > CELL[0])
         ctx.font = font((44 * (CELL[0] - 36)) / (wanted - 36));
       ctx.fillText(text, x + 18, row + CELL[1] / 2 + 3);
-      label = { index: this.count++, pixels };
+      label = { x, row, pixels };
       this.labels.set(key, label);
     }
-    const { pixels } = label;
-    const x = (label.index % COLUMNS) * CELL[0],
-      row = Math.floor(label.index / COLUMNS) * CELL[1];
+    const { x, row, pixels } = label;
     let width = (height * pixels) / CELL[1];
     if (width > room) {
       height *= room / width;

@@ -1,0 +1,229 @@
+import * as THREE from "three";
+import { Craft, type Flight, type Stick } from "./craft";
+import { direction, SCALE } from "./driving";
+import type { Point } from "./geo";
+import { f35, tornado, type Airframe } from "./plane-models";
+
+type Limits = {
+  /** Metres per second with the afterburner on. */
+  top: number;
+};
+/** 220 km/h: slower than this the wheels do not leave the runway. */
+export const ROTATE = 220 / 3.6;
+/** Below this, in the air, the wings hold nothing up. */
+export const STALL = 52;
+/** What it slows down to when coming in to land. */
+const APPROACH = 58;
+/** Metres per second: touching down any harder breaks it. */
+export const HARD = 8;
+const CEILING = 650;
+
+/**
+ * Advances a jet over `floor`, the height its wheels can rest on at a point.
+ * Returns the speed of a crash, or 0.
+ */
+export function flyJet(
+  f: Flight,
+  stick: Stick,
+  dt: number,
+  floor: (p: Point) => number,
+  { top }: Limits,
+): number {
+  const power = stick.dry || stick.falling ? 0 : 1;
+  f.rotor += Math.max(-dt / 5, Math.min(dt / 2.5, power - f.rotor));
+  const { throttle, steer } = stick;
+  let above = f.y - floor(f.position);
+  let grounded = above <= 0.02 && f.climb <= 0;
+  if (grounded && stick.lift > 0 && f.speed >= ROTATE && f.rotor > 0.5) {
+    grounded = false;
+    f.climb = 2;
+  }
+  const v = Math.abs(f.speed);
+  const smooth = (rate: number) => 1 - Math.exp(-rate * dt);
+  if (grounded) {
+    f.climb = 0;
+    if (throttle > 0 && power)
+      f.speed = Math.min(95, f.speed + 8 * f.rotor * dt);
+    else if (throttle < 0 && f.speed <= 0 && power)
+      // Pushed back by the tug, so that nobody stays stuck against a wall.
+      f.speed = Math.max(-2.5, f.speed - 2 * dt);
+    else {
+      const brake = (throttle < 0 ? 9 : 2) * dt;
+      f.speed -= Math.sign(f.speed) * Math.min(v, brake);
+    }
+    const wheel =
+      (steer * Math.sign(f.speed) * Math.min(1, v / 4) * 0.9) / (1 + v / 25);
+    f.turn += (wheel - f.turn) * smooth(6);
+  } else if (stick.falling) {
+    f.climb = Math.max(-75, Math.min(0, f.climb) - 17 * dt);
+    f.turn += (steer - f.turn) * smooth(1);
+  } else {
+    const wanted = !power
+      ? APPROACH + 4
+      : throttle > 0
+        ? top
+        : throttle < 0
+          ? APPROACH
+          : top * 0.5;
+    f.speed += (wanted - f.speed) * smooth(wanted > f.speed ? 0.13 : 0.28);
+    f.turn +=
+      (steer * Math.min(0.75, 90 / Math.max(1, v)) - f.turn) * smooth(3);
+    let climb: number;
+    if (f.speed < STALL) {
+      climb = -14;
+      f.speed += 5 * dt;
+    } else {
+      climb = stick.lift * Math.min(60, f.speed * 0.4);
+      if (!power) climb = Math.min(climb, -6);
+      climb = Math.min(climb, Math.max(0, CEILING - f.y));
+      // Levels out by itself close to the ground.
+      if (climb < 0) climb = Math.max(climb, -1.5 - above * 0.6);
+    }
+    f.climb += (climb - f.climb) * smooth(climb > f.climb ? 3.5 : 2);
+  }
+  f.heading -= f.turn * dt;
+
+  const [dx, dz] = direction(f.heading);
+  const steps = Math.max(1, Math.ceil((Math.abs(f.speed) * dt) / 0.8));
+  let below = f.y - above;
+  for (let i = 0; i < steps; i++) {
+    const step = (f.speed * dt) / steps;
+    const next: Point = [f.position[0] + dx * step, f.position[1] + dz * step];
+    const under = floor(next);
+    if (under > f.y + 0.35) {
+      const impact = Math.abs(f.speed);
+      f.speed = 0;
+      return impact;
+    }
+    // Wheels follow the ground up and down, but not off a ledge.
+    if (grounded && f.y - under < 0.5) f.y = under;
+    else f.y = Math.max(f.y, under);
+    f.position = next;
+    below = under;
+  }
+  f.y += f.climb * dt;
+  above = f.y - below;
+  if (above > 0 || grounded) return 0;
+  const hit = -f.climb;
+  f.y = below;
+  f.climb = 0;
+  return hit > HARD ? hit : 0;
+}
+
+type Model = Limits & {
+  name: string;
+  tank: { litres: number; seconds: number };
+  build: () => Airframe;
+};
+export const MODELS = {
+  tornado: {
+    name: "Tornado",
+    top: 800 / 3.6,
+    tank: { litres: 5800, seconds: 480 },
+    build: tornado,
+  },
+  f35: {
+    name: "F-35A",
+    top: 950 / 3.6,
+    tank: { litres: 8300, seconds: 540 },
+    build: f35,
+  },
+} satisfies Record<string, Model>;
+const frames = new Map<Model, Airframe>();
+
+/** Height of the axis it rolls around, before scaling. */
+const AXIS = 2.2;
+/** Metres beyond which it is a dot not worth drawing. */
+const VISIBLE = 2500;
+
+export class Plane extends Craft {
+  readonly name: string;
+  readonly tank: Model["tank"];
+  protected readonly hull: [number, number, number] = [0.75, 5.3, 4.9];
+  private body = new THREE.Group();
+  private gear: THREE.Object3D;
+  private wings: THREE.Object3D[];
+  private flame: THREE.Object3D;
+  /** 0 on its wheels, 1 with the undercarriage away. */
+  private tucked = 0;
+  /** Set by the pilot: afterburner lit. */
+  burning = false;
+  constructor(
+    readonly model: Model,
+    home: { position: Point; heading: number },
+    ground: number,
+  ) {
+    super(home, ground);
+    this.name = model.name;
+    this.tank = model.tank;
+    let frame = frames.get(model);
+    if (!frame) frames.set(model, (frame = model.build()));
+    const part = (g: THREE.BufferGeometry, m: THREE.Material, solid = true) => {
+      const mesh = new THREE.Mesh(g, m);
+      mesh.castShadow = mesh.receiveShadow = solid;
+      return mesh;
+    };
+    const inner = new THREE.Group();
+    inner.position.y = -AXIS;
+    this.gear = part(frame.gear, frame.skin);
+    this.flame = part(frame.flame, frame.fire, false);
+    this.flame.visible = false;
+    this.wings = (frame.wings ?? []).map(({ geometry, pivot }) => {
+      const wing = part(geometry, frame.skin);
+      wing.position.set(...pivot);
+      return wing;
+    });
+    inner.add(
+      part(frame.body, frame.skin),
+      this.gear,
+      this.flame,
+      ...this.wings,
+    );
+    this.body.position.y = AXIS;
+    this.body.add(inner);
+    this.group.add(this.body);
+    this.group.scale.setScalar(SCALE);
+    this.body.rotation.order = "XZY";
+    this.sync(0);
+  }
+  /** Radians, nose up. */
+  get pitch() {
+    const { climb, speed, rotor } = this.flight;
+    if (!this.tucked && !climb) return 0;
+    const slow = Math.max(0, 1 - (speed - STALL) / 60) * 0.12 * rotor;
+    return Math.atan2(climb, Math.max(40, speed)) * 0.9 + slow;
+  }
+  /** Radians, right wing down. */
+  get bank() {
+    const { turn, speed } = this.flight;
+    if (!this.tucked) return 0;
+    return (turn / Math.min(0.75, 90 / Math.max(1, speed))) * 1.15;
+  }
+  /** Tells how far the wheels are from the ground, and what can be seen. */
+  settle(above: number, eye: Point, dt: number) {
+    const f = this.flight;
+    const up = above > 14 && f.speed > ROTATE + 8 ? 1 : 0;
+    this.tucked =
+      above < 0.1 ? 0 : Math.max(0.01, this.tucked + (up ? dt : -dt));
+    this.tucked = Math.min(1, this.tucked);
+    this.group.visible =
+      Math.hypot(f.position[0] - eye[0], f.position[1] - eye[1]) < VISIBLE;
+  }
+  sync(dt: number) {
+    const f = this.flight;
+    this.group.position.set(f.position[0], f.y, f.position[1]);
+    this.group.rotation.y = f.heading;
+    const ease = dt ? 1 - Math.exp(-5 * dt) : 1;
+    this.body.rotation.x += (-this.pitch - this.body.rotation.x) * ease;
+    this.body.rotation.z += (this.bank - this.body.rotation.z) * ease;
+    this.gear.visible = this.tucked < 1;
+    this.gear.scale.y = 1 - this.tucked * 0.7;
+    this.gear.position.y = this.tucked * 1.4;
+    // Swept back as it gets faster: 25 degrees to 67.
+    const sweep = Math.max(0, Math.min(1, (f.speed - 110) / 90)) * 0.73;
+    this.wings.forEach((w, i) => (w.rotation.y = i ? -sweep : sweep));
+    this.flame.visible = this.burning && f.rotor > 0.8;
+    if (this.flame.visible)
+      this.flame.scale.setScalar(0.9 + Math.random() * 0.2);
+  }
+}

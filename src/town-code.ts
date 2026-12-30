@@ -15,6 +15,8 @@ import { addRemedelloSites } from "./remedello-sites";
 import { addRemedelloSquare } from "./remedello-square";
 import * as isorella from "./isorella";
 import { addIsorellaSites } from "./isorella-sites";
+import * as ghedi from "./ghedi";
+import { addGhediSites } from "./ghedi-sites";
 import type { Front, Signs } from "./shops";
 import type { At, Paving } from "./street";
 import type { TownId } from "./town-list";
@@ -77,5 +79,11 @@ export const TOWN_CODE: Record<Exclude<TownId, "gambara">, TownCode> = {
     retouch: isorella.retouchIsorella,
     handmade: isorella.HANDMADE,
     add: addIsorellaSites,
+  },
+  ghedi: {
+    places: ghedi.PLACES,
+    retouch: ghedi.retouchGhedi,
+    handmade: ghedi.HANDMADE,
+    add: addGhediSites,
   },
 };

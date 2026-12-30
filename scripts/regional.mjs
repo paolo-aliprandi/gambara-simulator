@@ -13,6 +13,7 @@ import {
   project,
   signedArea,
 } from "../src/geo.ts";
+import { RAMPS } from "../src/earthworks.ts";
 import { roadWidth } from "../src/roads.ts";
 import { TERRACE } from "../src/terrain.ts";
 
@@ -196,11 +197,16 @@ function relief(spots, bounds, roads, boundary, neighbour) {
     : [bounds[0] - STEP, bounds[1] - STEP].map(Math.floor);
   const columns = Math.ceil((bounds[2] + STEP - origin[0]) / STEP) + 1,
     rows = Math.ceil((bounds[3] + STEP - origin[1]) / STEP) + 1;
+  // The banks up to the bridges are made by earthworks.ts.
+  spots = spots.filter(({ geometry }) => {
+    const p = project(geometry.x, geometry.y);
+    return !RAMPS.some((line) => nearestOnLine(p, line).distance < 9);
+  });
   const bins = new Map();
   for (const { attributes: a, geometry } of spots) {
     // Roofs and bridges are not ground.
     if (!["01", "0101", "0301"].includes(a.PT_QUO_SED)) continue;
-    if (!(a.PT_QUO_Q > 25 && a.PT_QUO_Q < 65)) continue;
+    if (!(a.PT_QUO_Q > 25 && a.PT_QUO_Q < 150)) continue;
     const p = project(geometry.x, geometry.y);
     if (pointInRing(p, TERRACE)) continue;
     const key = `${Math.round((p[0] - origin[0]) / STEP)},${Math.round((p[1] - origin[1]) / STEP)}`;
@@ -241,7 +247,7 @@ function relief(spots, bounds, roads, boundary, neighbour) {
   const profile = roadProfile(
     spots
       .filter(({ attributes: a }) => a.PT_QUO_SED === "0101")
-      .filter(({ attributes: a }) => a.PT_QUO_Q > 25 && a.PT_QUO_Q < 65)
+      .filter(({ attributes: a }) => a.PT_QUO_Q > 25 && a.PT_QUO_Q < 150)
       .map(({ attributes: a, geometry }) => ({
         p: project(geometry.x, geometry.y),
         h: a.PT_QUO_Q - LEVEL,

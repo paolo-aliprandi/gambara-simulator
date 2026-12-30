@@ -213,13 +213,29 @@ export function roadsideDitches(
     }
     return joined;
   };
+  /** Inside a hairpin, a ditch would come back beside itself. */
+  const once = (run: Point[]) => {
+    const beside = run.findIndex((p, i) => {
+      let along = 0;
+      for (let k = i - 1; k >= 0; k--) {
+        along += Math.hypot(
+          run[k + 1][0] - run[k][0],
+          run[k + 1][1] - run[k][1],
+        );
+        const gap = Math.hypot(run[k][0] - p[0], run[k][1] - p[1]);
+        if (gap < APART && along > APART * 2.5) return true;
+      }
+      return false;
+    });
+    return beside < 0 ? run : run.slice(0, beside);
+  };
   const lines: Point[][] = [];
   for (const side of [0, 1])
     for (const road of roads) {
       const kept = road[side].runs.flatMap((run) =>
         waters.without(run, APART, true),
       );
-      for (const run of join(kept)) {
+      for (const run of join(kept).map(once)) {
         if (lengthOf(run) < SHORTEST) continue;
         const line = straighten(run);
         for (const at of [0, -1]) {

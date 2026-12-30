@@ -19,7 +19,7 @@ const WHITE = "#f4f1e8",
   BIG = { frame: WHITE, glass: GLASS, border: 0.3 };
 
 /** Tiled roof whose gable end is wall w, `depth` long and `half` wide a side. */
-function saddle(
+export function saddle(
   w: Wall,
   depth: number,
   half: number,
@@ -46,7 +46,7 @@ function saddle(
 }
 
 /** Two orders of white pilasters under a pediment. */
-function front(
+export function front(
   site: Site,
   w: Wall,
   o: {
@@ -87,7 +87,7 @@ function front(
   );
 }
 
-function door(w: Wall, t: number, width: number, height: number) {
+export function door(w: Wall, t: number, width: number, height: number) {
   const half = width / 2;
   w.slab([t - half - 0.4, t + half + 0.4, 0, height + 0.4], 0.28, WHITE);
   w.slab([t - half, t + half, 0, height], 0.32, WOOD);
