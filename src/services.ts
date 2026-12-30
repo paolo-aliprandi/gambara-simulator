@@ -12,7 +12,7 @@ import { elevation } from "./terrain";
 import type { Feature, WorldData } from "./types";
 import { roundAt } from "./roundabouts";
 import { remodel } from "./remodel";
-import { facing, outward, type At } from "./street";
+import { facing, outward, pharmacyCross, type At } from "./street";
 import { addBridges } from "./bridges";
 import { addParks, inFountain } from "./parks";
 import { addTown } from "./town";
@@ -191,12 +191,7 @@ function corners(at: At, nav: Navigation, signs: Signs) {
             0.16,
             0.42,
           );
-      if (o.cross === i) {
-        // Green pharmacy cross, sticking out from the corner.
-        const m = new Prop(layers, w.point(0.5, 0.6), outward(w) + Math.PI / 2);
-        m.box(0, 3.75, 0, 0.32, 1, 0.14, "#1fae5a");
-        m.box(0, 4.09, 0, 1, 0.32, 0.14, "#1fae5a");
-      }
+      if (o.cross === i) pharmacyCross(w, 0.5, 3.75);
     }
   };
   draw(LOSIO, [566, -4], {

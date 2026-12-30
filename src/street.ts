@@ -22,6 +22,13 @@ export function facing(
 }
 export const outward = (w: Wall) => Math.atan2(w.dir[1], -w.dir[0]);
 
+/** Green pharmacy cross, sticking out from the wall. */
+export function pharmacyCross(w: Wall, t: number, y: number) {
+  const m = new Prop(w.layers, w.point(t, 0.65), outward(w) + Math.PI / 2);
+  m.box(0, y, 0, 0.32, 1, 0.14, "#1fae5a");
+  m.box(0, y + 0.34, 0, 1, 0.32, 0.14, "#1fae5a");
+}
+
 /** Railing or fence on a low wall, or straight on the ground without one. */
 export function fence(
   at: At,

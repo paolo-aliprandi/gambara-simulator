@@ -183,6 +183,8 @@ export const MODELLED = new Set([
   "Fondazione Centro Servizi Assistenziali Cami-Alberini Onlus",
   "Bar Grandi",
   "Italmark Isorella",
+  "Farmacia Losio di Isorella",
+  "Farmacia Conzadori",
 ]);
 /** Still on OpenStreetMap, no longer in town. */
 const CLOSED = new Set(["Farmacia Insieme"]);

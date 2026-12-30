@@ -84,6 +84,14 @@
     "is-v393": {
       "parts": ["is-v393", "is-v1783", "is-v2917"],
       "saw": "06E49: rear part of the Casa degli Alpini, one storey, ochre walls and brown tiles, seen only from above and between the trees"
+    },
+    "is-v1488": {
+      "parts": ["is-v1488", "is-v1086"],
+      "saw": "125FE: Farmacia Losio, 62 Via V. Emanuele II, seen on Street View apart from this sheet: long low slate-grey building with dark tiled roof, big low-arched shop windows, raised pavement with railing and steps, central blue portal taller than the eaves with FARMACIA LOSIO and CEF, orange upper storey behind. The projecting green cross is not clear in the photograph"
+    },
+    "is-v204": {
+      "parts": ["is-v204"],
+      "saw": "F473C: orange upper storey behind Farmacia Losio, seen on Street View over the grey front from Via V. Emanuele II: plain orange plaster, small dark windows, low tiled roof; its rear walls are not visible from the street"
     }
   }
 }

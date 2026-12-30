@@ -5,6 +5,7 @@ import { MeshBuilder, oriented, type V2 } from "./mesh";
 import { buildingHeight, type Navigation } from "./navigation";
 import { Prop } from "./monuments";
 import { KINDS, MODELLED, type Place } from "./places";
+import { pharmacyCross } from "./street";
 import type { WorldData } from "./types";
 
 export type Front = {
@@ -299,6 +300,13 @@ export function addShops(
       w.slab([u - 0.23, u + 0.23, 1.4, 1.47], 0.3, "#a81f17");
       w.slab([u - 0.14, u + 0.14, 1.24, 1.28], 0.27, "#2a2624");
     }
+    // The green cross is reserved for pharmacies proper.
+    if (place.type === "pharmacy" && !/parafarmacia/i.test(place.name))
+      pharmacyCross(
+        w,
+        Math.min(t + half + 0.4, w.length - 0.2),
+        Math.min(3.3, height - 1.2),
+      );
     if (place.type === "computer")
       w.slab([t - half, t + half, y + 0.5, y + 0.62], 1.5, "#e8e4d8");
     if (place.type === "greengrocer") {

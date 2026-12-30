@@ -1,5 +1,5 @@
 import type { Scene } from "three";
-import { Wall } from "./buildings";
+import { type Style, Wall } from "./buildings";
 import type { Point } from "./geo";
 import { addDairy } from "./dairy";
 import { addDepot } from "./depot";
@@ -7,6 +7,7 @@ import { front, gable } from "./landmarks";
 import { punto } from "./kiosks";
 import { BRONZE, Prop, shrine } from "./monuments";
 import type { Navigation } from "./navigation";
+import { addConzadoriHouse, conzadori } from "./pharmacies";
 import type { Signs } from "./shops";
 import type { At } from "./street";
 import { elevation } from "./terrain";
@@ -26,7 +27,7 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Parco di Fiesse", 2558, 2629, "monument"],
   ["Parco di via Bignotti", 2010, 2547, "monument"],
   ["Fermata bus Fiesse centro", 2183, 2582.7, "monument"],
-  ["Farmacia Conzadori", 2308, 2608, "pharmacy"],
+  ["Farmacia Conzadori", 2248.9, 2572.2, "pharmacy"],
   ["Scuola Primaria di Fiesse", 2158, 2608, "service"],
   ["Poste Italiane di Fiesse", 2282, 2588, "post"],
   ["Deposito corriere di Fiesse", 2952, 2768, "monument"],
@@ -36,6 +37,15 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Isola ecologica di Fiesse", 2441, 2047, "monument"],
   ["Casotto presso il ponte di Fiesse", 1757, 2606, "monument"],
 ];
+/** Dressed by hand in pharmacies.ts. */
+export const HANDMADE: Record<string, Style> = {
+  "fi-conzadori": {
+    wall: "#a48c79",
+    brick: false,
+    windows: "none",
+    roof: "#b5765c",
+  },
+};
 /** The parish church is surveyed with the roof as high as the front. */
 const HEIGHTS: Record<string, string> = { "fi-v667": "14.6" };
 
@@ -48,6 +58,7 @@ const MOUTH = [4809, 2770, 4818, 2783.5];
 /** Corrections to the survey of Fiesse. */
 export function retouchFiesse(fiesse: WorldData) {
   retouchFiesseCemetery(fiesse);
+  addConzadoriHouse(fiesse);
   for (const f of fiesse.features) {
     if (HEIGHTS[f.id]) f.tags.height = HEIGHTS[f.id];
     if (f.kind === "wall" && f.lines?.flat().some((p) => within(p, MOUTH)))
@@ -307,7 +318,14 @@ function townHall(at: At, signs: Signs) {
 }
 
 /** What everybody in Fiesse would recognise, modelled by hand. */
-export function addFiesse(scene: Scene, at: At, nav: Navigation, signs: Signs) {
+export function addFiesse(
+  data: WorldData,
+  scene: Scene,
+  at: At,
+  nav: Navigation,
+  signs: Signs,
+) {
+  conzadori(data, at, nav, signs);
   sanLorenzo(at, signs);
   campanile(at);
   sanRocco(at);

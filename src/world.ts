@@ -462,7 +462,7 @@ export function createWorld(
   addRuralSites(data, layersAt);
   addMonuments(layersAt, nav, signs);
   addMortars(layersAt, nav);
-  addFiesse(scene, layersAt, nav, signs);
+  addFiesse(data, scene, layersAt, nav, signs);
   addAsola(layersAt, nav, signs);
   addMemorial(layersAt, nav);
   addCemetery(data.features, layersAt, nav, signs);

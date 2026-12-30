@@ -1,5 +1,6 @@
 import type { Style } from "./buildings";
 import { pointInRing, type Point } from "./geo";
+import { retouchIsorellaCemetery } from "./isorella-cemetery";
 import { clearTracks } from "./railway";
 import type { WorldData } from "./types";
 
@@ -38,7 +39,7 @@ export const PLACES: [string, number, number, string][] = [
   ["Chiesa di San Giovanni Bosco", 2419, -5643, "place_of_worship"],
   ["Santa Maria in Valbona", 1963, -6163.5, "place_of_worship"],
   ["Poste Italiane di Isorella", 2391, -6137, "post"],
-  ["Farmacia di Isorella", 2496, -6095, "pharmacy"],
+  ["Farmacia Losio di Isorella", 2337.9, -5678.8, "pharmacy"],
   ["Scuola primaria Vittorino Chizzolini", 2572.3, -6400, "school"],
   ["Scuola media Vittorio Bachelet", 2514, -6300, "school"],
   ["Scuola dell'infanzia Annetta Zanaboni", 2267.5, -6065, "school"],
@@ -51,7 +52,7 @@ export const PLACES: [string, number, number, string][] = [
   ["Bar Grandi", 2295, -5985, "bar"],
   ["Parco Alpini", 2592.6, -5899.9, "monument"],
   ["Croce di Sant'Anastasio", 2870, -3994, "monument"],
-  ["Cimitero di Isorella", 2056, -5549, "cemetery"],
+  ["Cimitero di Isorella", 2050, -5556, "cemetery"],
 ];
 const bare = (wall: string, more: Partial<Style> = {}): Style => ({
   wall,
@@ -71,6 +72,9 @@ const PLASTER = "#e3d3b8",
 export const HANDMADE: Record<string, Style> = {
   "is-italmark": bare("#e9eae7", { flat: true, roof: "#dcded9" }),
   "is-italmark-front": bare("#8f9599", { flat: true, roof: "#d3d5d1" }),
+  "is-v1488": bare("#4a4b4e", { roof: "#77736a" }),
+  "is-v1086": bare("#4a4b4e", { roof: "#77736a" }),
+  "is-v204": bare("#dc9d68", { roof: "#77736a" }),
   "is-v888": bare(SKY, { roof: TILES }),
   "is-v755": bare(SKY, { roof: TILES }),
   "is-v2917": bare(YELLOW, { roof: "#7a5240" }),
@@ -418,6 +422,7 @@ const STEP = "is-f12";
 
 export function retouchIsorella(town: WorldData) {
   clearTracks(town);
+  retouchIsorellaCemetery(town);
   town.features = town.features.filter((f) => f.id !== STEP);
   // Oleanders beside the same chapel, lower than a tree.
   town.trees = town.trees.filter(

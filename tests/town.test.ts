@@ -24,6 +24,7 @@ import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
 import { loadTimetable } from "../src/timetable";
 import { Railway, STATIONS } from "../src/train";
+import { addIsorellaCemetery } from "../src/isorella-cemetery";
 import { addIsorellaSites } from "../src/isorella-sites";
 import { addIsorellaBridges } from "../src/isorella-bridges";
 import { SPANS } from "../src/isorella";
@@ -2113,6 +2114,27 @@ test("Remedello has its landmarks, open to who walks up to them", () => {
     "REMEDELLO SOTTO",
   ])
     assert.ok(labels.includes(sign), sign);
+});
+
+test("the cemetery of Isorella is entered through its gate only", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    mesh = new MeshBuilder(),
+    layers = new Proxy({} as Layers, { get: () => mesh });
+  addIsorellaCemetery({
+    data,
+    at: () => layers,
+    nav,
+  } as unknown as Parameters<typeof addIsorellaCemetery>[0]);
+  const walk = (from: Point, to: Point) => {
+    let p = from;
+    for (let i = 0; i < 60; i++)
+      p = nav.move(p, (to[0] - from[0]) / 60, (to[1] - from[1]) / 60);
+    return Math.hypot(p[0] - to[0], p[1] - to[1]);
+  };
+  assert.ok(walk([2055.7, -5566.7], [2051.8, -5557.5]) < 0.5, "gate");
+  assert.ok(walk([2044.5, -5572], [2040.6, -5562.8]) > 2, "wall");
 });
 
 test("Isorella has its landmarks, open to who walks up to them", () => {

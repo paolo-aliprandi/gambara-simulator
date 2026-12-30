@@ -44,7 +44,11 @@ export type TownCode = {
 /** What is known by hand of each town in town-list.ts. */
 export const TOWN_CODE: Record<Exclude<TownId, "gambara">, TownCode> = {
   // Their landmarks are built by world.ts.
-  fiesse: { places: fiesse.PLACES, retouch: fiesse.retouchFiesse },
+  fiesse: {
+    places: fiesse.PLACES,
+    retouch: fiesse.retouchFiesse,
+    handmade: fiesse.HANDMADE,
+  },
   asola: { places: asola.PLACES, retouch: asola.retouchAsola },
   gottolengo: {
     places: gottolengo.PLACES,
