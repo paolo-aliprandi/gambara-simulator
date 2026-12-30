@@ -29,12 +29,19 @@ type Arm = {
   /** Where drivers wait, measured from the middle of the junction. */
   stop: number;
 };
-type Junction = { p: Point; arms: Arm[] };
+type Junction = {
+  p: Point;
+  arms: Arm[];
+  /** The road whose lights also hang over the lane. */
+  masts: Road;
+};
 const junction = (
   p: Point,
   arms: [to: Point, width: number, stop: number][],
+  masts: Road = "main",
 ): Junction => ({
   p,
+  masts,
   arms: arms.map(([to, width, stop]) => {
     const [x, z] = [to[0] - p[0], to[1] - p[1]];
     const l = Math.hypot(x, z);
@@ -63,6 +70,28 @@ export const JUNCTIONS = [
       [[4813.4, 2849.2], 9, 17],
     ],
   ),
+  // Isorella: Via Corvione meets Via Vittorio Emanuele II
+  junction(
+    [2395.1, -5529.5],
+    [
+      [[2379.8, -5528.2], 11, 14],
+      [[2381.6, -5572.7], 9.6, 14],
+      [[2402.2, -5507.8], 7.2, 14],
+    ],
+    "cross",
+  ),
+  // The two ends of Ponte Grande, green together along the bridge
+  junction(
+    [2254.5, -6008.9],
+    [
+      [[2277, -6021.8], 10.8, 10],
+      [[2242.4, -6000.8], 7.6, 17],
+      [[2251.2, -6018.8], 9.6, 13.5],
+      [[2258.9, -5996.3], 10.4, 16.5],
+    ],
+    "cross",
+  ),
+  junction([2279.5, -6020.6], [[[2286.3, -6025.4], 7, 22]]),
 ];
 
 export type Approach = {
@@ -76,26 +105,34 @@ const SIGHT = 60;
 /** The stretches of road that lead to a light, however finely they are cut. */
 export function approaches(graph: RoadGraph): Map<Edge, Approach> {
   const found = new Map<Edge, Approach>();
-  for (const { p, arms } of JUNCTIONS) {
-    const middle = graph.nodes.findIndex(
-      (q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1,
-    );
+  const middles = JUNCTIONS.map(({ p }) =>
+    graph.nodes.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1),
+  );
+  for (const [i, { p, arms }] of JUNCTIONS.entries()) {
+    const middle = middles[i];
     if (middle < 0) continue;
-    const visit = (edge: Edge, arm: Arm, left: number) => {
-      if (!edge.allowed || found.has(edge)) return;
-      found.set(edge, { junction: p, road: arm.road, left });
-      if (left + edge.length > SIGHT) return;
-      for (const back of graph.out[edge.from]) {
-        if (back.to === edge.to || back.to === middle) continue;
-        const before = graph.out[back.to].find((e) => e.to === edge.from);
-        if (before) visit(before, arm, left + edge.length);
-      }
-    };
+    const queue: { edge: Edge; arm: Arm; left: number }[] = [];
     for (const out of graph.out[middle]) {
       const along = (a: Arm) => a.out[0] * out.dir[0] + a.out[1] * out.dir[1];
       const arm = arms.reduce((a, b) => (along(b) > along(a) ? b : a));
+      // Nobody waits where no light looks.
+      if (along(arm) < 0.7) continue;
       const last = graph.out[out.to].find((e) => e.to === middle);
-      if (last) visit(last, arm, -arm.stop);
+      if (last) queue.push({ edge: last, arm, left: -arm.stop });
+    }
+    // Shortest way first: a street may reach the junction by two arms.
+    while (queue.length) {
+      queue.sort((a, b) => b.left - a.left);
+      const { edge, arm, left } = queue.pop()!;
+      if (!edge.allowed || found.has(edge)) continue;
+      found.set(edge, { junction: p, road: arm.road, left });
+      const total = left + edge.length;
+      if (total > SIGHT || middles.includes(edge.from)) continue;
+      for (const back of graph.out[edge.from]) {
+        if (back.to === edge.to || back.to === middle) continue;
+        const before = graph.out[back.to].find((e) => e.to === edge.from);
+        if (before) queue.push({ edge: before, arm, left: total });
+      }
     }
   }
   return found;
@@ -141,8 +178,8 @@ export function addSignals(
       12,
     );
   };
-  for (const { p, out, half, road, stop } of JUNCTIONS.flatMap((j) =>
-    j.arms.map((a) => ({ ...a, p: j.p })),
+  for (const { p, out, half, road, stop, masts } of JUNCTIONS.flatMap((j) =>
+    j.arms.map((a) => ({ ...a, p: j.p, masts: j.masts })),
   )) {
     const right: Point = [out[1], -out[0]];
     const spot = (s: number, d: number): Point => [
@@ -185,7 +222,7 @@ export function addSignals(
         m.box(x, h + 0.12 * big, z + 0.21, 0.3 * big, 0.03, 0.18, "#1f3a2d");
       });
     };
-    const mast = road === "main";
+    const mast = road === masts;
     m.box(0, -0.2, 0, 0.42, 0.35, 0.42, "#a9a59b");
     m.bar([0, 0, 0], [0, mast ? 5.9 : 3.3, 0], 0.1, 0.075, "#8f9594", 8);
     lantern(0, 2.15, 0.2, 1);

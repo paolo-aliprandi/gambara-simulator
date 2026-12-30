@@ -686,6 +686,21 @@ test("the cannon can be driven off and fired, with consequences", async ({
   expect(errors).toEqual([]);
 });
 
+test("the cannon of Piazza Roma in Isorella can be driven off too", async ({
+  page,
+}) => {
+  const errors = await start(page);
+  await place(page, [2247.6, -5986.2], Math.PI);
+  await expect(page.locator("#hint")).toContainText("Cannone");
+  await page.keyboard.press("f");
+  await hold(page, "w", 2500);
+  const { position } = await state(page);
+  expect(gap(position, [2247.6, -5988.6])).toBeGreaterThan(8);
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await state(page)).shots.landed).toBe(1);
+  expect(errors).toEqual([]);
+});
+
 test.describe("mobile", () => {
   test.use({
     viewport: { width: 844, height: 390 },

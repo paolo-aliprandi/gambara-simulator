@@ -25,6 +25,8 @@ import { START } from "../src/places";
 import { loadTimetable } from "../src/timetable";
 import { Railway, STATIONS } from "../src/train";
 import { addIsorellaSites } from "../src/isorella-sites";
+import { addIsorellaBridges } from "../src/isorella-bridges";
+import { SPANS } from "../src/isorella";
 import { addRemedelloSites } from "../src/remedello-sites";
 import { addRemedelloSquare, VICTORY } from "../src/remedello-square";
 import { planShops, type Signs } from "../src/shops";
@@ -1139,6 +1141,7 @@ test("traffic waits at both red lights and moves on with the green", () => {
     edge: (typeof graph.edges)[number];
     t: number;
     speed: number;
+    vehicle: Vehicle;
   };
   for (const { p } of JUNCTIONS) {
     const traffic = new Traffic(new Scene(), graph, nav);
@@ -1148,7 +1151,8 @@ test("traffic waits at both red lights and moves on with the green", () => {
     const before = new Map<Driver, number>();
     let waited = 0,
       crossed = 0;
-    for (let i = 0; i < 6000; i++) {
+    // Five minutes, or up to twenty where a single quiet street has a light.
+    for (let i = 0; i < 6000 || (crossed <= 5 && i < 24000); i++) {
       traffic.seconds = i / 20;
       const player = { position: [p[0] - 12, p[1] + 12], speed: 0 };
       traffic.update(1 / 20, player as never, 200);
@@ -1156,7 +1160,7 @@ test("traffic waits at both red lights and moves on with the green", () => {
         const signal = signals.get(d.edge);
         const room =
           signal?.junction === p
-            ? d.edge.length - d.t + signal.left
+            ? d.edge.length - d.t + signal.left - d.vehicle.spec.length / 2
             : -Infinity;
         const last = before.get(d) ?? -Infinity;
         const shown = signal && light(signal.road, traffic.seconds);
@@ -2118,6 +2122,7 @@ test("Isorella has its landmarks, open to who walks up to them", () => {
     data,
     at: () => layers,
     nav,
+    paving: { asphalt: mesh, marks: mesh },
     signs: { add: (text: string) => void labels.push(text) },
   } as unknown as Parameters<typeof addIsorellaSites>[0]);
   for (const name of [
@@ -2129,14 +2134,49 @@ test("Isorella has its landmarks, open to who walks up to them", () => {
     "Scuola media Vittorio Bachelet",
     "Monumento all'Autiere",
     "Monumento all'Artigliere e Santa Barbara",
+    "Monumento agli Alpini di Isorella",
+    "Parco Alpini",
+    "Punto Acqua di Isorella",
+    "Biblioteca Comunale di Isorella",
+    "Bar Grandi",
+    "Italmark Isorella",
   ]) {
     const found = data.places.filter((p) => p.name === name);
     assert.equal(found.length, 1, name);
     assert.equal(found[0].group, "Isorella");
     assert.ok(nav.isFree(found[0].point, 0.5), `${name} is blocked`);
   }
-  for (const sign of ["MUNICIPIO", "BIBLIOTECA"])
+  for (const sign of [
+    "MUNICIPIO",
+    "BIBLIOTECA",
+    "BAR GRANDI",
+    "Italmark",
+    "PUNTO ACQUA",
+  ])
     assert.ok(labels.includes(sign), sign);
+});
+
+test("the bridges of Isorella are dry and wide enough to cross", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    mesh = new MeshBuilder(),
+    layers = new Proxy({} as Layers, { get: () => mesh });
+  addIsorellaBridges(() => layers, nav);
+  for (const { sides } of SPANS) {
+    const [from, to] = [0, 1].map((end): Point => [
+      (sides[0][end][0] + sides[1][end][0]) / 2,
+      (sides[0][end][1] + sides[1][end][1]) / 2,
+    ]);
+    for (let i = 0; i <= 20; i++) {
+      const p: Point = [
+        from[0] + ((to[0] - from[0]) * i) / 20,
+        from[1] + ((to[1] - from[1]) * i) / 20,
+      ];
+      assert.ok(!nav.wet(p), `water on the bridge at ${p}`);
+      assert.ok(nav.isFree(p, 0.5), `blocked at ${p}`);
+    }
+  }
 });
 
 test("the timetable keeps the trains of the day, without buses", async () => {

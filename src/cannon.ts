@@ -15,7 +15,12 @@ import {
 } from "./terrain";
 
 /** Out of the gap in the hedge, towards Via Fiume. */
-export const CANNON_HEADING = -2.007;
+const CANNON_HEADING = -2.007;
+/** Those one can drive off: in Via Marconi and in Piazza Roma, Isorella. */
+export const CANNONS: { point: Point; heading: number; color: string }[] = [
+  { point: CANNON, heading: CANNON_HEADING, color: "#5f6d69" },
+  { point: [2247.6, -5988.6], heading: 1.25, color: "#77704a" },
+];
 const STONE = "#c9c5b8",
   GRANITE = "#aaa79e",
   WHITE = "#eeebe1",

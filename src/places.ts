@@ -181,6 +181,8 @@ export const MODELLED = new Set([
   "Bar Brescia",
   "UBI Banco di Brescia",
   "Fondazione Centro Servizi Assistenziali Cami-Alberini Onlus",
+  "Bar Grandi",
+  "Italmark Isorella",
 ]);
 /** Still on OpenStreetMap, no longer in town. */
 const CLOSED = new Set(["Farmacia Insieme"]);

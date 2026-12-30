@@ -20,7 +20,7 @@ import { addDitches, SHALLOW } from "./ditches";
 import { assemble, GROUPS } from "./towns";
 import { fileOf, TOWN_LIST } from "./town-list";
 import { fly, Helicopter } from "./helicopter";
-import { CANNON_HEADING, Shots } from "./cannon";
+import { CANNONS, Shots } from "./cannon";
 import { createMarket, SQUARE } from "./market";
 import { inBoundary, nearestOnLine, type Point } from "./geo";
 import { MapPainter, type View } from "./map";
@@ -31,7 +31,6 @@ import { Police } from "./police";
 import { pathLength, RoadGraph } from "./roads";
 import {
   bed,
-  CANNON,
   elevation,
   KERB,
   loadPavements,
@@ -321,7 +320,11 @@ async function boot() {
   }
   for (const spot of PARKED) traffic.park(...spot);
   let mine = parkNear(position);
-  const cannon = traffic.park("cannone", "#5f6d69", CANNON, CANNON_HEADING);
+  const cannons = CANNONS.map(({ point, heading, color }) => ({
+    point,
+    heading,
+    vehicle: traffic.park("cannone", color, point, heading),
+  }));
   let reload = 0;
   let smokeClock = 0;
   /** Between one crash and the next. */
@@ -586,20 +589,23 @@ async function boot() {
   };
   traffic.onSunk = (vehicle) => {
     if (vehicle === mine) mine = null;
-    if (vehicle === cannon) resetCannon();
+    if (cannons.some((c) => c.vehicle === vehicle)) resetCannons(vehicle);
     else traffic.discard(vehicle);
   };
-  function resetCannon() {
-    if (!cannon) return;
-    Object.assign(cannon.motion, {
-      position: [...CANNON],
-      heading: CANNON_HEADING,
-      travel: CANNON_HEADING,
-      speed: 0,
-    });
-    cannon.push = [0, 0];
-    cannon.sinking = null;
-    cannon.sync(0);
+  /** Back to their places; only one of them if given. */
+  function resetCannons(only?: Vehicle) {
+    for (const { point, heading, vehicle } of cannons) {
+      if (!vehicle || (only && vehicle !== only)) continue;
+      Object.assign(vehicle.motion, {
+        position: [...point],
+        heading,
+        travel: heading,
+        speed: 0,
+      });
+      vehicle.push = [0, 0];
+      vehicle.sinking = null;
+      vehicle.sync(0);
+    }
   }
   /** Seconds one can last in the water. */
   const BREATH = 15;
@@ -1835,7 +1841,7 @@ async function boot() {
     police.forgive();
     setGoal(null);
     teleport(nav.safeDestination(STATION) ?? position);
-    resetCannon();
+    resetCannons();
     notify(fine ? `Arrestato! Multa di € ${fine}` : "Arrestato!");
   }
   function followTrain(dt: number) {

@@ -1,6 +1,7 @@
 import type { Wall } from "./buildings";
 import type { Point } from "./geo";
 import { arched, bays, type Row } from "./gottolengo-square";
+import { addIsorellaExtras, libraryFront } from "./isorella-extras";
 import { gable } from "./landmarks";
 import type { V2, V3 } from "./mesh";
 import { Prop } from "./monuments";
@@ -337,7 +338,8 @@ function oldTownHall({ data, at }: Works) {
 }
 
 /** Dark stone and a band of glass, before a long white building. */
-function townHall({ data, at, nav, signs }: Works) {
+function townHall(works: Works) {
+  const { data, at, nav, signs } = works;
   const long = new Site(data, at, "is-v2039");
   const DARK = "#4b4d52",
     BLACK = { frame: "#2b2f33", glass: "#5b6f79", border: 0.1 };
@@ -415,11 +417,19 @@ function townHall({ data, at, nav, signs }: Works) {
   w.slab([c - 1.3, c - 0.95, 0, 3.5], 0.3, "#c9c7c0");
   for (const [i, y] of [0.16, 0.32, 0.48].entries())
     w.slab([c - 2.2, c + 2.2, 0, y], 0.75 - i * 0.22, "#b5b3ad");
-  for (const [text, t, room] of [
-    ["MUNICIPIO", c + 4.6, 3.4],
-    ["BIBLIOTECA", c - 4.4, 2.8],
-  ] as const)
-    signs.add(text, w, t, 2.9, room, box.floor, "#eceeed", 0.1, 0.6, "#3a3d40");
+  signs.add(
+    "MUNICIPIO",
+    w,
+    c + 4.6,
+    2.9,
+    3.4,
+    box.floor,
+    "#eceeed",
+    0.1,
+    0.6,
+    "#3a3d40",
+  );
+  libraryFront(w, box.floor, works);
   // Last, because it raises the origin of what is drawn.
   const p = long.wall([2202.4, -5959.9]).point(4, 1.6);
   const m = new Prop(at(p), p, outward(w), "detail");
@@ -554,42 +564,6 @@ function middleSchool({ data, at, nav }: Works) {
     }
 }
 
-/** An old field gun in the flower bed of Piazza Roma. */
-function gun({ at, nav }: Works) {
-  const p: Point = [2249, -5989];
-  if (!nav.isFree(p, 0.8)) return;
-  const OLIVE = "#77704a",
-    m = new Prop(at(p), p, 0.6, "detail");
-  for (const x of [-0.75, 0.75]) {
-    m.bar([x - 0.08, 0.55, 0], [x + 0.08, 0.55, 0], 0.55, 0.55, "#4c4833", 14);
-    m.bar([x - 0.1, 0.55, 0], [x + 0.1, 0.55, 0], 0.25, 0.25, OLIVE, 10);
-  }
-  m.bar([-0.7, 0.55, 0], [0.7, 0.55, 0], 0.09, 0.09, OLIVE, 6);
-  m.box(0, 0.55, 0, 0.6, 0.5, 0.9, OLIVE);
-  m.box(0, 0.6, 0.45, 1.3, 0.9, 0.06, OLIVE);
-  m.bar([0, 1.05, -0.5], [0, 1.45, 2.3], 0.13, 0.08, OLIVE, 8);
-  for (const x of [-1, 1])
-    m.bar([x * 0.2, 0.55, -0.3], [x * 0.7, 0.08, -2.2], 0.08, 0.06, OLIVE, 6);
-  nav.addObstacle(p, 1);
-}
-
-/** Saint Barbara on a stepped pillar of rough stone. */
-function gunners({ at, nav }: Works) {
-  const p: Point = [2611, -6078];
-  if (!nav.isFree(p, 0.8)) return;
-  const m = new Prop(at(p), p, Math.PI, "detail");
-  const STONE = "#b9b3a6";
-  m.box(0, -0.1, 0, 2, 0.9, 1.6, "#7d6a5c");
-  m.box(0, 0.8, 0, 2.2, 0.15, 1.8, STONE);
-  [1.1, 0.95, 0.8, 0.65].forEach((size, i) =>
-    m.box(0, 0.95 + i * 0.36, 0, size, 0.34, size, STONE, 0.05),
-  );
-  m.bar([0, 2.4, 0], [0, 3.5, 0], 0.24, 0.13, "#d9d5ca", 8);
-  m.ball(0, 3.65, 0, 0.13, "#d9d5ca");
-  m.flag(2, 0.3, 4.5);
-  nav.addObstacle(p, 1.2);
-}
-
 export function addIsorellaSites(works: Works) {
   santaMaria(works);
   sanRocco(works);
@@ -599,6 +573,5 @@ export function addIsorellaSites(works: Works) {
   valbona(works);
   primarySchool(works);
   middleSchool(works);
-  gun(works);
-  gunners(works);
+  addIsorellaExtras(works);
 }
