@@ -14,7 +14,7 @@ import { elevation, loadTerrain } from "../src/terrain";
 import { Traffic } from "../src/traffic";
 import type { WorldData } from "../src/types";
 import { PATROL, SWAT, Vehicle } from "../src/vehicles";
-import { burnt, FuelPumps, PRICE, quote } from "../src/fuel";
+import { burnt, FuelPumps, PRICE, quote, tankOf } from "../src/fuel";
 
 test("a tank fills as far as the money goes", () => {
   assert.equal(quote(40, 1, 100), null);
@@ -28,6 +28,15 @@ test("a tank fills as far as the money goes", () => {
     burnt({ range: 1000 }, 10, true, 0) > burnt({ range: 1000 }, 10, false, 0),
   );
   assert.ok(burnt({ range: 1000 }, 0, false, 1) > 0);
+  // The same road costs each model its own litres.
+  const litres = (
+    ["utilitaria", "berlina", "furgone", "trattore"] as const
+  ).map((kind) => burnt(tankOf(kind)!, 1000, true, 0) * tankOf(kind)!.litres);
+  assert.deepEqual(
+    litres,
+    [...litres].sort((a, b) => a - b),
+  );
+  assert.ok(litres[3] > litres[0] * 5);
 });
 
 test("fuel pumps explode only on a hard contact, once per pump", () => {

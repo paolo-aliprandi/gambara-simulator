@@ -3,14 +3,21 @@ import { nearestOnLine, type Point } from "./geo";
 
 /** Euros per litre. */
 export const PRICE = 1.85;
-/** Litres on board and metres they last, much fewer than for real. */
-const TANKS: Partial<Record<VehicleKind, { litres: number; range: number }>> = {
-  utilitaria: { litres: 40, range: 18000 },
-  berlina: { litres: 55, range: 18000 },
-  furgone: { litres: 70, range: 16000 },
-  ape: { litres: 12, range: 12000 },
-  trattore: { litres: 80, range: 12000 },
-  autobus: { litres: 200, range: 20000 },
+/** How many times faster than for real a tank runs down. */
+const HURRY = 35;
+const tankFor = (litres: number, per100: number) => ({
+  litres,
+  /** Metres on a full tank. */
+  range: ((litres / per100) * 100000) / HURRY,
+});
+/** Litres on board and litres per 100 km of each model. */
+const TANKS: Partial<Record<VehicleKind, ReturnType<typeof tankFor>>> = {
+  utilitaria: tankFor(38, 5.2),
+  berlina: tankFor(55, 7),
+  furgone: tankFor(70, 10.5),
+  ape: tankFor(11, 4),
+  trattore: tankFor(80, 32),
+  autobus: tankFor(200, 34),
 };
 export const tankOf = (kind: VehicleKind) => TANKS[kind] ?? null;
 /** The helicopter burns by the second, even when it hovers. */
@@ -23,7 +30,8 @@ export function burnt(
   throttle: boolean,
   dt: number,
 ): number {
-  return (metres / tank.range) * (throttle ? 1 : 0.5) + dt / 3600;
+  // Standing still with the engine on counts as 5 m/s.
+  return (metres * (throttle ? 1 : 0.5) + 5 * dt) / tank.range;
 }
 /** Share of the tank burnt by the helicopter. */
 export function burntFlying(airborne: boolean, effort: number, dt: number) {

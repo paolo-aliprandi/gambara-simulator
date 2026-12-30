@@ -276,6 +276,16 @@ test("a car drinks fuel and fills up only with money", async ({ page }) => {
   await stock(0, 0);
   await hold(page, "s", 1500);
   expect(Math.abs((await state(page)).speed)).toBeLessThan(2);
+  // The tank belongs to the car: it stays behind, and is found as it was.
+  await stock(0, 0.4);
+  await page.keyboard.down("Space");
+  await expect.poll(async () => (await state(page)).speed).toBe(0);
+  await page.keyboard.up("Space");
+  await page.keyboard.press("f");
+  await expect.poll(async () => (await state(page)).fuel).toBeNull();
+  await expect(page.locator("#dash")).toBeHidden();
+  await page.keyboard.press("f");
+  await expect.poll(async () => (await state(page)).fuel).toBeCloseTo(0.4, 1);
   expect(errors).toEqual([]);
 });
 

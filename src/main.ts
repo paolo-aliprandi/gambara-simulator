@@ -1,3 +1,4 @@
+import { loadJson } from "./load";
 import * as THREE from "three";
 import "./style.css";
 import { DepartureBoard } from "./board";
@@ -150,15 +151,8 @@ type Goal = Place & { delivery: Delivery | null };
 
 async function boot() {
   const extracts = await Promise.all(
-    [...TOWN_LIST.map((t) => fileOf(t.id)), "scenery", "ditches"].map(
-      async (name) => {
-        const response = await fetch(
-          `${import.meta.env.BASE_URL}data/${name}.json`,
-        );
-        if (!response.ok)
-          throw new Error("Dati OSM non disponibili. Esegui npm run data.");
-        return response.json();
-      },
+    [...TOWN_LIST.map((t) => fileOf(t.id)), "scenery", "ditches"].map((name) =>
+      loadJson(`${import.meta.env.BASE_URL}data/${name}.json`),
     ),
   );
   const ditches = extracts.pop(),
