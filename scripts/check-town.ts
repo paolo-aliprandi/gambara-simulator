@@ -1,4 +1,5 @@
 // Looks for the usual defects of a town. npm run town:check -- <id> [--all]
+// With --places it lists what is there instead.
 import { readFile } from "node:fs/promises";
 import { addDitches } from "../src/ditches";
 import { Navigation } from "../src/navigation";
@@ -19,6 +20,17 @@ const data = assemble(
 addDitches(data, await read("public/data/ditches.json"));
 loadTerrain(data.terrain);
 
+if (flags.includes("--places")) {
+  const town = TOWN_LIST.find((t) => t.id === id)!;
+  const group = "title" in town ? town.title : town.name;
+  const own = data.places
+    .filter((p) => (id === "gambara" ? !p.group : p.group === group))
+    .sort((a, b) => a.type.localeCompare(b.type));
+  for (const { type, name, point } of own)
+    console.log(`${type}  ${name}  ${point.map(Math.round).join(",")}`);
+  process.exit();
+}
+
 const suffix = id === "gambara" ? "" : `-${id}`;
 let mapped = [];
 for (const folder of ["public/data", "data"])
@@ -34,7 +46,13 @@ const reviewed: Record<string, Record<string, string>> = await read(
   "scripts/town-reviewed.json",
 );
 const accepted = { ...reviewed[id] };
-const found = checkTown(data, new Navigation(data), id, mapped);
+const found = checkTown(
+  data,
+  new Navigation(data),
+  id,
+  mapped,
+  await read("scripts/town-seen.json"),
+);
 const open: Finding[] = [];
 const used = new Set<string>();
 for (const f of found) {
@@ -60,4 +78,8 @@ const stale = Object.keys(accepted).filter(
   (key) => !used.has(key) && (mapped.length || !key.startsWith("missing:")),
 );
 if (stale.length) console.log(`Reviewed but gone: ${stale.join(", ")}`);
+if (!open.length)
+  console.log(
+    "This says nothing of how it looks: run town:look on each landmark (add-town skill, step 3).",
+  );
 process.exitCode = open.length || stale.length ? 1 : 0;

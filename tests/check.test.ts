@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { checkTown } from "../scripts/town-checks";
+import { checkTown, lookCode, unlooked } from "../scripts/town-checks";
 import { addDitches } from "../src/ditches";
 import { TRACK } from "../src/earthworks";
 import type { Point } from "../src/geo";
@@ -26,7 +26,7 @@ test("no town has defects that nobody has looked at", () => {
   const nav = new Navigation(data);
   for (const { id } of TOWN_LIST)
     assert.deepEqual(
-      checkTown(data, nav, id)
+      checkTown(data, nav, id, [], read("scripts/town-seen.json"))
         .filter((f) => f.error && !reviewed[id]?.[`${f.check}:${f.id}`])
         .map((f) => `${f.check}:${f.id} ${f.text}`),
       [],
@@ -99,4 +99,19 @@ test("the check of a town finds what usually goes wrong", () => {
   } finally {
     delete handmade!["re-gone"];
   }
+});
+
+test("a building made by hand in a new town has to have been looked at", () => {
+  const unseen = (saw?: string) =>
+    unlooked(
+      "new",
+      ["n-1"],
+      saw === undefined
+        ? {}
+        : { new: { "n-0": { parts: ["n-0", "n-1"], saw } } },
+    ).length;
+  const text = "two storeys, orange walls, five windows in a row, green band";
+  assert.equal(unseen(), 1);
+  assert.equal(unseen(text), 1);
+  assert.equal(unseen(`${lookCode("n-0")}: ${text}`), 0);
 });

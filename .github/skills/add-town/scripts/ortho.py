@@ -46,3 +46,4 @@ sheet = Image.new("RGB", (SIZE * len(views), SIZE))
 for n, view in enumerate(views):
     sheet.paste(crop(*map(float, view.split(","))), (n * SIZE, 0))
 sheet.save(out)
+print(f"{out}: now open this image and look at it")

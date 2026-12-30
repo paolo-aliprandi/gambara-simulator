@@ -64,3 +64,4 @@ for (const view of views) {
   console.log(path, fps.toFixed(0), "fps", b.calls, "calls", b.triangles);
 }
 await browser.close();
+console.log("Now open each image and look at it.");

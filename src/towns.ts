@@ -18,10 +18,10 @@ function placesOf(
   const known = new Set(listed.map(([place]) => place));
   return [
     ...town.places
-      .filter((p) => !known.has(p.name))
       .map((p) =>
         p.name === "Punto Acqua" ? { ...p, name: `${p.name} di ${name}` } : p,
-      ),
+      )
+      .filter((p) => !known.has(p.name)),
     ...listed.map(([name, x, z, type]) => ({
       name,
       point: [x, z] as Point,

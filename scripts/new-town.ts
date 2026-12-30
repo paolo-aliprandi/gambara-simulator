@@ -1,21 +1,13 @@
-// Starts a town: npm run town:new -- <OSM relation of the municipality>
+// Starts a town: npm run town:new -- <name of the municipality, or its OSM relation>
 import { spawnSync } from "node:child_process";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { TOWN_LIST } from "../src/town-list";
 
-const relation = Number(process.argv[2]);
-if (!Number.isInteger(relation) || relation < 1)
-  throw new Error("Which relation? npm run town:new -- 44490");
-if (TOWN_LIST.some((t) => t.relation === relation))
-  throw new Error("This town is on the map already");
+const asked = process.argv.slice(2).join(" ").trim();
+if (!asked) throw new Error("Which town? npm run town:new -- Isorella");
 const root = new URL("../", import.meta.url);
 const file = (path: string) => new URL(path, root);
 
-const response = await fetch(
-  `https://www.openstreetmap.org/api/0.6/relation/${relation}/full.json`,
-  { headers: { "User-Agent": "GambaraSimulator/0.1 (local prototype)" } },
-);
-if (!response.ok) throw new Error(`OSM ${response.status}`);
 type Element = {
   type: string;
   id: number;
@@ -23,35 +15,79 @@ type Element = {
   lon: number;
   tags?: Record<string, string>;
 };
-const { elements }: { elements: Element[] } = await response.json();
-const tags = elements.find(
-  (e) => e.type === "relation" && e.id === relation,
-)?.tags;
-if (tags?.boundary !== "administrative" || tags.admin_level !== "8")
-  throw new Error(`${tags?.name ?? relation} is not a municipality`);
-const name = tags.name;
+const download = async (url: string) => {
+  const response = await fetch(url, {
+    headers: { "User-Agent": "GambaraSimulator/0.1 (local prototype)" },
+  });
+  if (!response.ok) throw new Error(`OSM ${response.status}: ${url}`);
+  return response.json();
+};
+const candidates: number[] = /^\d+$/.test(asked)
+  ? [Number(asked)]
+  : (
+      await download(
+        `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ city: asked, country: "Italia", format: "json", limit: "20" })}`,
+      )
+    )
+      .filter((r: { osm_type: string }) => r.osm_type === "relation")
+      .map((r: { osm_id: number }) => r.osm_id);
+if (!candidates.length)
+  throw new Error(`OpenStreetMap has no municipality called ${asked}`);
 
-// A border that is shared has nodes in common with a town of the map.
-const own = new Set(elements.filter((e) => e.type === "node").map((e) => e.id));
-const touched: string[] = [];
-for (const t of TOWN_LIST) {
-  const suffix = t.id === "gambara" ? "" : `-${t.id}`;
-  for (const folder of ["public/data", "data"]) {
-    const raw = await readFile(
-      file(`${folder}/boundary${suffix}.osm.json`),
-      "utf8",
-    ).catch(() => null);
-    if (!raw) continue;
-    const near: Element[] = JSON.parse(raw).elements;
-    if (near.some((e) => e.type === "node" && own.has(e.id)))
-      touched.push(t.name);
+/** Towns of the map with border nodes in common. */
+async function neighbours(elements: Element[]) {
+  const own = new Set(
+    elements.filter((e) => e.type === "node").map((e) => e.id),
+  );
+  const touched: string[] = [];
+  for (const t of TOWN_LIST) {
+    const suffix = t.id === "gambara" ? "" : `-${t.id}`;
+    for (const folder of ["public/data", "data"]) {
+      const raw = await readFile(
+        file(`${folder}/boundary${suffix}.osm.json`),
+        "utf8",
+      ).catch(() => null);
+      if (!raw) continue;
+      const near: Element[] = JSON.parse(raw).elements;
+      if (near.some((e) => e.type === "node" && own.has(e.id)))
+        touched.push(t.name);
+      break;
+    }
+  }
+  return touched;
+}
+
+// Names repeat across Italy: the right town is the one that touches the map.
+const refused: string[] = [];
+let relation = 0,
+  name = "",
+  elements: Element[] = [],
+  touched: string[] = [];
+for (const candidate of candidates) {
+  if (TOWN_LIST.some((t) => t.relation === candidate))
+    throw new Error("This town is on the map already");
+  const full: Element[] = (
+    await download(
+      `https://www.openstreetmap.org/api/0.6/relation/${candidate}/full.json`,
+    )
+  ).elements;
+  const tags = full.find(
+    (e) => e.type === "relation" && e.id === candidate,
+  )?.tags;
+  if (tags?.boundary !== "administrative" || tags.admin_level !== "8") {
+    refused.push(`${tags?.name ?? candidate} is not a municipality`);
+    continue;
+  }
+  touched = await neighbours(full);
+  if (touched.length) {
+    [relation, name, elements] = [candidate, tags.name, full];
     break;
   }
-}
-if (!touched.length)
-  throw new Error(
-    `${name} (${tags["ref:ISTAT"] ?? "?"}) does not touch the map: the wrong town, or one in between is missing`,
+  refused.push(
+    `${tags.name} (${tags["ref:ISTAT"] ?? "?"}) does not touch the map: the wrong town, or one in between is missing`,
   );
+}
+if (!relation) throw new Error(refused.join("\n"));
 
 const id = name
   .normalize("NFD")
@@ -131,7 +167,12 @@ await writeFile(
   file(`src/${id}-sites.ts`),
   `import type { Works } from "./town-code";
 
-/** The landmarks. remedello-square.ts and remedello-sites.ts show how. */
+/**
+ * The landmarks: one function each, called from here, as in
+ * function church({ data, at }: Works) { const site = new Site(data, at, "id"); … }
+ * export function add${pascal}Sites(works: Works) { church(works); }
+ * remedello-square.ts and remedello-sites.ts show how to draw them.
+ */
 export function add${pascal}Sites(_works: Works) {}
 `,
 );

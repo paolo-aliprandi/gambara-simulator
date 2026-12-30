@@ -18,3 +18,4 @@ for row, name in enumerate(names):
         sheet.paste(image, (column * W, row * H))
 sheet.save(out)
 print(", ".join(names))
+print(f"{out}: now open this image and look at it")

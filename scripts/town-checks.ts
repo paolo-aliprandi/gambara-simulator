@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { BREAKS, SIDINGS, TRACK } from "../src/earthworks";
 import { inBoundary, nearestOnLine, type Point, project } from "../src/geo";
 import { buildingHeight, type Navigation } from "../src/navigation";
@@ -26,6 +27,50 @@ type Element = {
   members?: { type: string; ref: number }[];
   tags?: Record<string, string>;
 };
+
+/** By town and main building: its pieces, and what the pictures show. */
+export type Seen = Record<
+  string,
+  Record<string, { parts: string[]; saw: string }>
+>;
+/** Written on the pictures of town:look, to prove that they were opened. */
+export const lookCode = (building: string) =>
+  createHash("sha256")
+    .update(`look ${building}`)
+    .digest("hex")
+    .slice(0, 5)
+    .toUpperCase();
+/** Towns made before there was town:look. */
+export const TRUSTED = [
+  "gambara",
+  "fiesse",
+  "asola",
+  "gottolengo",
+  "remedello",
+];
+
+/** Buildings made by hand by who has not opened their picture, and why. */
+export function unlooked(id: string, handmade: string[], seen: Seen) {
+  if (TRUSTED.includes(id)) return [];
+  const looks = Object.entries(seen[id] ?? {});
+  return handmade.flatMap((key): [string, string][] => {
+    const mine = looks.filter(([, { parts }]) => parts.includes(key));
+    if (
+      mine.some(
+        ([main, { saw }]) => saw.includes(lookCode(main)) && saw.length > 40,
+      )
+    )
+      return [];
+    return [
+      [
+        key,
+        mine.length
+          ? '"saw" in scripts/town-seen.json lacks the code at the top of the picture, or a description: open the picture'
+          : `made by hand without looking at it: npm run town:look -- ${id} ${key}`,
+      ],
+    ];
+  });
+}
 
 const TALL = 16;
 /** Things somebody who lives there would look for. */
@@ -101,6 +146,7 @@ export function checkTown(
   nav: Navigation,
   id: string,
   mapped: Element[] = [],
+  seen: Seen = {},
 ): Finding[] {
   const town = TOWN_LIST.find((t) => t.id === id);
   if (!town) throw new Error(`Unknown town: ${id}`);
@@ -180,6 +226,8 @@ export function checkTown(
   for (const key of Object.keys(handmade))
     if (!ids.has(key))
       add(true, "handmade", key, undefined, "no such building any more");
+  for (const [key, text] of unlooked(id, Object.keys(handmade), seen))
+    add(true, "unseen", key, undefined, text);
 
   const places = data.places.filter((p) =>
     id === "gambara"
@@ -191,10 +239,22 @@ export function checkTown(
   if (code && !code.places.length)
     add(true, "plain", "places", undefined, "no places listed by hand yet");
   if (code?.handmade && !Object.keys(handmade).length)
-    add(true, "plain", "landmarks", undefined, "no building made by hand yet");
+    add(
+      true,
+      "plain",
+      "landmarks",
+      undefined,
+      "no building made by hand yet: look at pictures of it first",
+    );
   for (const type of ["townhall", "place_of_worship", "post"])
     if (code && !places.some((p) => p.type === type))
-      add(false, "plain", type, undefined, "no such place: is it listed?");
+      add(
+        false,
+        "plain",
+        type,
+        undefined,
+        "no such place: list it only if a picture or a site shows where it is",
+      );
   const graph = new RoadGraph(data.features);
   const listed = new Set<string>((code?.places ?? []).map(([name]) => name));
   for (const { name, point } of places) {
@@ -204,15 +264,15 @@ export function checkTown(
       add(true, "place", name, point, "outside the map");
       continue;
     }
+    const door = nav.safeDestination(point);
     if (listed.has(name) && nav.heightAt(point) > 0)
       add(
         false,
         "place",
         name,
         point,
-        "its point is inside a building: move it to the door",
+        `its point is inside a building: move it to the door${door ? `; the nearest street is at ${spot(door)}` : ""}`,
       );
-    const door = nav.safeDestination(point);
     if (!door)
       add(true, "place", name, point, "no free spot on a street near it");
     else if (graph.route(START.point, door).length < 2)

@@ -5,175 +5,98 @@ description: Add a neighbouring town to the Gambara simulator, from the data imp
 
 # Add a town
 
-A town is done when both are true:
+Follow the steps in order. Details are in `reference.md`, beside this file:
+open only the section a step sends you to.
 
-- **the gates pass**: `npm run town:check -- <town>`, `npx tsc --noEmit`,
-  `npm run lint`, `npm test` and `npx playwright test`, which includes the
-  limits on speed;
-- **it can be recognised** by someone who lives there. No command can tell:
-  look at the pictures (section 6).
+## Rules
 
-Imported houses are the first third of the work. The latest complete example
-is Remedello: `src/remedello.ts`, `src/remedello-square.ts`,
-`src/remedello-sites.ts`. Read those first.
-
-Never get past a gate by loosening it: no raised limit, no deleted test, no
-finding declared reviewed without having looked. If one cannot be passed, stop
-and tell the user which and why.
+1. **Nothing without a source.** No front, tower, name, position or height that
+   you have not seen in a picture or read on a site.
+2. **A command that saves an image has shown you nothing.** Open the file with
+   the tool that views images. If you cannot open images, do steps 1 and 2,
+   leave the buildings plain and tell the user what is still to be modelled.
+3. **Never type an id or a coordinate from memory.** Copy them from the output
+   of `town:look` or `town:check`.
+4. **The repository starts clean.** Every error of `tsc`, lint or tests is
+   yours: fix it, do not call it pre-existing.
+5. **Never loosen a gate**: no raised limit, no deleted test, nothing declared
+   reviewed without having looked. If one cannot be passed, stop and tell the
+   user which and why.
 
 Coordinates are metres from the centre of Gambara: x east, z **south** (north
-is negative). `project(lon, lat)` in `src/geo.ts` converts them.
+is negative).
 
-## 1. Find the town and its places
+## Step 1. Import
 
-1. Look up the OSM relation of the municipality (admin_level 8). Names repeat
-   (Gottolengo was once confused with a town in the Veneto); `town:new`
-   refuses a town that does not border the map.
-2. List what has to be there, before modelling anything:
-   - what the user named, word for word;
-   - OSM: town hall, churches, squares, monuments, schools, stations, post
-     office, pharmacy, bank, bars, shops, sports, cemetery, water tower;
-   - the survey: buildings over 16 m that are not churches. In Remedello a
-     "house" of 28 m turned out to be the civic tower.
-3. Keep the list as todos, with one line each on how it looks and its source.
-
-## 2. Import
+Skip it if the town is in `src/town-list.ts` already.
 
 ```sh
-npm run town:new -- <relation>
+npm run town:new -- Isorella
 ```
 
-It downloads the town, lists it in `src/town-list.ts` and `src/town-code.ts`,
-creates `src/<town>.ts` (names, places, heights, buildings made by hand) and
-`src/<town>-sites.ts` (the landmarks), rebuilds what is shared and prints what
-is left to do. Every other file reads those two lists, so there is nothing else
-to wire, except:
+Give the name of the municipality; write no queries for OpenStreetMap. It takes
+a few minutes and creates `src/<town>.ts` (names, places, heights, buildings
+made by hand) and `src/<town>-sites.ts` (the landmarks).
 
-- `src/places.ts`, `MODELLED`: shops whose front is drawn by hand;
-- `src/bus.ts`, `src/stops.ts`, `src/shops.ts`: stops and known shops;
-- the attribution in `README.md`.
-
-Import one town at a time (`npx tsx scripts/import-osm.mjs <town>`): importing
-the others again would change ids that the code relies on. After an import or
-a change to the retouching run `npm run scenery && npm run ditches`, in this
-order.
-
-### Work through the check
+## Step 2. Names and places
 
 ```sh
 npm run town:check -- <town>
+npm run town:check -- <town> --places
 ```
 
-| Line             | What to do                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `plain`          | fill `PLACES` and `HANDMADE`: sections 3 and 4                                                                                       |
-| `name`           | rename it in `NAMES` with the town in it: names are unique over the whole map                                                        |
-| `missing`        | add it to `PLACES`, with a point outdoors                                                                                            |
-| `place`          | move the point to the door, on ground where one can stand                                                                            |
-| `blocked`        | something solid in a street: open or remove it in the retouching                                                                     |
-| `rails`          | the same, on the railway                                                                                                             |
-| `grass`, to fix  | run `npm run ditches`, which paves it                                                                                                |
-| `grass`, to look | look at the orthophoto. Asphalt there: add the id to `scripts/road-holes.json` and run `npm run ditches`. An island there: review it |
-| `tall`           | compare its shadow on the orthophoto with the neighbours'. A tower: model it. A wrong height: `HEIGHTS`                              |
-| `handmade`       | the id is gone after an import: find the new one                                                                                     |
+The first prints what is wrong, the second what is on the map already. Fix the
+lines one kind at a time (`reference.md`, "Lines of the check") and run it
+again. Leave `plain:landmarks` for step 3.
 
-What turns out to be right goes in `scripts/town-reviewed.json`, with what you
-saw: `{ "<town>": { "tall:is-v205": "The bell tower." } }`. The reason has to
-be true and checked in a picture. Do not invent names that no source gives.
+What turns out to be right goes in `scripts/town-reviewed.json` with what you
+saw: `{ "<town>": { "tall:is-v205": "The bell tower." } }`.
 
-## 3. Look at every place on the list
+## Step 3. Landmarks, one at a time
 
-Start the dev server, then use the scripts beside this file:
+Make a todo for each: what the user named, then town hall, churches, main
+square, monuments, station, schools, water tower and the `tall` lines. For
+**each one**, do all of this before starting the next:
+
+1. **Look.** `npm run town:look -- <town> "<name of the place>"` (or an id, or
+   `x,z`). It prints the ids and the walls and saves one image: the real
+   building on the left, the game on the right, the view from above below.
+2. **Open that image.**
+3. **Write what you saw** in `scripts/town-seen.json`, with the code at the top
+   of the image: storeys, how many windows in a row, colours, door, cornice,
+   roof, lettering. `town:check` refuses the building otherwise. If a tree or a
+   wall hides it, look from another point (`reference.md`, "Pictures").
+4. **Model it** in `src/<town>-sites.ts`, with the lines `new Site(…).wall(…)`
+   copied from the output. Copy the shape of the code from `townHall` in
+   `src/remedello-square.ts`, for a church from `museum`. Read "Modelling" in `reference.md` first.
+   Add its ids to `HANDMADE` in `src/<town>.ts`: `"is-v120": { windows: "none" }`.
+5. `npx tsc --noEmit`, until it prints nothing.
+6. **Look again**: same command, open the image again. What is the first
+   difference that a resident would name? Fix it. Two rounds at least.
+
+Model only what the image shows. A side that no picture shows stays plain.
+
+## Step 4. Railway, if one goes through
+
+`reference.md`, "Railway".
+
+## Step 5. Gates
+
+All have to pass; read the results.
 
 ```sh
-python3 .github/skills/add-town/scripts/ortho.py remedello /tmp/o.png 6150,-2635,50
-npx tsx .github/skills/add-town/scripts/street-view.mjs /tmp/sv hall,6172,-2640,200
+npm run town:check -- <town>
+npx tsc --noEmit
+npm run lint
+npm test
+npx playwright test
 ```
 
-- The orthophoto (2024) gives ids, positions, trees, bays and paving, with the
-  outlines of the survey over it. Trust it over older photographs.
-- Street View gives fronts. Shoot across the street and from both ends of a
-  square. The date is in the corner: things may have changed since.
-- Where the car never went, search Wikimedia Commons and the sites of the
-  municipality, the parish or the school.
-- Write down for each front: storeys, bays, colours, door, shutters, cornice,
-  what stands on the roof, lettering.
-- Images are for looking only. Never commit or ship them, nor their textures.
-- What no source shows is an estimate. Say so in the README and to the user.
+`reference.md`, "Performance" when the speed test fails, "Test and publish" for
+the totals to update, the README and the deploy.
 
-## 4. Model
+## Done when
 
-- Keep the surveyed ring and height. List the building in `HANDMADE` with
-  `windows: "none"`, then dress its walls: `Site(data, at, id).wall(p)` finds
-  the wall nearest to `p`; add `slab`, `panel`, `pane`, `arched`, `gable`,
-  `onWall(…)`. `skip: true` only when all of it is drawn by hand.
-- `t` runs from **right to left** for who looks at the wall.
-- Calling `at(p, height)` moves the origin of the builder shared by the whole
-  cell. Draw what uses another height last, or the walls after it will float.
-- Text goes through `signs.add`; there is room for 256 on the whole map, and
-  the speed test fails when one is left out.
-- Give each place in `PLACES` a point outdoors where one can stand.
-- Give solid things an obstacle, and leave doors, gates and paths open.
-
-The check does not see everything. Look also for:
-
-- walls across gates and paths, or half open into the road;
-- edges of platforms and kerbs surveyed as walls;
-- monuments, new buildings and belfries missing, or with wrong heights;
-- canals and trees on rails and roads.
-
-## 5. Railway, if one goes through
-
-`TRACK`, `SIDINGS`, `CROSSINGS`, `LEVELS` in `src/earthworks.ts` (heights are
-read off the terrain on either side), `PLATFORMS` in `src/railway.ts`,
-`STATIONS` in `src/train.ts` with the stop id of Trenord, `STANDS` in
-`src/board.ts`. The retouching calls `clearTracks(town)`. Times are read live
-from the open data of the Region (`src/timetable.ts`): what is planned, with no
-delays. Check on the day that the new stop id returns departures.
-
-## 6. Compare, correct, repeat
-
-```sh
-node .github/skills/add-town/scripts/shoot.mjs /tmp/game hall,6157,-2645,155
-```
-
-Shoot the game from where the photographs were taken, with the same names, and
-put the two side by side: `compare.py /tmp/sv /tmp/game /tmp/both.png`.
-For each place ask: would a resident recognise it? What is the first
-difference they would name? Fix that, shoot again. Two rounds at least for the
-main square and whatever the user named. Then walk there: into the square, to
-each door, onto the platform and the train.
-
-## 7. Performance is a requirement
-
-```sh
-npm run test:speed
-```
-
-It visits every town, on a phone and on a desktop, and fails above the limits
-at the top of `tests/browser/speed.spec.ts`: memory, draw calls, triangles,
-downloads, lettering, and loading against the published game (so it needs the
-network, and has to run before the deploy). A plain town costs about 300,000 triangles
-everywhere on the map, 25 MB of memory and 2.4 MB of download.
-
-Above a limit, make the town lighter: merge into the layers given by `at`; no
-material, light or texture per building; nothing per frame; less detail where
-nobody goes. If that is not enough, the way things far away are drawn has to
-change: that is work of its own, to agree with the user.
-
-It does not measure frames per second, which depend on the machine: `shoot.mjs`
-prints them, and they should be 60. If even an empty field drops to 30, it is
-the machine saving energy, so measure again.
-
-## 8. Test and publish
-
-- Update the totals in `tests/town.test.ts` (area, roundabouts) after checking
-  that the new ones are real. Add one test on places that can be reached and
-  landmarks that exist, not one per building.
-- Never `deepEqual` whole terrains or towns: on failure the report takes
-  gigabytes and the process is killed without a message.
-- `npx tsc --noEmit`, `npm run lint`, `npm test`, `npx playwright test`; read
-  the results before deploying, never chain the two.
-- README: sources, files, what is estimated.
-- Commit `public/data/<town>.json`, `scenery.json` and `ditches.json` too.
-- After `npm run deploy`, open the live game in the new town.
+- every gate passes;
+- every landmark was looked at after its last change;
+- the user knows what is estimated and what is still plain.

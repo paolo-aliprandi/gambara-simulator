@@ -32,3 +32,4 @@ for (const view of views) {
   console.log(path);
 }
 await browser.close();
+console.log("Now open each image and look at it.");

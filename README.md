@@ -60,8 +60,9 @@ Remedello (`remedello.json`, relazione OSM `44550`) comprende Sopra e Sotto. A m
 Per aggiungere un paese confinante:
 
 ```sh
-npm run town:new -- 44637      # relazione OSM del comune: lo scarica e lo mette sulla mappa
+npm run town:new -- Isorella   # trova il comune su OSM, lo scarica e lo mette sulla mappa
 npm run town:check -- isorella # cosa resta da sistemare: strade, binari, nomi, luoghi mancanti
+npm run town:look -- isorella "Municipio" # un luogo com'è e com'è nel gioco, in una sola immagine
 npm run test:speed             # limiti di velocità e memoria, su telefono e computer
 ```
 
