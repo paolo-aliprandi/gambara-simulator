@@ -1,6 +1,6 @@
 # Gambara Simulator
 
-Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quelli delle vicine Fiesse, Gottolengo, Remedello e Asola (MN), a piedi, in bici, in auto, in trattore, in elicottero o in treno.
+Un piccolo gioco 3D nel browser, in stile low poly, ambientato a Gambara (BS): tutto il territorio comunale, più quelli delle vicine Fiesse, Gottolengo, Remedello, Isorella e Asola (MN), a piedi, in bici, in auto, in trattore, in elicottero o in treno.
 
 Sulla ferrovia Brescia-Parma passa un treno ogni pochi minuti: i passaggi a livello si chiudono con luci e campanella e si riaprono dopo il passaggio. Alla stazione di Asola si può salire (F) e guardare fuori dal finestrino (V per la vista esterna), e il tabellone dice tra quanto arriva il prossimo treno e quali sono le corse vere.
 
@@ -51,11 +51,13 @@ Fiesse e Cadimarco (`fiesse.json`) vengono importati a parte e uniti a Gambara a
 
 Asola (`asola.json`) segue la stessa strada, in `src/asola.ts`: a mano ci sono la cattedrale con il campanile, il municipio, la fontana di Ercole, il Monte dei Pegni, la chiesa dei Disciplini, Santa Margherita a Castelnuovo (`src/asola.ts`), l'ex scuola media, la palazzina Liberty, la caserma, il monumento a Garibaldi e la stazione (`src/asola-sites.ts`), l'ospedale, le piscine, McDonald's, i distributori, l'autostazione e gli acquedotti (`src/asola-services.ts`), il cimitero monumentale (`src/asola-cemetery.ts`: facciata da una foto di VisitAsola, campi e gallerie dall'ortofoto, tombe e cappella inventate). La ferrovia Brescia-Parma e i viadotti della tangenziale sono in `src/railway.ts`, il terreno corretto attorno a loro in `src/earthworks.ts`. Altezza del campanile e degli acquedotti, colori e dettagli delle facciate sono stimati. Case e recinzioni vengono costruite un po' alla volta attorno al giocatore (`src/plots.ts`), così la mappa più grande non pesa tutta insieme.
 
-Gottolengo (`gottolengo.json`, relazione OSM `44634`) estende la mappa a nord-ovest. Edifici, strade, corsi d'acqua e terreno provengono dal rilievo regionale; i luoghi nominati provengono da OpenStreetMap. `src/gottolengo.ts` distingue i nomi dei servizi da quelli degli altri paesi e applica i ritocchi descritti sotto. `npm run data` rigenera i paesi nell'ordine Gambara, Fiesse, Asola, Gottolengo, Remedello, poi gli elementi di campagna e i fossi.
+Gottolengo (`gottolengo.json`, relazione OSM `44634`) estende la mappa a nord-ovest. Edifici, strade, corsi d'acqua e terreno provengono dal rilievo regionale; i luoghi nominati provengono da OpenStreetMap. `src/gottolengo.ts` distingue i nomi dei servizi da quelli degli altri paesi e applica i ritocchi descritti sotto. `npm run data` rigenera i paesi nell'ordine Gambara, Fiesse, Asola, Gottolengo, Remedello, Isorella, poi gli elementi di campagna e i fossi.
 
 Piazza XX Settembre (Teatro Zanardelli, municipio, portici, filiale UBI), il distributore di latte e yogurt e le aiuole di Via Roma sono in `src/gottolengo-square.ts`; palazzetto dello sport, Fondazione Centro Servizi Assistenziali e torre dell'acquedotto in `src/gottolengo-services.ts`. Forme e colori seguono fotografie, elaborati di progetto e ortofoto; il fronte della banca, il lato nord del municipio e l'altezza della torre sono stimati.
 
 Remedello (`remedello.json`, relazione OSM `44550`) comprende Sopra e Sotto. A mano ci sono municipio, Piazza Bonsignori, Museo Civico con il campanile e il Monumento ai Caduti (`src/remedello-square.ts`), le due stazioni, San Lorenzo, San Donato, la chiesa dei Morti del Gandino e la torre civica con i portici (`src/remedello-sites.ts`). Forme e colori seguono fotografie e ortofoto; i lati non fotografati, la statua della Vittoria e i dettagli minori sono stimati. La ferrovia arriva da Asola: i treni fermano a Remedello Sotto e Sopra e, quando sono quelli dell'orario, aspettano l'ora di partenza programmata.
+
+Isorella (`isorella.json`, relazione OSM `44637`) sta a nord-est di Gottolengo. In `src/isorella-sites.ts` sono modellati a mano Santa Maria con il campanile, San Rocco, San Giovanni Bosco, la santella di Valbona, il municipio con la biblioteca, il vecchio municipio di Piazza Roma, le scuole primaria e media, i monumenti all'Autiere e all'Artigliere. Forme e colori seguono fotografie e ortofoto; altezze, lati non fotografati e dettagli minori sono stimati. Gli altri edifici hanno pianta rilevata e aspetto generico.
 
 Per aggiungere un paese confinante:
 

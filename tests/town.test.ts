@@ -24,6 +24,7 @@ import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
 import { loadTimetable } from "../src/timetable";
 import { Railway, STATIONS } from "../src/train";
+import { addIsorellaSites } from "../src/isorella-sites";
 import { addRemedelloSites } from "../src/remedello-sites";
 import { addRemedelloSquare, VICTORY } from "../src/remedello-square";
 import { planShops, type Signs } from "../src/shops";
@@ -1074,7 +1075,7 @@ test("roundabouts, supermarkets and the memorial square match the town", () => {
   loadTerrain(data.terrain);
   const nav = new Navigation(data);
   const rounds = roundabouts(data.features);
-  assert.equal(rounds.length, 27);
+  assert.equal(rounds.length, 30);
   for (const r of rounds)
     for (const p of r.outline(0))
       assert.ok(nav.isFree(p, 1), `ring of ${r.centre} at ${p}`);
@@ -1664,7 +1665,7 @@ test("the neighbouring towns join Gambara without changing it", () => {
   retouch(alone);
   const kept = new Set(ids);
   assert.ok(alone.features.every((f) => kept.has(f.id)));
-  assert.ok(Math.abs(data.areaKm2 - 172) < 0.5, `${data.areaKm2} km²`);
+  assert.ok(Math.abs(data.areaKm2 - 187.4) < 0.5, `${data.areaKm2} km²`);
   assert.equal(
     new Set(data.places.map((p) => p.name)).size,
     data.places.length,
@@ -1850,6 +1851,7 @@ test("every town has a post office with a free doorstep", () => {
       "Poste Italiane di Asola",
       "Poste Italiane di Gottolengo",
       "Poste Italiane di Remedello",
+      "Poste Italiane di Isorella",
     ],
   );
 });
@@ -2102,6 +2104,38 @@ test("Remedello has its landmarks, open to who walks up to them", () => {
     "REMEDELLO SOPRA",
     "REMEDELLO SOTTO",
   ])
+    assert.ok(labels.includes(sign), sign);
+});
+
+test("Isorella has its landmarks, open to who walks up to them", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    mesh = new MeshBuilder(),
+    layers = new Proxy({} as Layers, { get: () => mesh });
+  const labels: string[] = [];
+  addIsorellaSites({
+    data,
+    at: () => layers,
+    nav,
+    signs: { add: (text: string) => void labels.push(text) },
+  } as unknown as Parameters<typeof addIsorellaSites>[0]);
+  for (const name of [
+    "Municipio di Isorella",
+    "Vecchio municipio, Piazza Roma",
+    "Chiesa di San Giovanni Bosco",
+    "Santa Maria in Valbona",
+    "Scuola primaria Vittorino Chizzolini",
+    "Scuola media Vittorio Bachelet",
+    "Monumento all'Autiere",
+    "Monumento all'Artigliere e Santa Barbara",
+  ]) {
+    const found = data.places.filter((p) => p.name === name);
+    assert.equal(found.length, 1, name);
+    assert.equal(found[0].group, "Isorella");
+    assert.ok(nav.isFree(found[0].point, 0.5), `${name} is blocked`);
+  }
+  for (const sign of ["MUNICIPIO", "BIBLIOTECA"])
     assert.ok(labels.includes(sign), sign);
 });
 

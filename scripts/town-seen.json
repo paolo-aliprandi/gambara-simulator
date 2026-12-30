@@ -1,1 +1,61 @@
-{}
+{
+  "isorella": {
+    "is-v2107": {
+      "parts": [
+        "is-v2107",
+        "is-v120",
+        "is-v517",
+        "is-v521",
+        "is-v994",
+        "is-v1912",
+        "is-v2274",
+        "is-v2523"
+      ],
+      "saw": "4AF03: cream front with two orders of white pilasters, brown door with a white baroque pediment, big window between two statue niches; beige side; tower with white clock, balustraded belfry, lantern and ochre ribbed dome"
+    },
+    "is-v3159": {
+      "parts": ["is-v3159", "is-v68", "is-v1028", "is-v1635"],
+      "saw": "B50C9: white old town hall on Piazza Roma, tall first-floor windows, small attic windows, green door with balcony and flags, two round arches at the right; beige house behind"
+    },
+    "is-v2039": {
+      "parts": ["is-v2039", "is-v19", "is-v1376"],
+      "saw": "638D7: dark stone ground floor with the signs MUNICIPIO and BIBLIOTECA, glass band, thin overhanging roof; long white building with dark-framed windows and pierced white panels"
+    },
+    "is-v671": {
+      "parts": ["is-v671", "is-v1902"],
+      "saw": "FFBF3: orange lower wall, white band, ochre upper wall with one barred window per bay, low octagonal drum, bell gable, brick rear, white two-order front with pediment"
+    },
+    "is-v205": {
+      "parts": ["is-v205"],
+      "saw": "12360: old white and grey concrete mill with lattice windows and green corrugated sheet, taller than the houses around it"
+    },
+    "is-v1239": {
+      "parts": ["is-v1239", "is-v33"],
+      "saw": "F8DB3: low one-storey brick hall with a lunette, five slits, small square holes in grids and a strip window"
+    },
+    "is-v1373": {
+      "parts": ["is-v1373"],
+      "saw": "CE923: tiny white shrine with a big arch in front, two brick-edged arches a side, tiled roof, medallion and iron cross"
+    },
+    "is-v751": {
+      "parts": ["is-v751", "is-v415", "is-v3108"],
+      "saw": "94D8B: grey apartment block of four to five storeys with red pillars and solar panels on the roof"
+    },
+    "is-v2735": {
+      "parts": ["is-v2735"],
+      "saw": "0982C: red brick school with a strip of red-framed windows, white above, central glass turret and red pitched canopy; the side is white with a steel stair"
+    },
+    "is-v1764": {
+      "parts": [
+        "is-v1764",
+        "is-v513",
+        "is-v610",
+        "is-v974",
+        "is-v992",
+        "is-v1114",
+        "is-v2017"
+      ],
+      "saw": "D8FEA: grey concrete school with yellow bands and ribbon windows; gym white and pale yellow with high windows"
+    }
+  }
+}

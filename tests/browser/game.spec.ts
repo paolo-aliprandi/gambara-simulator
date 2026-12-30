@@ -835,7 +835,7 @@ test("in by the post office of one town, out by that of the other", async ({
   expect(errors).toEqual([]);
 });
 
-test("all five post offices have visible fronts and working return journeys", async ({
+test("all six post offices have visible fronts and working return journeys", async ({
   page,
 }) => {
   const errors = await start(page);
@@ -848,6 +848,7 @@ test("all five post offices have visible fronts and working return journeys", as
     "Asola",
     "Gottolengo",
     "Remedello",
+    "Isorella",
   ]);
   const dialog = page.locator("#post");
   for (const office of offices) {
@@ -864,7 +865,7 @@ test("all five post offices have visible fronts and working return journeys", as
     await expect(page.locator("#hint")).toContainText("Entra: Poste Italiane");
     await page.keyboard.press("f");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("button")).toHaveCount(5);
+    await expect(dialog.getByRole("button")).toHaveCount(6);
     await expect(dialog).toHaveAccessibleName(`Poste di ${office.town}`);
     const next = offices[(offices.indexOf(office) + 1) % offices.length];
     await dialog.getByRole("button", { name: next.town, exact: true }).click();

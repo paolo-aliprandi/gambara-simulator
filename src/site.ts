@@ -46,6 +46,8 @@ export const onWall = (w: Wall, t: number, out = 0) =>
   new Prop(w.layers, w.point(t, out), outward(w));
 
 export type Pane = {
+  /** How far the wall behind already stands out. */
+  out?: number;
   frame: string;
   glass?: string;
   /** Lowered part of the roller blind, and its colour. */
@@ -62,16 +64,17 @@ export function pane(
   o: Pane,
 ) {
   const [a, b] = [t - width / 2, t + width / 2],
-    e = o.border ?? 0.14;
-  w.slab([a - e, b + e, y - e, y + height + e], 0.07, o.frame);
-  w.panel("detail", [a, b, y, y + height], 0.09, o.glass ?? "#4d6672");
-  w.panel("detail", [t - 0.03, t + 0.03, y, y + height], 0.1, "#e9e6dd");
+    e = o.border ?? 0.14,
+    out = o.out ?? 0;
+  w.slab([a - e, b + e, y - e, y + height + e], 0.07 + out, o.frame);
+  w.panel("detail", [a, b, y, y + height], 0.09 + out, o.glass ?? "#4d6672");
+  w.panel("detail", [t - 0.03, t + 0.03, y, y + height], 0.1 + out, "#e9e6dd");
   if (o.roller) {
     const [share, color] = o.roller;
     w.panel(
       "detail",
       [a, b, y + height * (1 - share), y + height],
-      0.11,
+      0.11 + out,
       color,
     );
   }
@@ -79,12 +82,17 @@ export function pane(
     for (const k of [a - width * 0.27, b + width * 0.27])
       w.slab(
         [k - width * 0.23, k + width * 0.23, y, y + height],
-        0.11,
+        0.11 + out,
         o.leaves,
       );
   if (o.bars)
     for (let k = a + 0.12; k < b; k += 0.24)
-      w.panel("detail", [k - 0.02, k + 0.02, y, y + height], 0.15, "#33302d");
+      w.panel(
+        "detail",
+        [k - 0.02, k + 0.02, y, y + height],
+        0.15 + out,
+        "#33302d",
+      );
 }
 
 export type Dress = {

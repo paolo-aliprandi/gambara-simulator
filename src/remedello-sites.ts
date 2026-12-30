@@ -17,7 +17,7 @@ const WHITE = "#f5f1e6",
   SHUTTER = "#54352a";
 
 /** Small obelisk on its pedestal, standing on a pediment. */
-function pinnacle(w: Wall, t: number, y: number, size = 1) {
+export function pinnacle(w: Wall, t: number, y: number, size = 1) {
   const m = onWall(w, t, 0);
   m.box(0, y, 0, 0.5 * size, 0.45 * size, 0.5 * size, WHITE);
   m.box(
@@ -32,7 +32,7 @@ function pinnacle(w: Wall, t: number, y: number, size = 1) {
   );
   m.ball(0, y + 2.02 * size, 0, 0.12 * size, WHITE);
 }
-function cross(w: Wall, t: number, y: number) {
+export function cross(w: Wall, t: number, y: number) {
   const m = onWall(w, t, 0);
   m.box(0, y, 0, 0.5, 0.5, 0.5, WHITE);
   m.box(0, y + 0.5, 0, 0.08, 1.7, 0.08, IRON);

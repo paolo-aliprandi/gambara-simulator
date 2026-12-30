@@ -8,5 +8,14 @@
   },
   "gambara": {
     "grass:way/236191881@-727,989": "The end of the traffic island before the roundabout."
+  },
+  "isorella": {
+    "tall:is-v205": "The old mill, taller than the houses in the photo and by its shadow.",
+    "tall:is-v2731": "Part of the old mill, seen in its photo.",
+    "tall:is-v751": "Stair tower of an apartment block of five storeys, seen in its photo.",
+    "missing:node/5047946754": "A bank without a name on OpenStreetMap: not invented.",
+    "missing:way/512901585": "A filling station without a name on OpenStreetMap: not invented.",
+    "missing:way/519358450": "A filling station without a name on OpenStreetMap: not invented.",
+    "missing:way/521820410": "A sports centre without a name on OpenStreetMap: not invented."
   }
 }

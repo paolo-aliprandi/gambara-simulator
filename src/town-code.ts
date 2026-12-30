@@ -13,6 +13,8 @@ import type { Navigation } from "./navigation";
 import * as remedello from "./remedello";
 import { addRemedelloSites } from "./remedello-sites";
 import { addRemedelloSquare } from "./remedello-square";
+import * as isorella from "./isorella";
+import { addIsorellaSites } from "./isorella-sites";
 import type { Front, Signs } from "./shops";
 import type { At, Paving } from "./street";
 import type { TownId } from "./town-list";
@@ -65,5 +67,11 @@ export const TOWN_CODE: Record<Exclude<TownId, "gambara">, TownCode> = {
       addRemedelloSquare(data, at, nav, signs, paving);
       addRemedelloSites(data, at, nav, signs);
     },
+  },
+  isorella: {
+    places: isorella.PLACES,
+    retouch: isorella.retouchIsorella,
+    handmade: isorella.HANDMADE,
+    add: addIsorellaSites,
   },
 };

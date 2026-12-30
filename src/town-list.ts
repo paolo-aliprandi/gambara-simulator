@@ -59,6 +59,13 @@ export const TOWN_LIST = [
     bbox: [10.3355, 45.2393, 10.399, 45.303],
     prefix: "re-",
   },
+  {
+    id: "isorella",
+    name: "Isorella",
+    relation: 44637,
+    bbox: [10.2845, 45.2815, 10.3443, 45.3314],
+    prefix: "is-",
+  },
 ] as const satisfies readonly TownEntry[];
 
 export type TownId = (typeof TOWN_LIST)[number]["id"];
