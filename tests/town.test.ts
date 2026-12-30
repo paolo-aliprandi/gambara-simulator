@@ -1152,7 +1152,11 @@ test("traffic waits at both red lights and moves on with the green", () => {
     let waited = 0,
       crossed = 0;
     // Five minutes, or up to twenty where a single quiet street has a light.
-    for (let i = 0; i < 6000 || (crossed <= 5 && i < 24000); i++) {
+    for (
+      let i = 0;
+      i < 6000 || ((crossed <= 5 || waited <= 20) && i < 24000);
+      i++
+    ) {
       traffic.seconds = i / 20;
       const player = { position: [p[0] - 12, p[1] + 12], speed: 0 };
       traffic.update(1 / 20, player as never, 200);

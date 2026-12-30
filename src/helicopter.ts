@@ -94,6 +94,8 @@ export class Helicopter {
   private lean = 0;
   /** From 0, intact, to 1, falling out of the sky. */
   damage = 0;
+  /** Share of the tank left. */
+  fuel = 1;
   /** Going to the bottom, with nobody on board. */
   sinking = false;
   constructor(
@@ -180,6 +182,7 @@ export class Helicopter {
   }
   reset(ground: number) {
     this.damage = 0;
+    this.fuel = 1;
     this.sinking = false;
     Object.assign(this.flight, this.home, {
       position: [...this.home.position],

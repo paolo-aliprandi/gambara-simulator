@@ -416,6 +416,8 @@ export class Vehicle {
   private shell: THREE.Mesh;
   /** From 0, intact, to 1, a wreck. */
   damage = 0;
+  /** Share of the tank left. */
+  fuel = 0.4 + Math.random() * 0.6;
   /** Seconds since it ended up in the water, or null on dry land. */
   sinking: number | null = null;
   /** Seconds before a wreck blows up. */

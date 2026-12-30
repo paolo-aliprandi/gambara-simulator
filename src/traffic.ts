@@ -85,6 +85,8 @@ type Follower = {
 type Driver = Follower & {
   vehicle: Vehicle;
   speed: number;
+  /** Has made up its mind to stop at the light. */
+  yielding?: boolean;
   stuck: number;
   bold: number;
   halted: number;
@@ -654,12 +656,14 @@ export class Traffic {
     if (signal && (signal.left < 0 || (d.next && this.signals.has(d.next)))) {
       const shown = light(signal.road, this.seconds);
       const room = d.edge.length - d.t + signal.left - v.spec.length / 2 - 0.4;
-      // On yellow, only those who can brake gently.
+      // On yellow, only those who can brake gently, with no second thoughts.
       waiting =
         room > -1.5 &&
-        (shown === "red" || (shown === "yellow" && room > d.speed ** 2 / 14));
+        (shown === "red" ||
+          (shown === "yellow" && (d.yielding || room > d.speed ** 2 / 14)));
       if (waiting) target = Math.min(target, Math.max(0, room * 0.9));
     }
+    d.yielding = waiting;
     for (const g of this.gates) {
       if (!g.closed || !g.gated || gap(g.at, m.position) > 70) continue;
       const [right, forward] = v.local(g.at);

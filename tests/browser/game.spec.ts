@@ -3,6 +3,7 @@ import type { Mesh, Scene } from "three";
 
 type Point = [number, number];
 type State = {
+  fuel: number | null;
   position: Point;
   heading: number;
   camYaw: number;
@@ -55,7 +56,11 @@ type Dev = {
     update(dt: number, p: Point, blocked: () => boolean): void;
     doors(): Point[];
   };
-  fuel: { pumps: { point: Point; spent: boolean }[] };
+  fuel: {
+    pumps: { point: Point; spent: boolean }[];
+    stations(): Point[];
+  };
+  stock(euros: number, share: number): void;
   fronts: { place: { name: string }; a: Point; b: Point; p: Point }[];
   roadside: { point: Point; heading: number; kind: string; limit?: number }[];
   traffic: { vehicles: { position: Point; motion: { speed: number } }[] };
@@ -227,6 +232,50 @@ test("the first car drives off freely and lets the player out", async ({
     clearOfBuildings: true,
     insideBoundary: true,
   });
+  expect(errors).toEqual([]);
+});
+
+test("a car drinks fuel and fills up only with money", async ({ page }) => {
+  const errors = await start(page);
+  const { mine } = await state(page);
+  await place(
+    page,
+    [
+      mine.position[0] + Math.cos(mine.heading) * 1.6,
+      mine.position[1] - Math.sin(mine.heading) * 1.6,
+    ],
+    mine.heading,
+  );
+  await page.keyboard.press("f");
+  await expect(page.locator("#dash")).toBeVisible();
+  const stock = (euros: number, share: number) =>
+    page.evaluate(
+      ([e, s]) =>
+        (window as unknown as { __gambaraDev: Dev }).__gambaraDev.stock(e, s),
+      [euros, share],
+    );
+  await stock(0, 0.1);
+  const pump = await page.evaluate(
+    () =>
+      (
+        window as unknown as { __gambaraDev: Dev }
+      ).__gambaraDev.fuel.stations()[0],
+  );
+  await place(page, [pump[0] + 2, pump[1]], 0);
+  const hint = page.locator("#hint");
+  await expect(hint).toContainText("Ti servono soldi");
+  await page.keyboard.press("r");
+  expect((await state(page)).fuel).toBeLessThan(0.11);
+  await stock(500, 0.1);
+  await expect(hint).toContainText("Fai il pieno");
+  await page.keyboard.press("r");
+  await expect.poll(async () => (await state(page)).fuel).toBeGreaterThan(0.99);
+  expect((await state(page)).money).toBeLessThan(500);
+  await expect(hint).not.toContainText("Fai il pieno");
+  // Dry, it can only be pushed.
+  await stock(0, 0);
+  await hold(page, "s", 1500);
+  expect(Math.abs((await state(page)).speed)).toBeLessThan(2);
   expect(errors).toEqual([]);
 });
 

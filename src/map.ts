@@ -16,6 +16,7 @@ export type Marks = {
   goal: Point | null;
   parked: Point | null;
   helicopter: Point | null;
+  fuel: Point[];
   /** Carabinieri after the player, and missiles. */
   dangers: { point: Point; color: string }[];
 };
@@ -175,6 +176,7 @@ export class MapPainter {
       }
     }
     if (marks.parked) blip(marks.parked, "#4aa3df", false);
+    for (const p of marks.fuel) blip(p, "#58b7e8", false);
     if (marks.helicopter) blip(marks.helicopter, "#e8743b", false);
     for (const { point, color } of marks.dangers) blip(point, color, false);
     if (marks.goal) blip(marks.goal, "#f3c53c", true);

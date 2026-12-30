@@ -14,7 +14,21 @@ import { elevation, loadTerrain } from "../src/terrain";
 import { Traffic } from "../src/traffic";
 import type { WorldData } from "../src/types";
 import { PATROL, SWAT, Vehicle } from "../src/vehicles";
-import { FuelPumps } from "../src/fuel";
+import { burnt, FuelPumps, PRICE, quote } from "../src/fuel";
+
+test("a tank fills as far as the money goes", () => {
+  assert.equal(quote(40, 1, 100), null);
+  assert.deepEqual(quote(40, 0.5, 0), { cost: 0, full: false, share: 0.5 });
+  assert.deepEqual(quote(40, 0.5, 100), { cost: 37, full: true, share: 1 });
+  const partial = quote(40, 0.5, 10.9)!;
+  assert.equal(partial.cost, 10);
+  assert.ok(Math.abs(partial.share - (0.5 + 10 / PRICE / 40)) < 1e-9);
+  // Coasting is cheaper than pushing, and an idle engine still drinks.
+  assert.ok(
+    burnt({ range: 1000 }, 10, true, 0) > burnt({ range: 1000 }, 10, false, 0),
+  );
+  assert.ok(burnt({ range: 1000 }, 0, false, 1) > 0);
+});
 
 test("fuel pumps explode only on a hard contact, once per pump", () => {
   const fuel = new FuelPumps();

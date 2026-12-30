@@ -56,6 +56,34 @@
         "is-v2017"
       ],
       "saw": "D8FEA: grey concrete school with yellow bands and ribbon windows; gym white and pale yellow with high windows"
+    },
+    "is-italmark": {
+      "parts": ["is-italmark"],
+      "saw": "16E02: supermarket in white and pale grey concrete panels, flat roof, a row of small square windows high on the back wall, metal stair at one end"
+    },
+    "is-italmark-front": {
+      "parts": ["is-italmark-front"],
+      "saw": "31595: fully glazed shop front in a grey frame with two entrances, under a deep pale grey band carrying the red Italmark sign on the right; trolley shelter in the car park. The band is darker in the game"
+    },
+    "is-v888": {
+      "parts": ["is-v888"],
+      "saw": "3D681: Bar Grandi, light blue house of two storeys with white window surrounds, sign between the upper windows, deep blue awning over a terrace with a white picket fence, wooden door and wide chamfered opening. The game has no picket fence and a striped awning"
+    },
+    "is-v755": {
+      "parts": ["is-v755"],
+      "saw": "5A754: rear part of Bar Grandi, hidden from Piazza Mazzini by a garden with a gazebo behind a concrete wall and mesh fence; only the pale rear roofs show, so its walls follow the blue front"
+    },
+    "is-v2917": {
+      "parts": ["is-v2917", "is-v393", "is-v1783"],
+      "saw": "D5910: Casa degli Alpini, ochre house of one storey with dark window grilles, brown tiled pitched roof, chimney, porch with stone pillars, flagpole and monument in front, tall hedge along the road"
+    },
+    "is-v1783": {
+      "parts": ["is-v1783", "is-v393", "is-v2917"],
+      "saw": "1FA7B: side part of the Casa degli Alpini, one storey, ochre walls under the same brown tiled roof, mostly hidden by hedge and trees"
+    },
+    "is-v393": {
+      "parts": ["is-v393", "is-v1783", "is-v2917"],
+      "saw": "06E49: rear part of the Casa degli Alpini, one storey, ochre walls and brown tiles, seen only from above and between the trees"
     }
   }
 }

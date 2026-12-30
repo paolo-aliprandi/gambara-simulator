@@ -28,32 +28,211 @@
       <canvas
         id="world"
         tabindex="0"
-        aria-label="Gambara in 3D, vista in terza persona. WASD o frecce per muoverti, F per salire e scendere dai veicoli, M per la mappa, Esc per il menu."
+        aria-label="Gambara in 3D, vista in terza persona. WASD o frecce per muoverti, F per salire e scendere dai veicoli, R per fare il pieno, M per la mappa, Esc per il menu."
       ></canvas>
+      <svg class="sprite" aria-hidden="true">
+        <symbol id="i-sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="5" fill="#ffd257" stroke="none" />
+          <path
+            stroke="#ffd257"
+            d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"
+          />
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24">
+          <path
+            fill="#cfdcf2"
+            stroke="none"
+            d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"
+          />
+        </symbol>
+        <symbol id="i-dusk" viewBox="0 0 24 24">
+          <path fill="#ff9d52" stroke="none" d="M5.5 16a6.5 6.5 0 0 1 13 0z" />
+          <path stroke="#ff9d52" d="M12 3v3M3.5 7.5l2 2M20.5 7.5l-2 2" />
+          <path stroke="#ffd9b0" d="M2 16h20M6 20h12" />
+        </symbol>
+        <symbol id="i-fog" viewBox="0 0 24 24">
+          <path stroke="#d5dcda" d="M5 7h14M3 11.5h13M7 16h14M4 20.5h11" />
+        </symbol>
+        <symbol id="i-cloud" viewBox="0 0 24 24">
+          <path
+            fill="#dfe6e8"
+            stroke="none"
+            d="M7 19a4.3 4.3 0 0 1-.6-8.5 5.8 5.8 0 0 1 11-1A4.8 4.8 0 0 1 17 19z"
+          />
+        </symbol>
+        <symbol id="i-sun-cloud" viewBox="0 0 24 24">
+          <circle cx="9" cy="8.5" r="4.5" fill="#ffd257" stroke="none" />
+          <path
+            stroke="#ffd257"
+            d="M9 1v1.5M1.5 8.5H3M3.7 3.2l1 1M14.3 3.2l-1 1"
+          />
+          <g transform="translate(3 3)">
+            <path
+              fill="#dfe6e8"
+              stroke="none"
+              d="M7 19a4.3 4.3 0 0 1-.6-8.5 5.8 5.8 0 0 1 11-1A4.8 4.8 0 0 1 17 19z"
+            />
+          </g>
+        </symbol>
+        <symbol id="i-moon-cloud" viewBox="0 0 24 24">
+          <path
+            fill="#cfdcf2"
+            stroke="none"
+            d="M14 9A6 6 0 0 1 7 2a6 6 0 1 0 7 7z"
+          />
+          <g transform="translate(3 3)">
+            <path
+              fill="#dfe6e8"
+              stroke="none"
+              d="M7 19a4.3 4.3 0 0 1-.6-8.5 5.8 5.8 0 0 1 11-1A4.8 4.8 0 0 1 17 19z"
+            />
+          </g>
+        </symbol>
+        <symbol id="i-rain" viewBox="0 0 24 24">
+          <g transform="translate(0 -4)">
+            <path
+              fill="#dfe6e8"
+              stroke="none"
+              d="M7 19a4.3 4.3 0 0 1-.6-8.5 5.8 5.8 0 0 1 11-1A4.8 4.8 0 0 1 17 19z"
+            />
+          </g>
+          <path
+            stroke="#6fc0f0"
+            d="M8 17.5l-1.3 3.5M12.5 17.5l-1.3 3.5M17 17.5l-1.3 3.5"
+          />
+        </symbol>
+        <symbol id="i-snow" viewBox="0 0 24 24">
+          <g transform="translate(0 -4)">
+            <path
+              fill="#dfe6e8"
+              stroke="none"
+              d="M7 19a4.3 4.3 0 0 1-.6-8.5 5.8 5.8 0 0 1 11-1A4.8 4.8 0 0 1 17 19z"
+            />
+          </g>
+          <path
+            stroke="#fff"
+            stroke-width="2.6"
+            d="M7.5 18.5v.01M12 21v.01M16.5 18.5v.01"
+          />
+        </symbol>
+        <symbol id="i-storm" viewBox="0 0 24 24">
+          <g transform="translate(0 -4)">
+            <path
+              fill="#dfe6e8"
+              stroke="none"
+              d="M7 19a4.3 4.3 0 0 1-.6-8.5 5.8 5.8 0 0 1 11-1A4.8 4.8 0 0 1 17 19z"
+            />
+          </g>
+          <path
+            fill="#ffd257"
+            stroke="none"
+            d="M13 13l-4.5 6h3l-1 4.5 5-6.5h-3l1.5-4z"
+          />
+        </symbol>
+        <symbol id="i-heart" viewBox="0 0 24 24">
+          <path
+            fill="#ff7a68"
+            stroke="none"
+            d="M12 21C5 15.5 2.5 12 2.5 8.3A5 5 0 0 1 12 6.3a5 5 0 0 1 9.5 2C21.5 12 19 15.5 12 21z"
+          />
+        </symbol>
+        <symbol id="i-coin" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" fill="#f3c53c" stroke="#a97e12" />
+          <path
+            stroke="#6b4d05"
+            d="M15.5 8.5a4.5 4.5 0 1 0 0 7M7 11h5.5M7 13.5h5"
+          />
+        </symbol>
+        <symbol id="i-timer" viewBox="0 0 24 24">
+          <circle cx="12" cy="13.5" r="7.5" />
+          <path d="M12 13.5V9.5M9.5 2.5h5" />
+        </symbol>
+        <symbol id="i-fuel" viewBox="0 0 24 24">
+          <path
+            d="M4.5 21V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v16M3 21h12M7 7.5h4M13.5 12h2a2 2 0 0 1 2 2v2.5a1.7 1.7 0 0 0 3.5 0V9l-3-3"
+          />
+        </symbol>
+        <symbol id="i-box" viewBox="0 0 24 24">
+          <path
+            d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5zM3.5 7.5L12 12l8.5-4.5M12 12v9"
+          />
+        </symbol>
+        <symbol id="i-map" viewBox="0 0 24 24">
+          <path
+            d="M3 6l6-2.5 6 2.5 6-2.5V18l-6 2.5L9 18l-6 2.5zM9 3.5V18M15 6v14.5"
+          />
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24">
+          <path d="M4 6.5h16M4 12h16M4 17.5h16" />
+        </symbol>
+      </svg>
       <section class="hud" aria-label="Stato del gioco">
-        <canvas
-          id="radar"
-          width="400"
-          height="260"
-          role="img"
-          aria-label="Radar con strade e percorso"
-        ></canvas>
-        <div class="status">
-          <small id="fps" aria-hidden="true"></small>
-          <strong id="money">€ 0</strong>
-          <span id="wanted" aria-label="Ricercato"></span>
-          <span id="health" aria-label="Energia"></span>
-          <span id="weather"></span>
-          <span id="clock"></span>
-        </div>
         <div class="where">
-          <span id="speed"></span>
-          <strong id="place"></strong>
+          <strong id="place" class="chip"></strong>
+          <canvas
+            id="radar"
+            width="400"
+            height="260"
+            role="img"
+            aria-label="Radar con strade, percorso e distributori"
+          ></canvas>
         </div>
+        <div class="status">
+          <div class="row">
+            <span class="chip sky">
+              <svg class="icon" aria-hidden="true">
+                <use id="sky" href="#i-sun" />
+              </svg>
+              <span id="weather"
+                ><b id="hour"></b><span id="forecast"></span
+              ></span>
+            </span>
+            <span class="chip">
+              <svg class="icon" aria-hidden="true"><use href="#i-heart" /></svg>
+              <progress
+                id="health"
+                max="100"
+                value="100"
+                aria-label="Energia"
+              ></progress>
+            </span>
+            <strong class="chip">
+              <svg class="icon" aria-hidden="true"><use href="#i-coin" /></svg>
+              <span id="money">€ 0</span>
+            </strong>
+          </div>
+          <div class="row">
+            <span class="chip wanted"
+              ><span id="wanted" aria-label="Ricercato"></span
+            ></span>
+            <span class="chip due">
+              <svg class="icon" aria-hidden="true"><use href="#i-timer" /></svg>
+              <span id="clock"></span>
+            </span>
+          </div>
+          <div class="quick">
+            <button data-press="KeyT">
+              <svg class="icon" aria-hidden="true"><use href="#i-box" /></svg>
+              <span id="deliver">Consegna</span> <kbd>T</kbd>
+            </button>
+            <button data-press="KeyM">
+              <svg class="icon" aria-hidden="true"><use href="#i-map" /></svg>
+              <span>Mappa</span> <kbd>M</kbd>
+            </button>
+            <button data-press="Escape">
+              <svg class="icon" aria-hidden="true"><use href="#i-menu" /></svg>
+              <span>Menu</span> <kbd>Esc</kbd>
+            </button>
+          </div>
+          <small id="fps" aria-hidden="true"></small>
+        </div>
+        <div id="dash" role="img" hidden></div>
         <div id="hurt" aria-hidden="true"></div>
         <div id="dangers" aria-hidden="true"></div>
-        <p id="objective" class="objective"></p>
-        <p id="hint" class="hint"></p>
+        <div class="guide">
+          <div id="hint" class="hint"></div>
+          <p id="objective" class="objective chip"></p>
+        </div>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
       </section>
       <a
@@ -63,11 +242,6 @@
         rel="noreferrer"
         >© OpenStreetMap contributors · Regione Lombardia</a
       >
-      <div class="quick">
-        <button data-press="KeyT">Consegna</button>
-        <button data-press="KeyM">Mappa</button>
-        <button data-press="Escape">Menu</button>
-      </div>
       <div class="touch" aria-label="Comandi touch">
         <div id="stick" class="stick" data-in="foot bike"></div>
         <div class="pad" data-in="car gun fly">
@@ -77,19 +251,13 @@
           <button data-hold="KeyD" aria-label="Destra">▶</button>
         </div>
         <div class="pad">
-          <button data-in="car" data-press="KeyH">Clacson</button>
+          <button data-in="car" data-hold="KeyH">Clacson</button>
           <button data-in="car" data-hold="Space">Freno</button>
           <button data-in="gun" data-press="Space">Spara</button>
           <button data-in="foot" data-press="Space">Salta</button>
           <button data-in="foot bike" data-press="KeyB">Bici</button>
           <button data-in="train" data-press="KeyV">Vista</button>
-          <button
-            class="use"
-            data-press="KeyF"
-            aria-label="Sali, scendi o entra"
-          >
-            F
-          </button>
+          <button id="use" class="use" data-press="KeyF">Sali</button>
           <button data-in="car gun fly" data-hold="KeyS" aria-label="Indietro">
             ▼
           </button>
@@ -106,79 +274,139 @@
       <dialog id="menu" class="menu" aria-labelledby="title">
         <h1 id="title">Gambara <small>Simulator</small></h1>
         <button id="play" class="primary" autofocus>Gioca</button>
-        <div class="toggles">
-          <button id="natural" aria-pressed="false">Naturale</button>
-          <button id="evening" aria-pressed="false">Tramonto</button>
-          <button id="night" aria-pressed="false">Notte</button>
-          <button id="fog" aria-pressed="false">Nebbia</button>
-          <button id="pixel" aria-pressed="false">Pixel</button>
-          <button id="simple" aria-pressed="false">Grafica leggera</button>
-          <button id="mute" aria-pressed="false">Muto</button>
-        </div>
-        <dl class="keys thumbs">
-          <div>
-            <dt>Levetta</dt>
-            <dd>cammina; spinta a fondo, corri</dd>
+        <section>
+          <h2>Cielo</h2>
+          <div class="toggles">
+            <button id="natural" aria-pressed="false">Naturale</button>
+            <button id="evening" aria-pressed="false">Tramonto</button>
+            <button id="night" aria-pressed="false">Notte</button>
+            <button id="fog" aria-pressed="false">Nebbia</button>
           </div>
-          <div>
-            <dt>Trascina lo schermo</dt>
-            <dd>guardati intorno</dd>
+        </section>
+        <section>
+          <h2>Grafica e audio</h2>
+          <div class="toggles">
+            <button id="pixel" aria-pressed="false">Pixel</button>
+            <button id="simple" aria-pressed="false">Grafica leggera</button>
+            <button id="mute" aria-pressed="false">Muto</button>
           </div>
-          <div>
-            <dt>F</dt>
-            <dd>sali (anche sul treno), scendi, entra in posta</dd>
-          </div>
-          <div>
-            <dt>iPhone a schermo intero</dt>
-            <dd>Condividi, Aggiungi a Home</dd>
-          </div>
-        </dl>
-        <dl class="keys">
-          <div>
-            <dt>W A S D</dt>
-            <dd>muoviti, guida</dd>
-          </div>
-          <div>
-            <dt>Mouse / Q E</dt>
-            <dd>guardati intorno</dd>
-          </div>
-          <div>
-            <dt>F</dt>
-            <dd>sali, scendi, entra in posta</dd>
-          </div>
-          <div>
-            <dt>Shift</dt>
-            <dd>corri, scendi in elicottero</dd>
-          </div>
-          <div>
-            <dt>Spazio</dt>
-            <dd>salta, freno a mano, sali in elicottero</dd>
-          </div>
-          <div>
-            <dt>B</dt>
-            <dd>bicicletta</dd>
-          </div>
-          <div>
-            <dt>V</dt>
-            <dd>in treno: dal vagone o da fuori</dd>
-          </div>
-          <div>
-            <dt>H</dt>
-            <dd>clacson</dd>
-          </div>
-          <div>
-            <dt>T</dt>
-            <dd>consegna</dd>
-          </div>
-          <div>
-            <dt>M</dt>
-            <dd>mappa</dd>
-          </div>
-          <div>
-            <dt>Esc</dt>
-            <dd>menu</dd>
-          </div>
-        </dl>
+        </section>
+        <section class="keys thumbs">
+          <h2>Comandi</h2>
+          <dl>
+            <div>
+              <dt>Levetta</dt>
+              <dd>cammina; a fondo, corri</dd>
+            </div>
+            <div>
+              <dt>Trascina</dt>
+              <dd>guardati intorno</dd>
+            </div>
+            <div>
+              <dt>Tasto in basso</dt>
+              <dd>dice cosa puoi fare: sali, scendi, entra</dd>
+            </div>
+            <div>
+              <dt>Distributore</dt>
+              <dd>fermati accanto alla pompa e tocca Fai il pieno</dd>
+            </div>
+            <div>
+              <dt>iPhone</dt>
+              <dd>a schermo intero: Condividi, Aggiungi a Home</dd>
+            </div>
+          </dl>
+        </section>
+        <section class="keys">
+          <h2>Comandi</h2>
+          <h3>A piedi</h3>
+          <dl>
+            <div>
+              <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt>
+              <dd>cammina</dd>
+            </div>
+            <div>
+              <dt><kbd>Shift</kbd></dt>
+              <dd>corri</dd>
+            </div>
+            <div>
+              <dt><kbd>Spazio</kbd></dt>
+              <dd>salta</dd>
+            </div>
+            <div>
+              <dt><kbd>B</kbd></dt>
+              <dd>bicicletta</dd>
+            </div>
+            <div>
+              <dt><kbd>F</kbd></dt>
+              <dd>sali, entra</dd>
+            </div>
+          </dl>
+          <h3>In auto</h3>
+          <dl>
+            <div>
+              <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt>
+              <dd>guida</dd>
+            </div>
+            <div>
+              <dt><kbd>Spazio</kbd></dt>
+              <dd>freno a mano</dd>
+            </div>
+            <div>
+              <dt><kbd>H</kbd></dt>
+              <dd>clacson</dd>
+            </div>
+            <div>
+              <dt><kbd>R</kbd></dt>
+              <dd>fai il pieno, accanto alla pompa</dd>
+            </div>
+            <div>
+              <dt><kbd>F</kbd></dt>
+              <dd>scendi</dd>
+            </div>
+          </dl>
+          <h3>In elicottero</h3>
+          <dl>
+            <div>
+              <dt><kbd>Spazio</kbd></dt>
+              <dd>sali di quota</dd>
+            </div>
+            <div>
+              <dt><kbd>Shift</kbd></dt>
+              <dd>scendi di quota</dd>
+            </div>
+            <div>
+              <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt>
+              <dd>vola</dd>
+            </div>
+            <div>
+              <dt><kbd>R</kbd></dt>
+              <dd>fai il pieno, a terra</dd>
+            </div>
+          </dl>
+          <h3>Sempre</h3>
+          <dl>
+            <div>
+              <dt><kbd>Mouse</kbd><kbd>Q</kbd><kbd>E</kbd></dt>
+              <dd>guardati intorno</dd>
+            </div>
+            <div>
+              <dt><kbd>T</kbd></dt>
+              <dd>consegna</dd>
+            </div>
+            <div>
+              <dt><kbd>M</kbd></dt>
+              <dd>mappa, i distributori sono blu</dd>
+            </div>
+            <div>
+              <dt><kbd>V</kbd></dt>
+              <dd>in treno: dentro o fuori</dd>
+            </div>
+            <div>
+              <dt><kbd>Esc</kbd></dt>
+              <dd>menu</dd>
+            </div>
+          </dl>
+        </section>
         <details>
           <summary>Dati e licenza</summary>
           <p>

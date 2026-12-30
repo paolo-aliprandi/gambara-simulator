@@ -19,7 +19,9 @@ import { Damage, Effects } from "./damage";
 import { addDitches, SHALLOW } from "./ditches";
 import { assemble, GROUPS } from "./towns";
 import { fileOf, TOWN_LIST } from "./town-list";
+import { burnt, burntFlying, HELI_TANK, quote, tankOf } from "./fuel";
 import { fly, Helicopter } from "./helicopter";
+import { Dashboard } from "./hud";
 import { CANNONS, Shots } from "./cannon";
 import { createMarket, SQUARE } from "./market";
 import { inBoundary, nearestOnLine, type Point } from "./geo";
@@ -43,7 +45,7 @@ import { arrival, stopNear } from "./bus";
 import { STATION, Traffic } from "./traffic";
 import { groupOf, START } from "./places";
 import { Vehicle } from "./vehicles";
-import { fetchWeather, type Weather } from "./weather";
+import { fetchWeather, sunAt, type Weather } from "./weather";
 import { createWorld } from "./world";
 import { railHeight } from "./earthworks";
 import { loadTimetable, type Departure } from "./timetable";
@@ -71,6 +73,21 @@ function notify(text: string) {
 const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const metres = (m: number) =>
   m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`;
+/** Share of the tank at which the reserve light comes on. */
+const RESERVE = 0.15;
+/** Metres per second of a car with an empty tank, pushed by hand. */
+const PUSHED = 1.6;
+type Prompt = {
+  /** What to press on a keyboard, and the action behind it. */
+  key?: string;
+  code?: string;
+  label: string;
+};
+const EARN: Prompt = {
+  key: "T",
+  code: "KeyT",
+  label: "Fai una consegna e guadagna",
+};
 const SIMPLE = "gambara-simple";
 // Storage throws where the browser keeps nothing for the page.
 const recall = (key: string) => {
@@ -320,6 +337,7 @@ async function boot() {
   }
   for (const spot of PARKED) traffic.park(...spot);
   let mine = parkNear(position);
+  if (mine) mine.fuel = 0.75;
   const cannons = CANNONS.map(({ point, heading, color }) => ({
     point,
     heading,
@@ -840,11 +858,55 @@ async function boot() {
           nav.isFree(p) &&
           traffic.vehicles.every((v) => v.distance(p) > 0.4),
       );
-    if (!spot) return notify("Qui non si può scendere");
+    if (!spot && heli.fuel > 0) return notify("Qui non si può scendere");
     setFlying(false);
     height = 0;
     heading = flight.heading;
-    position = spot;
+    if (spot) position = spot;
+    else {
+      // Stuck on a roof with an empty tank.
+      position = nav.safeDestination(flight.position) ?? position;
+      heli.reset(elevation(heli.home.position));
+      notify("A secco sul tetto: ti aiutano a scendere");
+    }
+  }
+  const tank = () => (flying ? HELI_TANK : car && tankOf(car.kind));
+  /** What the pump next to the vehicle offers, if it can take any. */
+  function offer() {
+    const now = tank();
+    if (!now || inWater() || car?.wrecked || heli.failed) return null;
+    const beside = flying
+      ? height < 0.2 && world.fuel.nearest((p) => gap(p, position)) < 12
+      : Math.abs(car!.motion.speed) < 0.5 &&
+        world.fuel.nearest((p) => car!.distance(p)) < 3.5;
+    return beside
+      ? quote(now.litres, flying ? heli.fuel : car!.fuel, money)
+      : null;
+  }
+  function refuel() {
+    const deal = offer();
+    if (!deal) return;
+    if (!deal.cost) return notify("Non hai soldi: fai una consegna");
+    money -= deal.cost;
+    (flying ? heli : car!).fuel = deal.share;
+    sound.pump();
+    notify(`${deal.full ? "Pieno" : "Rifornito"}! −€ ${deal.cost}`);
+    updateHud();
+  }
+  /** Burns some of the tank, saying so when it runs low or out. */
+  function burn(of: { fuel: number }, share: number) {
+    const was = of.fuel;
+    of.fuel = Math.max(0, was - share);
+    if (was > 0 && !of.fuel)
+      notify(flying ? "Carburante finito: scendi!" : "Sei a secco!");
+    else if (was > RESERVE && of.fuel <= RESERVE) {
+      const far = world.fuel.nearest((p) => gap(p, position));
+      notify(
+        far < Infinity
+          ? `In riserva: distributore a ${metres(far)}`
+          : "In riserva",
+      );
+    }
   }
   function leaveCar(vehicle: Vehicle) {
     vehicle.motion.speed = 0;
@@ -1081,6 +1143,7 @@ async function boot() {
     keys.clear();
     centreStick();
     sound.setEngine(null);
+    sound.setHorn(null);
     sound.setBlades(0);
     sound.setTrain(0);
     sound.setRain(0);
@@ -1110,13 +1173,18 @@ async function boot() {
   postDialog.addEventListener("close", resume);
   for (const button of postDialog.querySelectorAll("button"))
     button.onclick = () => leaveOffice(button.dataset.town!);
+  /** A tap on the horn too short for a frame to see. */
+  let honk = false;
   const actions: Record<string, () => void> = {
     KeyF: enterOrExit,
     KeyB: toggleBike,
     KeyT: toggleDelivery,
     KeyM: () => openMap(),
     Escape: openMenu,
-    KeyH: () => sound.horn(),
+    KeyR: refuel,
+    KeyH: () => {
+      honk = true;
+    },
     KeyV: () => {
       if (aboard) sit(!seated);
     },
@@ -1141,6 +1209,7 @@ async function boot() {
     "KeyD",
     "KeyQ",
     "KeyE",
+    "KeyH",
     "ArrowUp",
     "ArrowDown",
     "ArrowLeft",
@@ -1294,6 +1363,21 @@ async function boot() {
     press("evening", light === "evening");
     press("night", light === "night");
     press("fog", fog);
+    element("sky").setAttribute("href", `#i-${skyIcon()}`);
+  }
+  function skyIcon(): string {
+    if (!real)
+      return fog
+        ? "fog"
+        : { day: "sun", evening: "dusk", night: "moon" }[light];
+    if (weather?.storm) return "storm";
+    if (weather?.snow) return "snow";
+    if (weather?.rain) return "rain";
+    if (weather?.fog) return "fog";
+    if (weather && weather.clouds > 0.8) return "cloud";
+    const up = sunAt(clock()).altitude > 0;
+    if (weather && weather.clouds > 0.3) return up ? "sun-cloud" : "moon-cloud";
+    return up ? "sun" : "moon";
   }
   async function updateWeather() {
     const first = !weatherDue;
@@ -1430,6 +1514,7 @@ async function boot() {
     goal: goal?.point ?? null,
     parked: car ? null : (mine?.position ?? null),
     helicopter: flying ? null : heli.flight.position,
+    fuel: world.fuel.stations(),
     dangers: dangers().map(({ point, kind }) => ({
       point,
       color: kind === "missile" ? "#ff3b26" : "#3f7dff",
@@ -1550,39 +1635,141 @@ async function boot() {
     const node = element(id);
     if (node.textContent !== text) node.textContent = text;
   }
-  function hint(): string {
-    if (paused) return "";
-    return [timetable(), action()].filter(Boolean).join("\n");
-  }
   /** When the next bus comes, for those who read the sign of the stop. */
   function timetable(): string {
     const stop = flying || aboard ? null : stopNear(position);
     const bus = stop && traffic.nextBus(stop.p);
     return bus ? arrival(bus.to, bus.seconds) : "";
   }
-  function action(): string {
+  const use = element("use");
+  /** Name of what the main action does here, or nothing. */
+  function useName(): string {
+    if (stunned) return "";
+    if (aboard) return "Scendi";
+    if (!car && !flying && trainNear()) return "Sali";
+    if (officeNear()) return "Entra";
+    if (flying) return height > 0.2 ? "" : "Scendi";
+    if (car) return inWater() ? "Esci" : "Scendi";
+    return heliNear() || reachable() ? "Sali" : "";
+  }
+  function prompts(): Prompt[] {
+    const bus = timetable();
+    return [...(bus ? [{ label: bus }] : []), ...doable()];
+  }
+  function doable(): Prompt[] {
+    const main = (label: string): Prompt => ({ key: "F", code: "KeyF", label });
     if (inWater())
-      return `Fiato: ${Math.max(0, Math.ceil(breath))} s · ${car ? "F · Esci" : "Torna a riva!"}`;
-    if (flying && missiles.count) return "Missile in arrivo · Vira o scendi";
-    if (flying)
-      return height > 0.2
-        ? ""
-        : `${coarse ? "Su" : "Spazio"} · Decolla    F · Scendi`;
+      return [
+        { label: `Fiato: ${Math.max(0, Math.ceil(breath))} s` },
+        car ? main("Esci") : { label: "Torna a riva!" },
+      ];
+    if (flying && missiles.count)
+      return [{ label: "Missile in arrivo · Vira o scendi" }];
     if (aboard)
-      return `F · ${railway.speed < 3 ? "Scendi" : "Scendi al volo"}    V · ${seated ? "Da fuori" : "Dal vagone"}`;
+      return [
+        main(railway.speed < 3 ? "Scendi" : "Scendi al volo"),
+        {
+          key: "V",
+          code: "KeyV",
+          label: seated ? "Guarda da fuori" : "Guarda dal vagone",
+        },
+      ];
     if (car?.kind === "cannone")
       return coarse
-        ? "Trascina lo schermo per mirare"
-        : "Spazio · Spara    Mouse · Mira";
-    if (car && (goal || delivered)) return "";
-    if (car)
-      return `${coarse ? "Consegna" : "T"} · Fai una consegna e guadagna`;
-    if (trainNear()) return "F · Sali: Treno";
-    if (officeNear()) return "F · Entra: Poste Italiane";
-    if (heliNear()) return "F · Sali: Elicottero";
+        ? [{ label: "Trascina lo schermo per mirare" }]
+        : [
+            { key: "Spazio", label: "Spara" },
+            { key: "Mouse", label: "Mira" },
+          ];
+    const deal = offer();
+    const pump: Prompt[] = !deal
+      ? []
+      : deal.cost
+        ? [
+            {
+              key: "R",
+              code: "KeyR",
+              label: `${deal.full ? "Fai il pieno" : "Fai rifornimento"} · € ${deal.cost}`,
+            },
+          ]
+        : [{ label: "Distributore · Ti servono soldi" }];
+    if (flying) {
+      if (heli.fuel <= 0)
+        return [
+          { label: "Senza carburante" },
+          ...pump,
+          ...(height > 0.2 ? [] : [main("Scendi")]),
+        ];
+      return height > 0.2
+        ? []
+        : [
+            ...pump,
+            { key: "Spazio", label: coarse ? "Su · Decolla" : "Decolla" },
+            main("Scendi"),
+          ];
+    }
+    if (car) {
+      if (pump.length) return [...pump, ...(money ? [] : [EARN])];
+      if (dry(car)) return [{ label: "A secco · Spingi fino al distributore" }];
+      return goal || delivered ? [] : [EARN];
+    }
+    if (trainNear()) return [main("Sali: Treno")];
+    if (officeNear()) return [main("Entra: Poste Italiane")];
+    if (heliNear()) return [main("Sali: Elicottero")];
     const near = reachable();
-    return near ? `F · Sali: ${near.name}` : "";
+    return near ? [main(`Sali: ${near.name}`)] : [];
   }
+  let prompted = "";
+  function updatePrompts() {
+    const list = paused ? [] : prompts();
+    const now = JSON.stringify(list);
+    if (now === prompted) return;
+    prompted = now;
+    element("hint").replaceChildren(
+      ...list.map(({ key, code, label }) => {
+        const node = document.createElement(code ? "button" : "span");
+        if (key) {
+          const cap = document.createElement("kbd");
+          cap.textContent = key;
+          node.append(cap, " ");
+        }
+        node.append(label);
+        if (code) node.onclick = () => !paused && actions[code]();
+        return node;
+      }),
+    );
+  }
+  const dashboard = new Dashboard(element("dash"));
+  function updateDashboard() {
+    const now = tank();
+    const share = flying ? heli.fuel : (car?.fuel ?? 0);
+    const fuel = now && {
+      share,
+      litres: share * now.litres,
+      left:
+        "range" in now
+          ? `${((share * now.range) / 1000).toFixed(share < 0.1 ? 1 : 0).replace(".", ",")} km`
+          : `${Math.ceil((share * now.seconds) / 60)} min`,
+    };
+    if (flying) {
+      const { speed, turn } = heli.flight;
+      dashboard.fly({
+        speed: Math.abs(speed) * 3.6,
+        height,
+        roll: -turn * Math.min(1, Math.abs(speed) / 20) * 22,
+        pitch: speed * 0.45,
+        fuel: fuel!,
+      });
+    } else if (car)
+      dashboard.drive(
+        Math.abs(car.motion.speed) * 3.6,
+        car.spec.maxSpeed * 3.6,
+        fuel,
+      );
+    else if (aboard) dashboard.drive(railway.speed * 3.6, 140, null);
+    else dashboard.hide();
+  }
+  const healthBar = element<HTMLProgressElement>("health");
   function updateHud() {
     document.body.dataset.mode = flying
       ? "fly"
@@ -1601,54 +1788,49 @@ async function boot() {
     setText("money", `€ ${money}`);
     setText("wanted", "★".repeat(police.stars));
     element("wanted").classList.toggle("blue", police.blue);
-    const hearts = Math.ceil(health * 5);
-    setText(
-      "health",
-      health < 1 && !stunned ? "♥".repeat(hearts) + "♡".repeat(5 - hearts) : "",
-    );
+    const energy = Math.round((stunned ? 0 : health) * 100);
+    if (healthBar.value !== energy) healthBar.value = energy;
     setText("place", nav.street(position));
-    setText(
-      "speed",
-      flying
-        ? `${Math.round(Math.abs(heli.flight.speed) * 3.6)} km/h · ${Math.round(height)} m`
-        : car
-          ? `${Math.round(Math.abs(car.motion.speed) * 3.6)} km/h`
-          : aboard
-            ? `${Math.round(railway.speed * 3.6)} km/h`
-            : "",
-    );
-    setText(
-      "weather",
-      real
-        ? [
-            clock().toLocaleTimeString("it-IT", {
-              timeZone: "Europe/Rome",
-              hour: "2-digit",
-              minute: "2-digit",
-            }),
-            weather &&
-              `${Math.round(weather.temperature) || 0}° · ${weather.name}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")
-        : "",
-    );
-    setText("clock", delivery ? (left ? time : "Fuori tempo") : "");
-    setText("hint", hint());
-    const objective = element("objective");
-    objective.replaceChildren();
-    if (!goal) return;
-    const name = document.createElement("b");
-    name.textContent = goal.name;
-    objective.append(
-      delivery ? "Porta il pacco a " : "Vai a ",
-      name,
-      ` · ${metres(pathLength(route))}`,
-    );
-    if (delivery)
-      objective.append(
-        ` · € ${delivery.reward}${left ? ` + ${delivery.bonus}` : ""}`,
+    if (real) {
+      setText(
+        "hour",
+        clock().toLocaleTimeString("it-IT", {
+          timeZone: "Europe/Rome",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
       );
+      setText(
+        "forecast",
+        weather
+          ? ` · ${Math.round(weather.temperature) || 0}° · ${weather.name}`
+          : "",
+      );
+    } else {
+      setText("hour", "");
+      setText("forecast", "");
+    }
+    setText("clock", delivery ? (left ? time : "Fuori tempo") : "");
+    updatePrompts();
+    const name = useName();
+    use.classList.toggle("idle", !name);
+    setText("use", name || (flying ? "Scendi" : "Sali"));
+    setText("deliver", delivery ? "Annulla" : "Consegna");
+    const target = goal
+      ? [
+          delivery ? "Porta il pacco a " : "Vai a ",
+          goal.name,
+          ` · ${metres(pathLength(route))}` +
+            (delivery
+              ? ` · € ${delivery.reward}${left ? ` + ${delivery.bonus}` : ""}`
+              : ""),
+        ]
+      : [];
+    const objective = element("objective");
+    if (objective.textContent === target.join("")) return;
+    const bold = document.createElement("b");
+    bold.textContent = target[1] ?? "";
+    objective.replaceChildren(...(goal ? [target[0], bold, target[2]] : []));
   }
   /** Share of the resolution kept, to stay fluid on slow devices. */
   let sharpness = 1;
@@ -1850,24 +2032,32 @@ async function boot() {
     if (seated) camYaw += turned;
     else if (lookIdle > 1.5) camYaw += angleDelta(camYaw, heading) * dt * 1.4;
   }
+  const dry = (vehicle: Vehicle) => vehicle.fuel <= 0 && !!tankOf(vehicle.kind);
   function moveCar(vehicle: Vehicle, dt: number) {
     const m = vehicle.motion;
     const before = m.position;
     const was = m.speed;
     if (vehicle.wrecked) m.speed = 0;
     const afloat = vehicle.sinking !== null;
+    const empty = dry(vehicle);
+    let throttle =
+      vehicle.wrecked || vehicle.airborne || afloat
+        ? 0
+        : down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
+    const fast = Math.abs(m.speed) > PUSHED;
+    if (empty && fast && throttle * m.speed > 0) throttle = 0;
     if (afloat) m.speed *= Math.exp(-1.4 * dt);
     const impact = drive(
       m,
       {
         ...vehicle.spec,
-        maxSpeed: vehicle.spec.maxSpeed * (1 - vehicle.damage * 0.45),
+        maxSpeed:
+          empty && !fast
+            ? PUSHED + 0.2
+            : vehicle.spec.maxSpeed * (1 - vehicle.damage * 0.45),
       },
       {
-        throttle:
-          vehicle.wrecked || vehicle.airborne || afloat
-            ? 0
-            : down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
+        throttle,
         steer:
           vehicle.airborne || afloat
             ? 0
@@ -1883,6 +2073,9 @@ async function boot() {
     if (impact > 3 && dazed < 0 && !afloat) crash(vehicle, was, impact);
     position = [...m.position];
     distance += gap(before, position);
+    const fuel = tankOf(vehicle.kind);
+    if (fuel && vehicle.fuel > 0 && !vehicle.wrecked && !afloat)
+      burn(vehicle, burnt(fuel, gap(before, position), throttle !== 0, dt));
     vehicle.sync(dt);
     height = vehicle.air;
     const bump = vehicle.landing();
@@ -1903,14 +2096,18 @@ async function boot() {
   function pilot(dt: number) {
     const { flight } = heli;
     const before = flight.position;
+    const throttle = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
+    let lift = down("Space") - down("ShiftLeft", "ShiftRight");
+    // Without fuel the blades still turn, enough for a soft landing.
+    if (heli.fuel <= 0) lift = Math.min(lift, -0.6);
     const impact = fly(
       flight,
       heli.failed
         ? { throttle: 0, steer: 2.8, lift: 0, falling: true }
         : {
-            throttle: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
+            throttle,
             steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
-            lift: down("Space") - down("ShiftLeft", "ShiftRight"),
+            lift,
           },
       dt,
       landing,
@@ -1922,6 +2119,15 @@ async function boot() {
     position = [...flight.position];
     height = flight.y - elevation(position);
     distance += gap(before, position);
+    if (heli.fuel > 0 && !heli.failed)
+      burn(
+        heli,
+        burntFlying(
+          flight.y > landing(position) + 0.1,
+          Math.abs(throttle) * 0.6 + Math.max(0, lift) * 0.4,
+          dt,
+        ),
+      );
     if (heli.failed && flight.y <= landing(position) + 0.1) return wreckHeli();
     if (nav.wet(position) && flight.y <= landing(position) + 0.05)
       return ditch();
@@ -2091,6 +2297,14 @@ async function boot() {
       }
       if (!flying) heli.flight.rotor = Math.max(0, heli.flight.rotor - dt / 4);
       if (!flying) heli.damage = Math.max(0, heli.damage - dt / 60);
+      // Left behind with an empty tank, it goes back to its pad.
+      if (
+        !flying &&
+        !heli.sinking &&
+        heli.fuel <= 0 &&
+        gap(heli.flight.position, position) > 150
+      )
+        heli.reset(elevation(heli.home.position));
       heli.sync(dt);
       const { flight } = heli;
       traffic.obstacle =
@@ -2165,7 +2379,13 @@ async function boot() {
         police.stars,
       );
       if (flying) sound.setRotor(flight.rotor);
-      else sound.setEngine(car ? car.motion.speed : null);
+      else sound.setEngine(car && !dry(car) ? car.motion.speed : null);
+      sound.setHorn(
+        car && car.kind !== "cannone" && (honk || down("KeyH"))
+          ? car.kind
+          : null,
+      );
+      honk = false;
       if (goal?.delivery) goal.delivery.timeLeft -= dt;
       reachGoal();
       routeClock += dt;
@@ -2177,6 +2397,7 @@ async function boot() {
     gem.rotation.y += dt * 2;
     gem.position.y = 7 + Math.sin(now * 0.002) * 0.4;
     updateCamera(dt);
+    updateDashboard();
     pointAtDangers();
     world.update(position, clockTime, camera);
     world.fall(paused ? 0 : dt, camera.position);
@@ -2271,6 +2492,7 @@ async function boot() {
       wanted: police.stars,
       blue: police.blue,
       health,
+      fuel: flying ? heli.fuel : (car?.fuel ?? null),
       bullets: { fired: gunfire.fired, hits: gunfire.hits },
       troopers: police.squad.troopers.map((t) => [...t.position]),
       chopper: police.chopper.active
@@ -2327,6 +2549,10 @@ async function boot() {
         scene,
         offices,
         fuel: world.fuel,
+        stock(euros: number, share: number) {
+          money = euros;
+          (flying ? heli : (car ?? heli)).fuel = share;
+        },
         fronts: world.fronts,
         signs: world.signs,
         roadside: world.roadside,

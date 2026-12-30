@@ -1,3 +1,15 @@
+import type { VehicleKind } from "./driving";
+
+type Horn = { notes: number[]; bright: number; volume: number };
+const CAR_HORN: Horn = { notes: [405, 505], bright: 2300, volume: 0.17 };
+const HORNS: Partial<Record<VehicleKind, Horn>> = {
+  utilitaria: { notes: [435, 545], bright: 2600, volume: 0.16 },
+  ape: { notes: [610], bright: 2900, volume: 0.13 },
+  furgone: { notes: [345, 430], bright: 2000, volume: 0.18 },
+  trattore: { notes: [300], bright: 1700, volume: 0.18 },
+  autobus: { notes: [185, 233, 277], bright: 1300, volume: 0.22 },
+};
+
 /** Synthesised sounds: no audio assets to download or license. */
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -9,6 +21,11 @@ export class Sound {
   private bladesGain!: GainNode;
   private rain = 0;
   private muted = false;
+  private horn: {
+    gain: GainNode;
+    notes: OscillatorNode[];
+    since: number;
+  } | null = null;
 
   /** Must be called from a user gesture. */
   start() {
@@ -159,9 +176,59 @@ export class Sound {
     this.tone(311, 0, 1.3, "sawtooth", 0.16 * volume);
     this.tone(370, 0, 1.3, "sawtooth", 0.14 * volume);
   }
-  horn() {
-    this.tone(390, 0, 0.45, "square", 0.12);
-    this.tone(494, 0, 0.45, "square", 0.12);
+  /** Sounds for as long as it is held, and a moment at least; null lets go. */
+  setHorn(kind: VehicleKind | null) {
+    if (!this.ctx || !kind === !this.horn) return;
+    const { currentTime: now } = this.ctx;
+    if (!kind) {
+      const { gain, notes, since } = this.horn!;
+      const end = Math.max(now, since + 0.16);
+      gain.gain.setTargetAtTime(0, end, 0.018);
+      for (const note of notes) note.stop(end + 0.15);
+      this.horn = null;
+      return;
+    }
+    // Two discs a third apart, driven hard into a flared trumpet.
+    const { notes: pitches, bright, volume } = HORNS[kind] ?? CAR_HORN;
+    const clip = this.ctx.createWaveShaper(),
+      trumpet = this.ctx.createBiquadFilter(),
+      dark = this.ctx.createBiquadFilter(),
+      thin = this.ctx.createBiquadFilter(),
+      gain = this.ctx.createGain();
+    clip.curve = Float32Array.from({ length: 257 }, (_, i) =>
+      Math.tanh((i / 128 - 1) * 3.2),
+    );
+    trumpet.type = "peaking";
+    trumpet.frequency.value = bright;
+    trumpet.Q.value = 1.1;
+    trumpet.gain.value = 13;
+    dark.frequency.value = bright * 2.1;
+    thin.type = "highpass";
+    thin.frequency.value = pitches[0] * 0.8;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.014);
+    const notes = pitches.flatMap((pitch) =>
+      [-4, 5].map((detune) => {
+        const note = this.ctx!.createOscillator(),
+          level = this.ctx!.createGain();
+        note.type = "sawtooth";
+        note.detune.value = detune;
+        // The disc takes an instant to reach its pitch.
+        note.frequency.setValueAtTime(pitch * 0.93, now);
+        note.frequency.exponentialRampToValueAtTime(pitch, now + 0.035);
+        level.gain.value = 0.5 / pitches.length;
+        note.connect(level).connect(clip);
+        note.start(now);
+        return note;
+      }),
+    );
+    clip
+      .connect(trumpet)
+      .connect(dark)
+      .connect(thin)
+      .connect(gain)
+      .connect(this.master);
+    this.horn = { gain, notes, since: now };
   }
   boom(volume = 1) {
     this.burst(700, volume);
@@ -195,6 +262,11 @@ export class Sound {
   }
   thud() {
     this.tone(70, 0, 0.25, "triangle", 0.7);
+  }
+  /** Fuel gurgling into the tank. */
+  pump() {
+    for (let i = 0; i < 9; i++)
+      this.tone(150 + (i % 3) * 22 + i * 9, i * 0.09, 0.1, "sine", 0.3);
   }
   success() {
     [523, 659, 784, 1047].forEach((f, i) =>

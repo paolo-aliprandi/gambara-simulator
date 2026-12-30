@@ -17,6 +17,8 @@ npm run dev
 
 Poi apri http://127.0.0.1:5173. I comandi sono elencati nel menu del gioco; dallo stesso menu si attivano la modalità naturale (ora e meteo veri di Gambara), tramonto, notte, nebbia, grafica a pixel e grafica leggera.
 
+Auto ed elicottero consumano carburante, in fretta rispetto al vero. In auto il cruscotto è un tachimetro, in elicottero un orizzonte artificiale con velocità e quota. Si fa il pieno fermi accanto a una pompa, con i soldi guadagnati con le consegne; a secco l'auto si spinge a passo d'uomo e l'elicottero scende piano. Consumi, serbatoi e prezzo sono in `src/fuel.ts`, gli strumenti in `src/hud.ts`.
+
 Si gioca anche da telefono, meglio in orizzontale: compaiono i comandi per i pollici e la grafica leggera è già attiva. Su iPhone, per lo schermo intero, va aggiunto alla schermata Home.
 
 ## Verifiche
