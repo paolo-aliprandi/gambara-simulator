@@ -2483,7 +2483,8 @@ test("the air base is guarded and its display aircraft are solid", () => {
   const groups = garrison(nav);
   const sentries = groups.flatMap((g) => g.fixed ?? []);
   assert.ok(sentries.length >= 8, `${sentries.length} sentries`);
-  for (const g of groups.filter((g) => g.size))
+  assert.ok(groups.filter((g) => g.route).length >= 8, "patrols");
+  for (const g of groups.filter((g) => g.size && !g.route))
     assert.ok(g.spots.length >= g.size, `room for airmen at ${g.centre}`);
   for (const { p } of SHOWN) assert.ok(!nav.isFree(p, 0.3), `${p}`);
 });

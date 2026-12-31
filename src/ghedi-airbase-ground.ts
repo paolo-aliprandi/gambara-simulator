@@ -35,6 +35,7 @@ export const LANES: Lane[] = [
   { at: [-782.6, -20137], heading: Math.atan2(4, -13), checked: true },
   { at: [-763.2, -20133.5], heading: Math.atan2(6, -17), checked: false },
   { at: [-1507.2, -21244.5], heading: Math.atan2(2, -18), checked: true },
+  { at: [-727.3, -18800], heading: Math.atan2(-17, 30), checked: true },
 ];
 /** Metres from the middle of a lane to the post of its bar. */
 export const POST = 3.3;
@@ -136,8 +137,107 @@ function board(
   nav.addObstacle(p, 0.4);
 }
 
+const NAVY = "#24476f",
+  TRAVERTINE = "#e6dfcf";
+/** Front of the main gate, towards whoever arrives: portal, wings, emblems. */
+function entrance({ at, nav, signs }: Works) {
+  const m = new Prop(at(GATE), GATE, OUT);
+  const lift = elevation(GATE);
+  // Pylons at the ends of the canopy, and the tall panel between them.
+  for (const x of [-20, 16]) {
+    m.box(x, -0.3, 5, 2.4, 9.3, 1.5, TRAVERTINE);
+    m.box(x, 9, 5, 2.8, 0.35, 1.9, "#bdb5a2");
+    m.box(x, -0.1, 5, 2.7, 0.9, 1.8, "#a79f8d");
+    nav.addObstacle(m.spot(x, 5), 1.3);
+    // Shield with the red of the wing, under a gilded eagle.
+    const s = (k: number): [number, number][] =>
+      [
+        [-0.75, 1.7],
+        [-0.75, 0.6],
+        [0, -0.3],
+        [0.75, 0.6],
+        [0.75, 1.7],
+      ].map(([u, v]) => [x + u * k, 4.3 + (v - 0.8) * k + 0.8]);
+    m.slab(s(1.15), 5.75, 5.82, "#c9a544");
+    m.slab(s(1), 5.82, 5.88, NAVY);
+    m.slab(s(0.6), 5.88, 5.93, RED);
+    for (const k of [-1, 1])
+      m.slab(
+        k < 0
+          ? [
+              [x, 6.75],
+              [x, 7.25],
+              [x - 0.95, 7.75],
+              [x - 0.6, 7.05],
+            ]
+          : [
+              [x, 7.25],
+              [x, 6.75],
+              [x + 0.6, 7.05],
+              [x + 0.95, 7.75],
+            ],
+        5.75,
+        5.85,
+        "#c9a544",
+      );
+    m.ball(x, 7.4, 5.8, 0.17, "#c9a544");
+  }
+  m.box(-2, 5, 5.05, 33.6, 2.7, 0.5, TRAVERTINE);
+  m.box(-2, 7.7, 5.05, 34, 0.22, 0.8, "#bdb5a2");
+  for (const [i, color] of ["#2f8f4e", "#f4f4f0", "#c9302c"].entries())
+    m.box(-2, 4.98 + i * 0.13, 5.33, 33.6, 0.13, 0.08, color);
+  const face = facing(
+    m.spot(-18.8, 5.32),
+    m.spot(14.8, 5.32),
+    m.spot(0, 9),
+    at(GATE),
+  );
+  const c = face.length / 2;
+  signs.add(
+    "AEROPORTO MILITARE DI GHEDI",
+    face,
+    c,
+    5.98,
+    28,
+    lift,
+    TRAVERTINE,
+    0.03,
+    1.65,
+    NAVY,
+  );
+  signs.add(
+    "AERONAUTICA MILITARE · 6° STORMO «ALFREDO FUSCO»",
+    face,
+    c,
+    5.38,
+    24,
+    lift,
+    NAVY,
+    0.03,
+    0.6,
+    "#ffffff",
+  );
+  // Walls on both sides, with pilasters and a blue coping.
+  for (const [x0, x1] of [
+    [-34, -21.3],
+    [28, 40],
+  ]) {
+    const n = Math.round((x1 - x0) / 3),
+      step = (x1 - x0) / n;
+    const clear = (x: number) => nav.roadClearance(m.spot(x, 5)) > 1.2;
+    for (let i = 0; i < n; i++) {
+      const x = x0 + (i + 0.5) * step;
+      if (!clear(x - step / 2) || !clear(x) || !clear(x + step / 2)) continue;
+      m.box(x, -0.4, 5, step, 3, 0.35, "#efe9da");
+      m.box(x, 2.6, 5, step, 0.2, 0.55, NAVY);
+      m.box(x - step / 2, -0.4, 5, 0.5, 3.3, 0.6, TRAVERTINE);
+      nav.addWall(m.spot(x - step / 2, 5), m.spot(x + step / 2, 5));
+    }
+  }
+}
+
 function mainGate(works: Works) {
-  const { at, nav, signs, data } = works;
+  const { at, nav, data } = works;
   const m = new Prop(at(GATE), GATE, OUT, "detail");
   // Metal canopy over the lanes, as long as in the aerial photo.
   m.box(-2, 5, 0, 33.4, 0.9, 10.4, "#d9dcda");
@@ -156,25 +256,7 @@ function mainGate(works: Works) {
   }
   booth(works, m.spot(0, 1.2), OUT);
   booth(works, m.spot(9.2, 1.2), OUT);
-  const face = facing(
-    m.spot(-18, 5.27),
-    m.spot(14, 5.27),
-    m.spot(0, 9),
-    at(GATE),
-  );
-  const lift = elevation(GATE);
-  signs.add(
-    "AERONAUTICA MILITARE",
-    face,
-    9,
-    5.15,
-    11,
-    lift,
-    "#3c5a78",
-    0.02,
-    0.6,
-  );
-  signs.add("6° STORMO", face, 23, 5.15, 6, lift, "#3c5a78", 0.02, 0.6);
+  entrance(works);
   // Guardhouse at the end of the canopy.
   const g = new Prop(at(GATE), m.spot(21.5, -0.5), OUT, "detail");
   g.box(0, -0.2, 0, 12, 3.9, 8, "#d8d4c6");
@@ -182,6 +264,8 @@ function mainGate(works: Works) {
   for (const x of [-4.2, -1.4, 1.4, 4.2])
     for (const z of [-4.03, 4.03]) g.box(x, 1.1, z, 1.8, 1.4, 0.05, GLASS);
   g.box(-6.03, 0, 0, 0.05, 2.3, 1.2, "#3c5a78");
+  g.box(0, 0, 4.06, 12.2, 0.8, 0.12, TRAVERTINE);
+  g.box(0, 3.05, 4.06, 12.2, 0.65, 0.12, NAVY);
   nav.addWall(g.spot(-6, 4), g.spot(6, 4));
   nav.addWall(g.spot(6, 4), g.spot(6, -4));
   nav.addWall(g.spot(6, -4), g.spot(-6, -4));

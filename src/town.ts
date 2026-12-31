@@ -54,6 +54,7 @@ export const PARKED: [VehicleKind, string, Point, number, boolean?][] = [
   ...DEALER_CARS,
   // Asola: barracks, hospital, bus station
   ["berlina", "carabinieri", [9486.5, 3598.6], Math.PI / 2, true],
+  ["berlina", "carabinieri", [-1464.3, -16411], 0.33, true],
   ["furgone", "#f4f3ee", [9235, 3496.4], 0.05, true],
   ["furgone", "#f4f3ee", [9247, 3494], 0.6, true],
   ["autobus", "#3f78b5", [9108.4, 3541.1], 1.19, true],

@@ -39,7 +39,9 @@ import {
   besideRails,
   BREAKS,
   DECKS,
+  bankAbove,
   nearEarthworks,
+  RAMPS,
   underRails,
 } from "./earthworks";
 import { Pavements } from "./pavements";
@@ -353,6 +355,33 @@ export function createWorld(
   for (let x = 7300; x < 9104; x += 4)
     for (let z = 740; z < 8290; z += 4)
       if (nearEarthworks([x + 2, z + 2])) fill(x, z, 4, bank, 0.6);
+  // At Ghedi the survey has the banks already: compared with the plain beside.
+  const steep = (p: Point) => bankAbove(p, surveyed) > 0.8;
+  const filled = new Set<string>();
+  for (const line of RAMPS)
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]];
+      if (a[1] > -15000) continue;
+      const from = (k: 0 | 1) =>
+        Math.floor((Math.min(a[k], b[k]) - 22) / 4) * 4;
+      for (let x = from(0); x < Math.max(a[0], b[0]) + 22; x += 4)
+        for (let z = from(1); z < Math.max(a[1], b[1]) + 22; z += 4) {
+          const key = `${x},${z}`;
+          if (
+            filled.has(key) ||
+            nearestOnLine(
+              [x + 2, z + 2],
+              [
+                [a[0], a[1]],
+                [b[0], b[1]],
+              ],
+            ).distance > 20
+          )
+            continue;
+          filled.add(key);
+          fill(x, z, 4, steep, 0.6);
+        }
+    }
   for (const [a, b, width] of decks(data))
     cover.ribbon([a, b], width, "#fff", false);
 

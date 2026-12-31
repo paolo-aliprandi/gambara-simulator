@@ -1,8 +1,15 @@
 import type { Style } from "./buildings";
-import { nearestOnLine, pointInPolygon, signedArea, type Point } from "./geo";
-import { addAirbaseGround } from "./ghedi-airbase-ground";
+import {
+  nearestOnLine,
+  noise,
+  pointInPolygon,
+  signedArea,
+  type Point,
+} from "./geo";
+import { addAirbaseGround, LANES } from "./ghedi-airbase-ground";
 import {
   APRONS,
+  BASE,
   BUNKERS,
   HARDSTANDS,
   inBase,
@@ -526,9 +533,113 @@ export function addGhediAirbase(works: Works) {
   });
   tower(works);
   addAirbaseGround(works);
+  earthBank(works);
   for (const f of works.data.features)
     if (f.id.startsWith("gh-ab-bunker") || MOUNDS.includes(f.id.slice(3)))
       banks(works, f.polygons![0][0], buildingHeight(f));
+}
+
+/** Metres between the outline of the base and the crest of its bank. */
+const CREST = 12.5;
+/** Points along the inside of the fence, where the earth bank can stand. */
+export function rampart(
+  clear: (p: Point) => boolean,
+  inset = CREST,
+): Point[][] {
+  const ring = BASE.map((p, i): Point => {
+    const a = BASE.at(i - 1)!,
+      b = BASE[(i + 1) % BASE.length];
+    const n = [
+      [(a[1] - p[1]) / dist(a, p), (p[0] - a[0]) / dist(a, p)],
+      [(p[1] - b[1]) / dist(p, b), (b[0] - p[0]) / dist(p, b)],
+    ];
+    const k = inset / Math.max(0.6, 1 + n[0][0] * n[1][0] + n[0][1] * n[1][1]);
+    return [p[0] + (n[0][0] + n[1][0]) * k, p[1] + (n[0][1] + n[1][1]) * k];
+  });
+  const runs: Point[][] = [];
+  let run: Point[] = [];
+  const end = () => {
+    if (run.length > 3) runs.push(run);
+    run = [];
+  };
+  const outline = [...BASE, BASE[0]];
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length];
+    const n = Math.max(1, Math.round(dist(a, b) / 9));
+    for (let k = 0; k < n; k++) {
+      const p: Point = [
+        a[0] + ((b[0] - a[0]) * k) / n,
+        a[1] + ((b[1] - a[1]) * k) / n,
+      ];
+      const inside =
+        inBase(p) && nearestOnLine(p, outline).distance > inset - 1.5;
+      if (inside && clear(p)) run.push(p);
+      else end();
+    }
+  });
+  end();
+  return runs;
+}
+/** Earth heaped behind the fence, broken at gates, roads and runways. */
+function earthBank({ at, nav }: Works) {
+  const clear = (p: Point) =>
+    !onAirfield(p, 9) &&
+    nav.roadClearance(p) > 5 &&
+    !LANES.some((l) => dist(l.at, p) < 22) &&
+    [-4, 0, 4].every((x) =>
+      [-4, 0, 4].every((z) => nav.isFree([p[0] + x, p[1] + z], 0.8)),
+    );
+  // The road along the fence leaves room now on one side, now on the other.
+  const runs: Point[][] = [];
+  for (const inset of [CREST, 29]) {
+    const taken = runs.flat();
+    runs.push(
+      ...rampart((p) => clear(p) && taken.every((t) => dist(t, p) > 34), inset),
+    );
+  }
+  for (const run of runs) {
+    // Crest, and foot on both sides; the ends slope down to the ground.
+    const rows = run.map((p, i) => {
+      const a = run[Math.max(0, i - 1)],
+        b = run[Math.min(run.length - 1, i + 1)],
+        l = dist(a, b);
+      const [x, z] = [(a[1] - b[1]) / l, (b[0] - a[0]) / l];
+      const last = i === 0 || i === run.length - 1;
+      const rise = last ? 0 : 2.5 + noise(p[0], p[1]) * 0.6;
+      const spot = (k: number): Point => [p[0] + x * k, p[1] + z * k];
+      const point = (k: number, y: number) => {
+        const q = spot(k);
+        return [q[0], elevation(q) + y, q[1]] as [number, number, number];
+      };
+      const half = last ? 2.5 : 4.2;
+      return {
+        p,
+        feet: [spot(-half), spot(half)],
+        line: [
+          point(-half, -0.15),
+          point(-0.8, rise),
+          point(0.8, rise),
+          point(half, -0.15),
+        ],
+      };
+    });
+    for (let i = 1; i < rows.length; i++) {
+      const [a, b] = [rows[i - 1], rows[i]];
+      const layers = at(a.p, 0);
+      for (let k = 0; k < 3; k++)
+        layers.plain.quad(
+          a.line[k],
+          a.line[k + 1],
+          b.line[k + 1],
+          b.line[k],
+          ["#7c8a4e", "#8b9659", "#76844a"][k],
+        );
+      nav.addWall(a.feet[0], b.feet[0]);
+      nav.addWall(a.feet[1], b.feet[1]);
+    }
+    for (const row of [rows[0], rows[rows.length - 1]])
+      nav.addWall(row.feet[0], row.feet[1]);
+  }
 }
 
 /** Grass banks against the shelters under earth, with a rounded foot. */

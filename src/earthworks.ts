@@ -687,6 +687,16 @@ export function shaped(p: Point, ground: number): number {
   return Math.max(low, high);
 }
 
+/** How far the bank at p stands above the ground around it. */
+export const bankAbove = (p: Point, height: (p: Point) => number) =>
+  height(p) -
+  Math.min(
+    ...[-16, 16].flatMap((d) => [
+      height([p[0] + d, p[1]]),
+      height([p[0], p[1] + d]),
+    ]),
+  );
+
 /** Whether p may be on a bank or in a cutting. */
 export const nearEarthworks = (p: Point) =>
   !!reaches?.has(keyOf(cell(p[0]), cell(p[1])));

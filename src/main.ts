@@ -15,6 +15,7 @@ import { ARCI, VITTORIA } from "./bars";
 import { chosen, natural, type Light } from "./sky";
 import { feast, gameClock, isMassTime } from "./calendar";
 import { Checkpoints, garrison } from "./ghedi-airbase-guard";
+import { AirPatrol } from "./ghedi-air-patrol";
 import { Crowd, spotsAround, type Gathering } from "./crowd";
 import { angleDelta, bodyPoints, direction, drive } from "./driving";
 import { Damage, Effects } from "./damage";
@@ -228,6 +229,7 @@ async function boot() {
     ...garrison(nav),
   ]);
   const checkpoints = new Checkpoints(scene, nav);
+  const patrol = new AirPatrol(scene);
   const heli = new Helicopter(
     { position: SQUARE.pad, heading: Math.PI / 2 },
     elevation(SQUARE.pad),
@@ -2523,6 +2525,7 @@ async function boot() {
         aim: mark(),
       };
       traffic.update(dt, threat, camYaw);
+      patrol.update(dt, position, !flying);
       checkpoints.update(
         dt,
         {

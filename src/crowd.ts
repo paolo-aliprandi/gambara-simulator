@@ -24,6 +24,8 @@ export type Gathering = {
   looks?: () => Look;
   /** People who stay at their place, such as stallholders. */
   fixed?: { p: Point; heading: number }[];
+  /** Walked up and down by all of them together, instead of the spots. */
+  route?: Point[];
   open: () => boolean;
   lines: () => string[];
 };
@@ -38,6 +40,8 @@ type Guest = {
   stays: boolean;
   fixed: boolean;
   fall: Fall | null;
+  /** On patrol: where on the route it is heading, which way, and how far aside. */
+  beat: { next: number; way: 1 | -1; aside: number } | null;
 };
 const SHOW = 170,
   HIDE = 210;
@@ -45,7 +49,7 @@ const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const pick = <T>(items: readonly T[]) =>
   items[Math.floor(Math.random() * items.length)];
 
-const clearLine = (nav: Navigation, a: Point, b: Point) => {
+export const clearLine = (nav: Navigation, a: Point, b: Point) => {
   const n = Math.ceil(gap(a, b) / 0.5);
   for (let i = 0; i <= n; i++)
     if (
@@ -124,9 +128,41 @@ export class Crowd {
       stays,
       fixed,
       fall: null,
-    } satisfies Guest;
+      beat: null,
+    } as Guest;
+  }
+  private patrol(g: Gathering, route: Point[]): Guest[] {
+    const from = Math.floor(Math.random() * (route.length - 1));
+    const way = Math.random() < 0.5 ? 1 : -1;
+    const [a, b] = [route[from], route[from + 1]];
+    const facing = Math.atan2((b[0] - a[0]) * way, (b[1] - a[1]) * way);
+    return Array.from({ length: g.size }, (_, i) => {
+      const aside = (i - (g.size - 1) / 2) * 0.9;
+      const p: Point = [
+        a[0] + Math.cos(facing) * aside,
+        a[1] - Math.sin(facing) * aside,
+      ];
+      const guest = this.guest(p, facing, true, false, g.looks?.());
+      guest.beat = { next: way > 0 ? from + 1 : from, way, aside };
+      return guest;
+    });
+  }
+  /** The next stretch of the beat, walked abreast. */
+  private march(guest: Guest, route: Point[]) {
+    const beat = guest.beat!;
+    if (gap(guest.position, route[beat.next]) < Math.abs(beat.aside) + 0.3) {
+      if (!route[beat.next + beat.way]) beat.way = beat.way > 0 ? -1 : 1;
+      beat.next += beat.way;
+    }
+    const [to, from] = [route[beat.next], route[beat.next - beat.way]];
+    const a = from ? Math.atan2(to[0] - from[0], to[1] - from[1]) : 0;
+    guest.target = [
+      to[0] + Math.cos(a) * beat.aside,
+      to[1] - Math.sin(a) * beat.aside,
+    ];
   }
   private gather(g: Gathering): Guest[] {
+    if (g.route) return this.patrol(g, g.route);
     const guests = (g.fixed ?? []).map(({ p, heading }) =>
       this.guest([...p], heading, true, true, g.looks?.()),
     );
@@ -215,9 +251,10 @@ export class Crowd {
         guest.target = next;
       else guest.wait = 0.4;
     }
+    if (guest.beat && !guest.target) this.march(guest, g.route!);
     if (guest.target) {
       const left = gap(guest.target, before);
-      const step = Math.min(left, 0.85 * dt);
+      const step = Math.min(left, (guest.beat ? 1.25 : 0.85) * dt);
       if (left > 0.05) {
         x += ((guest.target[0] - x) / left) * step;
         z += ((guest.target[1] - z) / left) * step;

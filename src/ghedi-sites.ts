@@ -4,6 +4,7 @@ import { addGhediAirbase } from "./ghedi-airbase";
 import { addCapirola } from "./ghedi-capirola";
 import { addGhediCemetery } from "./ghedi-cemetery";
 import { addGhediMcdonalds } from "./ghedi-mcdonalds";
+import { addGhediServices } from "./ghedi-services";
 import { addGhediSquare } from "./ghedi-square";
 import { arched, bays } from "./gottolengo-square";
 import { door, front, saddle } from "./isorella-sites";
@@ -697,6 +698,7 @@ export function addGhediSites(works: Works) {
   addGhediMcdonalds(works);
   addGhediCemetery(works);
   addGhediAirbase(works);
+  addGhediServices(works);
   const { data, at, nav } = works;
   dress(new Site(data, at, "gh-v4060"), nav, {
     pitch: 3.4,

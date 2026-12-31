@@ -1,4 +1,5 @@
 import type { Style } from "./buildings";
+import { retouchGhediServices, SERVICE_STYLES } from "./ghedi-services";
 import { AIRBASE_STYLES, retouchGhediAirbase } from "./ghedi-airbase";
 import { CAPIROLA_STYLES } from "./ghedi-capirola";
 import { retouchGhediCemetery } from "./ghedi-cemetery";
@@ -16,6 +17,9 @@ const NAMES: Record<string, string> = {
   "McDonald's": "McDonald's di Ghedi",
   "Poste Italiane": "Poste Italiane di Ghedi",
   Unicredit: "Unicredit di Ghedi",
+  Carabinieri: "Carabinieri di Ghedi",
+  // The brand changed since the survey.
+  INDIPENDENT: "Sia Fuel di Ghedi",
   "Cinema teatro Gabbiano": "Cinema teatro Il Gabbiano",
   "Punto acqua": "Punto acqua di Ghedi",
   "Chiesa di San Giovanni Battista (o della Campagnola)":
@@ -37,6 +41,7 @@ const DROPPED = new Set([
 const POINTS: Record<string, Point> = {
   "Fienil Nuovo": [-3135, -22100],
   Lidl: [-1401, -17112],
+  "Carabinieri di Ghedi": [-1440.5, -16393],
 };
 /** What OpenStreetMap lacks: name, x, z of a point outdoors, type. */
 export const PLACES: [string, number, number, string][] = [
@@ -50,6 +55,11 @@ export const PLACES: [string, number, number, string][] = [
   ["Torre dell'acquedotto di Ghedi", -1357.5, -16958, "monument"],
   ["Istituto Vincenzo Capirola", -1269, -15864, "school"],
   ["Asilo comunale di Ghedi", -1241, -15921, "school"],
+  ["Esso di Ghedi", -2191, -17940, "fuel"],
+  ["IP Via Garibaldi, Ghedi", -1688, -16156, "fuel"],
+  ["Retitalia di Ghedi", -2546, -18290, "fuel"],
+  ["IP Tangenziale di Ghedi", -3130, -16575, "fuel"],
+  ["Piscina comunale di Ghedi", -2119, -15998, "service"],
   ["Monumento ai Caduti di Ghedi", -1202.7, -16371.5, "monument"],
   ["Monumento all'Aeronautica, Ghedi", -1481.6, -16196.6, "monument"],
   ["Fontana di Piazza Roma, Ghedi", -1211, -16277.5, "monument"],
@@ -73,6 +83,12 @@ const TILES = "#a9705a",
   YELLOW = "#e6c477";
 export const HANDMADE: Record<string, Style> = {
   ...AIRBASE_STYLES,
+  ...Object.fromEntries(
+    SERVICE_STYLES.map(([id, wall, roof]) => [
+      id,
+      bare(wall, { flat: true, roof, brick: roof === "#97938b" }),
+    ]),
+  ),
   [FAMILA_HALL]: bare("#cc9468", { flat: true, roof: "#8d9791" }),
   [FAMILA_ARCADE]: bare("#cc9468", { flat: true, roof: "#a9a497" }),
   [LIDL]: bare("#ecedea", { flat: true, roof: "#dcdbd3" }),
@@ -160,6 +176,7 @@ export function retouchGhedi(town: WorldData) {
   retouchGhediCemetery(town);
   retouchGhediAirbase(town);
   retouchLidl(town);
+  retouchGhediServices(town);
   town.features = town.features.filter(
     (f) => f.id !== CHURCHYARD_FENCE && !ON_FLYOVERS.has(f.id),
   );

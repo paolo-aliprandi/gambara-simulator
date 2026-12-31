@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { airmanLook, say, sentryLook } from "./actors";
-import { spotsAround, type Gathering } from "./crowd";
+import { clearLine, spotsAround, type Gathering } from "./crowd";
 import type { Point } from "./geo";
+import { BASE, inBase } from "./ghedi-airbase-plan";
 import { LANES, POST, SHOWN, type Lane } from "./ghedi-airbase-ground";
 import { MeshBuilder } from "./mesh";
 import { Prop } from "./monuments";
@@ -176,6 +177,53 @@ const CREW = [
   "Cuffie, che accendono!",
   "Licenza sabato: si va a Ghedi in piazza.",
 ];
+/** Metres walked by a patrol before turning back. */
+const BEAT = 130;
+/** The longest clear part of a line, cut in stretches of a few metres. */
+function walkable(nav: Navigation, line: Point[]): Point[] {
+  let best: Point[] = [],
+    run: Point[] = [];
+  for (const p of line) {
+    if (!nav.isFree(p, 0.7)) run = [];
+    else if (run.length && !clearLine(nav, run[run.length - 1], p)) run = [p];
+    else run.push(p);
+    if (run.length > best.length) best = [...run];
+  }
+  return best;
+}
+/** Beats inside the fence and along the streets of the base. */
+export function beats(nav: Navigation): Point[][] {
+  const STEP = 6;
+  const out: Point[][] = [];
+  const add = (line: Point[], apart: number) => {
+    const n = Math.round(BEAT / STEP);
+    for (let i = 0; i + 8 < line.length; i += n) {
+      const beat = walkable(nav, line.slice(i, i + n));
+      const middle = beat[beat.length >> 1];
+      if (beat.length < 8) continue;
+      if (out.some((b) => gap(b[b.length >> 1], middle) < apart)) continue;
+      out.push(beat);
+      i += Math.round(apart / STEP / 3);
+    }
+  };
+  /** Points along a line, moved to its right. */
+  const beside = (line: Point[], aside: number) =>
+    line.slice(1).flatMap((b, i) => {
+      const a = line[i],
+        l = gap(a, b) || 1;
+      const [dx, dz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      return Array.from({ length: Math.ceil(l / STEP) }, (_, k): Point => [
+        a[0] + dx * k * STEP - dz * aside,
+        a[1] + dz * k * STEP + dx * aside,
+      ]);
+    });
+  // The ring runs clockwise and a few metres outside the fence.
+  add(beside([...BASE, BASE[0]], 21).filter(inBase), 170);
+  for (const road of nav.roads)
+    if (road.every(inBase)) add(beside(road, 3), 170);
+  return out;
+}
+
 /** Airmen of the base: sentries at their posts, others at work. */
 export function garrison(nav: Navigation): Gathering[] {
   const free = (list: { p: Point; heading: number }[]) =>
@@ -215,12 +263,22 @@ export function garrison(nav: Navigation): Gathering[] {
       { p: [-872.5, -20334], heading: 0.8 },
     ]),
     guards(LANES.slice(2, 4)),
-    guards(LANES.slice(4), [
+    guards(LANES.slice(5)),
+    guards(LANES.slice(4, 5), [
       { p: [-1512, -21070], heading: -1.4 },
       { p: [-1443, -21032], heading: -1.4 },
     ]),
     airmen([-1452, -20312], 9, 7),
     airmen([-1190, -20110], 9, 5),
     airmen([-1150, -19600], 10, 8),
+    ...beats(nav).map((route): Gathering => ({
+      centre: route[route.length >> 1],
+      route,
+      spots: [],
+      size: 2,
+      looks: sentryLook,
+      open: always,
+      lines: () => GUARD,
+    })),
   ];
 }
