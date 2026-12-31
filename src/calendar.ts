@@ -41,7 +41,10 @@ export function feast(date: Date): string | null {
   return FEASTS[key] ?? null;
 }
 
+/** Saturday in Gambara. */
 export const isMarketDay = (date: Date) => date.getDay() === 6;
+/** Thursday in Ghedi. */
+export const isGhediMarketDay = (date: Date) => date.getDay() === 4;
 
 const MASSES = [9 * 60 + 30, 11 * 60, 18 * 60 + 30];
 /** On Sundays and holidays people gather for an hour from each mass. */

@@ -1,4 +1,11 @@
-import { deckAt, layEarthworks, nearEarthworks, shaped } from "./earthworks";
+import {
+  bridgeAt,
+  deckAt,
+  UNDER,
+  layEarthworks,
+  nearEarthworks,
+  shaped,
+} from "./earthworks";
 import {
   nearestOnLine,
   pointInPolygon,
@@ -273,12 +280,24 @@ export function onPavement(p: Point): boolean {
   return !!there && there.some((polygon) => pointInPolygon(p, polygon));
 }
 
-/** Ground height at p in metres, relative to the level of the town. */
-export const elevation = (p: Point): number =>
-  bed(p) + (onPavement(p) ? KERB : 0);
+/** Ground height at p in metres, relative to the level of the town; for y see `bed`. */
+export const elevation = (p: Point, y?: number): number =>
+  bed(p, y) + kerbAt(p, y);
+/** Height of the pavement at p, if whoever is at height y stands on one. */
+export function kerbAt(p: Point, y = Infinity): number {
+  if (!onPavement(p)) return 0;
+  const bridge = bridgeAt(p);
+  return bridge?.drawn && y > bridge.height - UNDER ? 0 : KERB;
+}
 
-/** The same, as if there were no pavements. */
-export const bed = (p: Point): number => deckAt(p) ?? soil(p);
+/**
+ * The same, as if there were no pavements. Where a bridge passes, whoever is at
+ * height y stands on the ground under it when that is well below the deck.
+ */
+export function bed(p: Point, y = Infinity): number {
+  const deck = deckAt(p);
+  return deck !== null && y > deck - UNDER ? deck : soil(p);
+}
 
 /** What lies under the bridges, where there are any. */
 export function soil(p: Point): number {

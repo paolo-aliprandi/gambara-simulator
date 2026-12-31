@@ -22,7 +22,8 @@ import type { Navigation } from "./navigation";
 import { STOP } from "./railway";
 import type { Edge, RoadGraph } from "./roads";
 import { approaches, light, type Approach } from "./signals";
-import { elevation } from "./terrain";
+import { deckAt } from "./earthworks";
+import { bed, elevation } from "./terrain";
 import { PATROL, SWAT, Vehicle } from "./vehicles";
 
 /** Shouted at whoever nearly runs them over. */
@@ -107,6 +108,8 @@ export type Threat = {
   vehicle: Vehicle | null;
   position: Point;
   speed: number;
+  /** Height of the ground, or of the bridge, under the player. */
+  footing?: number;
   /** Up in the air, and in nobody's way. */
   airborne?: boolean;
   /** On the ground, stunned. */
@@ -252,6 +255,7 @@ export class Traffic {
     const p = vehicle.world(vehicle.spec.width / 2 + 0.6, 0);
     const walker = this.addWalker(driver.edge, driver.t, 1);
     walker.position = p;
+    walker.person.group.position.y = vehicle.ground;
     say(
       walker.person.group,
       driver.line ? "Ehi! E i passeggeri?" : "Ehi! La mia macchina!",
@@ -279,6 +283,7 @@ export class Traffic {
     walker.shouted = 20;
     walker.dodge = [p[0] - walker.position[0], p[1] - walker.position[1]];
     walker.position = p;
+    walker.person.group.position.y = vehicle.ground;
     say(walker.person.group, "Fermet! Delinquent!", 4500);
   }
   private addWalker(
@@ -302,6 +307,7 @@ export class Traffic {
       position: lane(edge, t, side * (edge.width / 2 + 0.8)),
       heading: Math.atan2(edge.dir[0], edge.dir[1]),
     };
+    person.group.position.y = elevation(walker.position);
     this.walkers.push(walker);
     return walker;
   }
@@ -320,6 +326,8 @@ export class Traffic {
         return (
           d < limit &&
           d > (initial ? near : visible(q) ? hidden : near) &&
+          // On a bridge or under it, one could not tell.
+          deckAt(q) === null &&
           test(e)
         );
       });
@@ -565,11 +573,13 @@ export class Traffic {
     ];
     const blocked =
       bodyPoints(next, v.motion.heading, v.spec.length).some(
-        (q) => !this.nav.isFree(q, 0.8 * SCALE, true),
+        (q) => !this.nav.isFree(q, 0.8 * SCALE, true, v.ground),
       ) ||
       this.vehicles.some(
         (other) =>
-          other !== v && other.hits(next, v.motion.heading, v.spec.length),
+          other !== v &&
+          other.beside(v.ground) &&
+          other.hits(next, v.motion.heading, v.spec.length),
       );
     if (blocked) v.push = [0, 0];
     else {
@@ -692,7 +702,9 @@ export class Traffic {
       blocked = true;
       target = Math.min(target, Math.max(0, (room - 2) * 0.9));
     };
-    if (player.vehicle)
+    if (player.footing !== undefined && !v.beside(player.footing)) {
+      // It is over a bridge, or under it.
+    } else if (player.vehicle)
       check(player.position, player.vehicle.spec.length / 2, 2);
     else if (!player.airborne) check(player.position, 0.4, 1.6);
     if (this.obstacle) check(this.obstacle, 1.3, 1.9);
@@ -702,7 +714,8 @@ export class Traffic {
         if (
           other !== v &&
           other !== player.vehicle &&
-          gap(other.position, m.position) < 32
+          gap(other.position, m.position) < 32 &&
+          other.beside(v.ground)
         ) {
           const facing = Math.abs(angleDelta(m.heading, other.motion.heading));
           // Oncoming cars keep to their own lane, so only brake if truly ahead.
@@ -712,7 +725,8 @@ export class Traffic {
             facing > 2.4 ? 1.1 : 1.6,
           );
         }
-      for (const w of this.walkers) check(w.position, 0.4, 1.3);
+      for (const w of this.walkers)
+        if (v.beside(w.person.group.position.y)) check(w.position, 0.4, 1.3);
     }
     d.halted -= dt;
     // Still being pushed about by a blow.
@@ -772,10 +786,14 @@ export class Traffic {
       this.walkers.splice(this.walkers.indexOf(w), 1);
       return;
     }
-    const goal = lane(w.edge, w.t, w.side * (w.edge.width / 2 + 0.8));
+    const feet = w.person.group.position.y;
+    const middle = lane(w.edge, w.t, 0);
+    // On a bridge, along the inside of its guardrail.
+    const aside = bed(middle, feet) === deckAt(middle) ? -0.5 : 0.8;
+    const goal = lane(w.edge, w.t, w.side * (w.edge.width / 2 + aside));
     if (w.fall) {
       const up = tumble(w.person, w.fall, w.position, dt, (p) =>
-        this.nav.isFree(p, 0.3),
+        this.nav.isFree(p, 0.3, false, feet),
       );
       w.dodge = [w.position[0] - goal[0], w.position[1] - goal[1]];
       if (up) {
@@ -787,7 +805,7 @@ export class Traffic {
     const before = w.position;
     let dx = goal[0] + w.dodge[0] - before[0],
       dz = goal[1] + w.dodge[1] - before[1];
-    const v = player.vehicle;
+    const v = player.vehicle?.beside(feet) ? player.vehicle : null;
     let hurry = 3.2;
     if (v && Math.abs(player.speed) > 1) {
       const sign = Math.sign(player.speed);
@@ -819,7 +837,7 @@ export class Traffic {
       }
     }
     if (
-      !v &&
+      !player.vehicle &&
       !player.airborne &&
       this.quiet < 0 &&
       w.shouted <= 0 &&
@@ -851,6 +869,7 @@ export class Traffic {
       if (
         Math.abs(other.position[0] - w.position[0]) > 4 ||
         Math.abs(other.position[1] - w.position[1]) > 4 ||
+        !other.beside(feet) ||
         other.distance(w.position) > 0.25
       )
         continue;
@@ -867,7 +886,7 @@ export class Traffic {
         angleDelta(w.heading, Math.atan2(mx, mz)) * Math.min(1, dt * 9);
     w.person.group.position.set(
       w.position[0],
-      elevation(w.position),
+      elevation(w.position, feet),
       w.position[1],
     );
     w.person.group.rotation.y = w.heading;

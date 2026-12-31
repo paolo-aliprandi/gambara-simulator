@@ -152,7 +152,11 @@ export function tumble(
   body.rotation.x = (-lying * Math.PI) / 2;
   body.position.y =
     lying * 0.17 + Math.max(0, 3.2 * fall.age - 5 * fall.age ** 2);
-  group.position.set(position[0], elevation(position), position[1]);
+  group.position.set(
+    position[0],
+    elevation(position, group.position.y),
+    position[1],
+  );
   return fall.age > DOWN;
 }
 

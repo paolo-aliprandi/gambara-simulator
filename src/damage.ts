@@ -97,7 +97,7 @@ export class Effects {
       position.addScaledVector(c.velocity, dt);
       rotation.x += dt * 6;
       rotation.z += dt * 4;
-      const floor = elevation([position.x, position.z]) + 0.06;
+      const floor = elevation([position.x, position.z], position.y) + 0.06;
       if (position.y > floor && c.life > 0) return true;
       position.y = floor;
       if (c.stays) this.rubble.push(c.mesh);

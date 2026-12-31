@@ -221,6 +221,34 @@
         "gh-v8825"
       ],
       "saw": "270D2: only from above, mounds covered with grass along the taxiway"
+    },
+    "gh-mcdonalds": {
+      "parts": ["gh-mcdonalds"],
+      "saw": "5C708: one storey, dark green fascia leaning back over wood cladding, brown slats at the corners, white DRIVE panels with the arches, two yellow serving windows, terrace with a green awning, play house with a black tube slide"
+    },
+    "gh-retail": {
+      "parts": ["gh-retail"],
+      "saw": "63F29: long charcoal shed, on the provincial road the signs of italmark, BRICO OK, HAPPY CASA, CVG, KiK and others in two rows above pale doors. The fronts on the car park are not visible: glazing and orange band are a guess"
+    },
+    "gh-v2692": {
+      "parts": ["gh-v2692", "gh-v4171", "gh-v8811"],
+      "saw": "0FEC6: trees hide it from the street; photographs of the school show orange plaster with yellow recesses in concrete frames, three storeys, white flat roof. Its north side is a guess"
+    },
+    "gh-v4171": {
+      "parts": ["gh-v4171", "gh-v2692", "gh-v8811"],
+      "saw": "C0170: hidden by trees in this sheet; photographs of the entrance show orange walls, yellow recesses framed in concrete, CAPIROLA between the windows, flags, steps and a glazed canopy on steel posts"
+    },
+    "gh-v8811": {
+      "parts": ["gh-v8811", "gh-v4171", "gh-v2692"],
+      "saw": "B3D48: lower wing of two storeys and a basement beside the entrance, orange with yellow recesses and concrete frames, dark edge of the flat roof. Its south side is a guess"
+    },
+    "gh-v5172": {
+      "parts": ["gh-v5172"],
+      "saw": "D718A: hidden by trees from the road; photographs from the courtyard show two storeys, orange and yellow bands, dark downpipes and a curved end of glass blocks"
+    },
+    "gh-v1700": {
+      "parts": ["gh-v1700"],
+      "saw": "8B340: the gym, only glimpses of ochre yellow walls between the trees and a white flat roof from above; the high windows are a guess"
     }
   }
 }

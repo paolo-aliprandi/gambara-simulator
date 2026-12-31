@@ -3,7 +3,7 @@ import type { Point } from "./geo";
 import { gardenWall } from "./landmarks";
 import type { MeshBuilder } from "./mesh";
 import { Prop } from "./monuments";
-import type { Navigation } from "./navigation";
+import type { Level, Navigation } from "./navigation";
 import { FOOTBRIDGES } from "./remodel";
 import { facing, fence, type At } from "./street";
 import { elevation } from "./terrain";
@@ -92,7 +92,13 @@ function fascia(at: At, line: Point[], inside: Point, color: string) {
   }
 }
 
-export function guardrail(at: At, nav: Navigation, a: Point, b: Point) {
+export function guardrail(
+  at: At,
+  nav: Navigation,
+  a: Point,
+  b: Point,
+  level?: Level,
+) {
   for (const [p, q] of [
     [a, b],
     [b, a],
@@ -108,7 +114,34 @@ export function guardrail(at: At, nav: Navigation, a: Point, b: Point) {
     const p = w.point((k * w.length) / n, 0);
     new Prop(at(p), p, 0, "detail").box(0, -0.1, 0, 0.1, 0.9, 0.1, "#8f979b");
   }
-  nav.addWall(a, b);
+  nav.addWall(a, b, level);
+}
+
+/** Steel railing with thin uprights, as on the roads that pass over others. */
+export function railing(
+  at: At,
+  nav: Navigation,
+  a: Point,
+  b: Point,
+  level?: Level,
+) {
+  for (const [p, q] of [
+    [a, b],
+    [b, a],
+  ]) {
+    const w = new Wall(p, q, at(p, elevation));
+    for (const [low, high] of [
+      [0, 0.25],
+      [1.08, 1.16],
+    ])
+      w.slab([0, w.length, low, high], 0.05, "#aeb4b3", "plain", -0.05);
+    const n = Math.round(w.length / 0.5);
+    for (let k = 0; k < n; k++) {
+      const t = ((k + 0.5) * w.length) / n;
+      w.panel("detail", [t - 0.03, t + 0.03, 0.25, 1.08], 0.01, "#8f979b");
+    }
+  }
+  nav.addWall(a, b, level);
 }
 
 export function addBridges(

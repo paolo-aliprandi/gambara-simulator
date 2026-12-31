@@ -150,6 +150,7 @@ const LIST: [name: string, x: number, z: number, type: string][] = [
 /** Their fronts are drawn by hand, see services.ts and town.ts. */
 export const MODELLED = new Set([
   "McDonald's",
+  "McDonald's di Ghedi",
   "Caserma dei Carabinieri di Asola",
   "Ospedale di Asola",
   "Centro Funerario Giani",

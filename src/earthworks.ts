@@ -296,9 +296,20 @@ const LEVELS: { at: Point; height: number }[] = [
 
 /**
  * Bridges of the ring road of Asola, over the Chiese and over the railway, and
- * of the provincial road at Ghedi, over the railway and over Via Foscolo.
+ * of the provincial road at Ghedi, over the railway and over Via Foscolo. Then
+ * the flyovers of Ghedi: the provincial road over the roundabout towards
+ * Gottolengo, Via Leopardi and a farm road over the provincial road.
  */
-export const DECKS: { id: string; a: Spot; b: Spot; width: number }[] = [
+export const DECKS: {
+  id: string;
+  a: Spot;
+  b: Spot;
+  width: number;
+  /** Length of the solid concrete at both ends, hiding the earth. */
+  solid?: number;
+  /** Width of the pavements on it. */
+  walks?: number;
+}[] = [
   {
     id: "as-way/45420251",
     a: [8802.4, 3075.1, -3.55],
@@ -323,6 +334,29 @@ export const DECKS: { id: string; a: Spot; b: Spot; width: number }[] = [
     b: [72, -16055.8, 45.1],
     width: 9.4,
   },
+  {
+    id: "gh-way/61841149",
+    a: [-839.2, -15806.2, 42.6],
+    b: [-941.2, -15757.1, 42.3],
+    width: 10.6,
+    solid: 9,
+  },
+  {
+    id: "gh-way/61841157",
+    a: [-571.3, -15931.2, 43.7],
+    b: [-530.3, -15907.9, 43.65],
+    width: 10.4,
+    solid: 9,
+    walks: 1.6,
+  },
+  {
+    id: "gh-way/81911089",
+    a: [-1216.4, -15649.6, 42.15],
+    b: [-1210.8, -15608.8, 42.15],
+    width: 9.4,
+    solid: 9.8,
+    walks: 1.5,
+  },
 ];
 /** Banks up to those bridges, from the surveyed spots on the road. */
 export const RAMPS: Spot[][] = [
@@ -343,6 +377,66 @@ export const RAMPS: Spot[][] = [
     [-32, -16034.2, 41.7],
     [-72, -16025.9, 41.3],
     [-120, -16016, 40.2],
+  ],
+  [
+    [-602.7, -15904, 37.3],
+    [-685, -15871.5, 39],
+    [-760.3, -15843.4, 41.13],
+    [-785.5, -15832.2, 41.8],
+    DECKS[4].a,
+  ],
+  [
+    DECKS[4].b,
+    [-957.8, -15749.4, 42.2],
+    [-1005.2, -15727.5, 41.1],
+    [-1080, -15692.9, 38.6],
+    [-1154.7, -15658.4, 36.3],
+  ],
+  [
+    [-712, -16011, 37.25],
+    [-638.9, -15962.8, 39.48],
+    [-603, -15949.3, 41.6],
+    [-584.8, -15939.2, 43],
+    DECKS[5].a,
+  ],
+  [
+    DECKS[5].b,
+    [-490.1, -15886.2, 41.28],
+    [-457.5, -15868, 39.3],
+    [-408, -15839.7, 37.9],
+  ],
+  [[-1213.3, -15759.5, 37.62], [-1221.5, -15689.4, 40.02], DECKS[6].a],
+  [
+    DECKS[6].b,
+    [-1215.3, -15568.4, 40.02],
+    [-1240.3, -15495, 36.22],
+    [-1248.3, -15447.7, 35.12],
+  ],
+];
+/**
+ * The plain under the flyovers of Ghedi, where the survey has a hump of earth
+ * in place of each of them.
+ */
+const PLAIN: Spot[][] = [
+  [
+    [-661, -15881, 37.36],
+    [-734, -15852.5, 36.8],
+    [-839.2, -15806.2, 36.44],
+    [-941.2, -15757.1, 36.44],
+    [-1012, -15724.4, 36.3],
+    [-1132, -15669, 36.22],
+  ],
+  [
+    [-600, -15947.7, 37.4],
+    [-571.3, -15931.2, 37.25],
+    [-530.3, -15907.9, 37.25],
+    [-500, -15891.5, 37.3],
+  ],
+  [
+    [-1219.5, -15672, 35.7],
+    [-1216.4, -15649.6, 35.5],
+    [-1210.8, -15608.8, 35.5],
+    [-1213.5, -15585, 35.5],
   ],
 ];
 /** Paths dug to pass under the railway. */
@@ -429,6 +523,8 @@ type Reach = {
   /** Whether the bank ends square, as it does against a bridge. */
   square: [boolean, boolean];
   rail: boolean;
+  /** Only digs, for the banks across it to stand. */
+  digs: boolean;
 };
 const CELL = 32,
   /** Nothing is shaped west and south of these. */
@@ -455,7 +551,7 @@ export function layEarthworks(survey: Relief | null) {
   touched = new Uint8Array(640 * ROWS);
   const cells = new Map<number, Reach[]>();
   let course = 0;
-  const add = ({ line, half }: Course, rail: boolean) => {
+  const add = ({ line, half }: Course, rail: boolean, digs = false) => {
     course++;
     for (let i = 1; i < line.length; i++) {
       const [a, b] = [line[i - 1], line[i]];
@@ -467,6 +563,7 @@ export function layEarthworks(survey: Relief | null) {
         half,
         square: [i === 1, i === line.length - 1],
         rail,
+        digs,
       };
       const r = half + WIDEST;
       const [west, east] = [Math.min(a[0], b[0]) - r, Math.max(a[0], b[0]) + r];
@@ -486,6 +583,9 @@ export function layEarthworks(survey: Relief | null) {
   rails = TRACKS.map((track) => grade(survey, track));
   for (const line of RAMPS) add({ line, half: 6 }, false);
   for (const line of CUTS) add({ line, half: 1.7 }, false);
+  // The first takes in the whole roundabout.
+  for (const [i, line] of PLAIN.entries())
+    add({ line, half: i ? 22 : 34 }, false, true);
   for (const line of rails) add({ line, half: 2.6 }, true);
   for (const siding of [...SIDINGS, ...GHEDI_SIDINGS]) {
     const line = paced(siding, 20).map(({ p }): Spot => [
@@ -558,9 +658,11 @@ export function shaped(p: Point, ground: number): number {
   if (!near) return ground;
   let open: boolean | null = null;
   // The closest stretch of each bank, or its joints would make steps.
-  let closest: Map<number, { off: number; away: number; y: number }> | null =
-    null;
-  for (const { course, a, b, l, half, square, rail } of near) {
+  let closest: Map<
+    number,
+    { off: number; away: number; y: number; digs: boolean }
+  > | null = null;
+  for (const { course, a, b, l, half, square, rail, digs } of near) {
     // Most stretches of a square are too far aside: settled without a measure.
     const aside = (p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0]);
     if (Math.abs(aside) > (half + WIDEST + 0.01) * l) continue;
@@ -573,14 +675,14 @@ export function shaped(p: Point, ground: number): number {
     if (off > WIDEST) continue;
     if (rail && (open ??= underRails(p))) continue;
     closest ??= new Map();
-    closest.set(course, { off, away, y: mix(a[2], b[2], along) });
+    closest.set(course, { off, away, y: mix(a[2], b[2], along), digs });
   }
   if (!closest) return ground;
   let low = ground,
     high = -Infinity;
-  for (const { off, y } of closest.values()) {
+  for (const { off, y, digs } of closest.values()) {
     low = Math.min(low, y + off / SLOPE);
-    high = Math.max(high, y - off / SLOPE);
+    if (!digs) high = Math.max(high, y - off / SLOPE);
   }
   return Math.max(low, high);
 }
@@ -589,10 +691,17 @@ export function shaped(p: Point, ground: number): number {
 export const nearEarthworks = (p: Point) =>
   !!reaches?.has(keyOf(cell(p[0]), cell(p[1])));
 
+/** Whoever is this far below a deck passes under it. */
+export const UNDER = 1.5;
 /** Height of the bridge at p, if there is one. */
-export function deckAt(p: Point): number | null {
+export const deckAt = (p: Point) => bridgeAt(p)?.height ?? null;
+/**
+ * The bridge at p. Its pavements are part of the drawing on the flyovers, and
+ * of the survey on the others.
+ */
+export function bridgeAt(p: Point): { height: number; drawn: boolean } | null {
   if (!reaches || (p[0] < WEST && p[1] > NORTH)) return null;
-  for (const { a, b, width } of DECKS) {
+  for (const { a, b, width, solid } of DECKS) {
     const reach = span(a, b) / 2 + width;
     if (
       Math.abs(p[0] - (a[0] + b[0]) / 2) > reach ||
@@ -600,7 +709,8 @@ export function deckAt(p: Point): number | null {
     )
       continue;
     const { along, past, side } = project(p, a, b, span(a, b));
-    if (!past && side < width / 2 + 0.5) return mix(a[2], b[2], along);
+    if (!past && side < width / 2 + 0.5)
+      return { height: mix(a[2], b[2], along), drawn: solid !== undefined };
   }
   return null;
 }

@@ -32,6 +32,13 @@ const GOTTOLENGO: Point[] = [
   [-434, -739],
   [-2250, -4600],
 ];
+/** From the road to Gottolengo, through Piazza Roma, to that for Brescia. */
+const GHEDI: Point[] = [
+  [361.06, -12509.63],
+  [-1217.14, -16266.68],
+  [-1735.23, -16335.59],
+  [-1895, -17613],
+];
 
 /** One direction of the bus service along the main road. */
 export class Line {
@@ -95,6 +102,7 @@ export function busLines(graph: RoadGraph): Line[] {
     { through: [...ASOLA].reverse(), to: "Gambara" },
     { through: GOTTOLENGO, to: "Gottolengo" },
     { through: [...GOTTOLENGO].reverse(), to: "Gambara" },
+    { through: GHEDI, to: "Brescia" },
   ].flatMap(({ through, to }) => {
     const ids = through
       .slice(1)

@@ -1,4 +1,4 @@
-import { DECKS } from "../src/earthworks";
+import { deckAt, DECKS } from "../src/earthworks";
 import type { Point } from "../src/geo";
 import { PAVED, type Navigation } from "../src/navigation";
 import type { WorldData } from "../src/types";
@@ -32,10 +32,10 @@ export const gapId = ({ road, line }: Gap) =>
 /** Where the survey measured a road but has no surface for it. */
 export function roadGaps(data: WorldData, nav: Navigation): Gap[] {
   const gaps: Gap[] = [];
-  // Water is crossed by the bridges.
+  // Water is crossed by the bridges, whose decks are drawn on their own.
   const bare = (p: Point) => {
     const ground = nav.groundAt(p);
-    return ground !== "water" && !PAVED.has(ground);
+    return ground !== "water" && !PAVED.has(ground) && deckAt(p) === null;
   };
   for (const f of data.features) {
     if (f.kind !== "road" || !DRIVEN.has(f.tags.highway)) continue;

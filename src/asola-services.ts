@@ -86,7 +86,7 @@ export function retouchServices(asola: WorldData) {
 }
 
 /** Two arches, half an ellipse each. */
-function goldenArches(m: Prop, y: number, z: number, size: number) {
+export function goldenArches(m: Prop, y: number, z: number, size: number) {
   const n = 9;
   for (const k of [-1, 1]) {
     const p = (i: number): V3 => {

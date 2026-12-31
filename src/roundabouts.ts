@@ -271,7 +271,8 @@ export function addRoundabouts(
           })
         : round.outline(look.inset - shrink);
     paving.marks.ribbon(rim(-0.35), 0.14, "#efede5", false);
-    const layers = at(centre, elevation).plain;
+    // Under the flyover, where one passes over it.
+    const layers = at(centre, (p) => elevation(p, -Infinity)).plain;
     const [outer, inner, lawn] = [
       rim(0),
       rim(0.3),

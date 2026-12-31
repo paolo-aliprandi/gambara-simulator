@@ -13,7 +13,11 @@ import { noise, type Point } from "./geo";
 import { MeshBuilder, type V3 } from "./mesh";
 import { Prop } from "./monuments";
 import type { Layers } from "./buildings";
-import { bed, elevation, WATERLINE } from "./terrain";
+import { bed, kerbAt, WATERLINE } from "./terrain";
+
+/** Heights closer than this are on the same level of a road over another. */
+const STOREY = 3;
+const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 const GRAVITY = 9.8;
 /** Seconds a vehicle takes to disappear in the water. */
@@ -406,6 +410,8 @@ export class Vehicle {
   private spin = 0;
   /** Height above the ground after a bump. */
   air = 0;
+  /** Height of the ground, or of the bridge, it stands on. */
+  ground = Infinity;
   /** Vertical speed of the last landing, until somebody asks. */
   private bump = 0;
   private climb = 0;
@@ -593,16 +599,16 @@ export class Vehicle {
     this.bump = 0;
     return bump;
   }
+  /** Whether something at height y is on the same level: not over or under. */
+  beside(y: number) {
+    return Math.abs(this.ground - y) < STOREY;
+  }
   /** Leaves the ground when that falls away faster than the vehicle does. */
   private hop(dt: number, ground: number, street: number) {
     const at: Point = [...this.position];
     const { last } = this;
     this.last = { at, ground, street };
-    if (
-      !dt ||
-      !last ||
-      Math.hypot(at[0] - last.at[0], at[1] - last.at[1]) > 5
-    ) {
+    if (!dt || !last || gap(at, last.at) > 5) {
       this.air = this.climb = 0;
       return;
     }
@@ -623,14 +629,18 @@ export class Vehicle {
     const m = this.motion;
     const axle = 1.3 * SCALE;
     const ease = dt ? 1 - Math.exp(-20 * dt) : 1;
+    const from = this.last?.at;
+    // Put down somewhere else, it may well be on a bridge.
+    if (from && gap(from, m.position) > 5) this.ground = Infinity;
     const [front, back] = [axle, -axle].map((along, i) => {
       const p = this.world(0, along);
-      const ground = bed(p);
+      const ground = bed(p, this.ground);
       // Up and down the kerbs without a jolt.
-      this.kerbs[i] += (elevation(p) - ground - this.kerbs[i]) * ease;
+      this.kerbs[i] += (kerbAt(p, this.ground) - this.kerbs[i]) * ease;
       return ground + this.kerbs[i];
     });
     const ground = (front + back) / 2;
+    this.ground = ground;
     this.hop(dt, ground, ground - (this.kerbs[0] + this.kerbs[1]) / 2);
     this.group.position.set(m.position[0], ground + this.air, m.position[1]);
     const pitch = Math.atan2(back - front, 2 * axle);

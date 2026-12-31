@@ -13,6 +13,8 @@ type Stop = {
   shelter?: boolean;
   /** Shelter centre behind the unchanged boarding point, in metres. */
   setback?: number;
+  /** Of the shelter, in metres, when it is a long one. */
+  length?: number;
 };
 /** Surveyed bus stops, moved out of the carriageway where necessary. */
 export const STOPS: Stop[] = [
@@ -46,6 +48,15 @@ export const STOPS: Stop[] = [
     setback: 0.9,
   },
   { name: "GOTTOLENGO CENTRO", p: [-1998.1, -3819.77], heading: -1.77 },
+  // The long glass roof of the orthophoto, back from the kerb.
+  {
+    name: "GHEDI PIAZZA ROMA",
+    p: [-1234.6, -16268.9],
+    heading: 0.18,
+    shelter: true,
+    setback: 3.6,
+    length: 10.5,
+  },
 ];
 const FRAME = "#3b4246",
   GLASS = "#8fa5ad",
@@ -73,34 +84,47 @@ function pole(m: Prop, x: number, z: number) {
   }
 }
 
-function shelter(m: Prop, nav: Navigation) {
-  const [half, back, front] = [1.8, -0.65, 0.65];
-  m.box(0, 2.35, 0, 3.9, 0.12, 1.6, FRAME);
+function shelter(m: Prop, nav: Navigation, length: number) {
+  const [half, back, front] = [length / 2, -0.65, 0.65],
+    bays = Math.round(length / 1.2),
+    bay = length / bays,
+    benches = Math.round(length / 3.6);
+  m.box(0, 2.35, 0, length + 0.3, 0.12, 1.6, FRAME);
   for (const x of [-half, half])
     for (const z of [back, front]) m.box(x, 0, z, 0.08, 2.4, 0.08, FRAME);
   // Panes, with the posts between them.
-  for (const x of [-1.2, 0, 1.2]) m.box(x, 0.3, back, 1.1, 1.8, 0.03, GLASS);
-  for (const x of [-0.6, 0.6]) m.box(x, 0, back, 0.06, 2.35, 0.06, FRAME);
+  for (let i = 0; i < bays; i++) {
+    const x = (i + 0.5) * bay - half;
+    m.box(x, 0.3, back, bay - 0.1, 1.8, 0.03, GLASS);
+    if (i) m.box(x - bay / 2, 0, back, 0.06, 2.35, 0.06, FRAME);
+  }
   m.box(-half, 0.3, 0, 0.03, 1.8, 1.15, GLASS);
-  m.box(0, 0.42, back + 0.3, 2.8, 0.06, 0.38, "#9b7448");
-  for (const x of [-1.1, 1.1]) m.box(x, 0, back + 0.3, 0.07, 0.42, 0.32, FRAME);
+  for (let i = 0; i < benches; i++) {
+    const x = ((i + 0.5) * length) / benches - half;
+    m.box(x, 0.42, back + 0.3, 2.8, 0.06, 0.38, "#9b7448");
+    for (const leg of [-1.1, 1.1])
+      m.box(x + leg, 0, back + 0.3, 0.07, 0.42, 0.32, FRAME);
+  }
   nav.addWall(m.spot(-half, back), m.spot(half, back));
   nav.addWall(m.spot(-half, back), m.spot(-half, front));
 }
 
 export function addStops(at: At, nav: Navigation, signs: Signs) {
-  for (const { name, p, heading, shelter: roofed, setback = 0 } of STOPS) {
+  for (const stop of STOPS) {
+    const { name, p, heading, setback = 0, length = 3.6 } = stop;
     const centre: Point = [
       p[0] - Math.sin(heading) * setback,
       p[1] - Math.cos(heading) * setback,
     ];
     const m = new Prop(at(centre), centre, heading, "detail");
-    if (!roofed) {
+    if (!stop.shelter) {
       pole(m, 0, 0);
       continue;
     }
-    shelter(m, nav);
-    pole(m, 2.35, 0.3);
+    shelter(m, nav, length);
+    // The sign stays by the kerb when the shelter is far from it.
+    if (setback > 2) pole(m, 2.8, setback - 0.2);
+    else pole(m, length / 2 + 0.55, 0.3);
     const board = facing(
       m.spot(-1.8, 0.81),
       m.spot(1.8, 0.81),

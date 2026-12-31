@@ -86,6 +86,7 @@ export class Squad {
       const person = createPerson(swatLook());
       person.body.add(gear());
       if (!armed) person.body.add(bazooka());
+      person.group.position.y = van.ground;
       this.traffic.scene.add(person.group);
       this.troopers.push({
         person,
@@ -169,10 +170,18 @@ export class Squad {
       const near = car ? car.distance(t.position) < 0.8 : d < 1.3;
       const pace = near || player.airborne ? 0 : RUN;
       const before = t.position;
+      const { group } = t.person;
       if (pace) {
         t.heading = Math.atan2(goal[0] - before[0], goal[1] - before[1]);
         const [x, z] = direction(t.heading);
-        t.position = this.nav.move(before, x * pace * dt, z * pace * dt, 0.32);
+        t.position = this.nav.move(
+          before,
+          x * pace * dt,
+          z * pace * dt,
+          0.32,
+          false,
+          group.position.y,
+        );
         for (const v of this.traffic.vehicles) {
           if (gap(v.position, t.position) > 7 || v.distance(t.position) >= 0.3)
             continue;
@@ -190,8 +199,11 @@ export class Squad {
           player.position[0] - before[0],
           player.position[1] - before[1],
         );
-      const { group } = t.person;
-      group.position.set(t.position[0], elevation(t.position), t.position[1]);
+      group.position.set(
+        t.position[0],
+        elevation(t.position, group.position.y),
+        t.position[1],
+      );
       group.rotation.y = t.heading;
       t.person.animate(dt, dt ? gap(before, t.position) / dt : 0);
       t.person.aim();

@@ -1,7 +1,10 @@
 import type { Style } from "./buildings";
 import { AIRBASE_STYLES, retouchGhediAirbase } from "./ghedi-airbase";
+import { CAPIROLA_STYLES } from "./ghedi-capirola";
 import { retouchGhediCemetery } from "./ghedi-cemetery";
-import type { Point } from "./geo";
+import { RETAIL_PARK } from "./ghedi-mcdonalds";
+import { DECKS, RAMPS } from "./earthworks";
+import { nearestOnLine, type Point } from "./geo";
 import { addGhediTracks } from "./railway";
 import type { WorldData } from "./types";
 
@@ -37,6 +40,8 @@ export const PLACES: [string, number, number, string][] = [
   ["Villa Mondella", -1383, -16383, "monument"],
   ["Cimitero di Ghedi", -852, -16888, "cemetery"],
   ["Stazione di Ghedi", -1024, -17144, "monument"],
+  ["Fermata bus Piazza Roma, Ghedi", -1234.6, -16268.9, "monument"],
+  ["Mercato di Ghedi, Piazza Roma", -1220, -16353, "monument"],
   ["Torre dell'acquedotto di Ghedi", -1357.5, -16958, "monument"],
   ["Istituto Vincenzo Capirola", -1269, -15864, "school"],
   ["Asilo comunale di Ghedi", -1241, -15921, "school"],
@@ -85,6 +90,14 @@ export const HANDMADE: Record<string, Style> = {
   "gh-v7703": bare("#e3bd72", { roof: "#96614a" }),
   "gh-v3369": bare(WHITE, { roof: "#96614a" }),
   "gh-v4060": bare("#8d9464", { flat: true, roof: "#a5a49d" }),
+  "gh-mcdonalds": bare("#dcdad3", { flat: true, roof: "#e9e9e4" }),
+  "gh-retail": bare("#43484c", { flat: true, roof: "#e6e7e2" }),
+  ...Object.fromEntries(
+    Object.entries(CAPIROLA_STYLES).map(([id, { wall, roof }]) => [
+      id,
+      bare(wall, { flat: true, roof }),
+    ]),
+  ),
 };
 /** Eaves, where photographs give another height than the survey. */
 const HEIGHTS: Record<string, string> = {
@@ -101,11 +114,42 @@ const HEIGHTS: Record<string, string> = {
 /** Before the Madonna del Caravaggio there are only low stones on Street View. */
 const CHURCHYARD_FENCE = "gh-f27510";
 
+/** Surfaces surveyed on the flyovers, which are drawn with their pavements. */
+const ON_FLYOVERS = new Set(
+  "d313 d412 d1817 d716 d1855 d1206 d1756 d1908 w492 w4769 w29 w222"
+    .split(" ")
+    .map((id) => `gh-${id}`),
+);
+/** Ramps at the doors of the Capirola, surveyed as crossings. */
+const SCHOOL_RAMPS = new Set(["gh-w5877", "gh-w4658"]);
+/** Trees in the way of a flyover or of the banks up to it. */
+const cleared = (p: Point) =>
+  DECKS.slice(4).some(
+    ({ a, b }) =>
+      nearestOnLine(p, [
+        [a[0], a[1]],
+        [b[0], b[1]],
+      ]).distance < 8,
+  ) ||
+  RAMPS.slice(-6).some(
+    (line) =>
+      nearestOnLine(
+        p,
+        line.map(([x, z]): Point => [x, z]),
+      ).distance < 6,
+  );
+
 export function retouchGhedi(town: WorldData) {
   addGhediTracks(town);
   retouchGhediCemetery(town);
   retouchGhediAirbase(town);
-  town.features = town.features.filter((f) => f.id !== CHURCHYARD_FENCE);
+  town.features = town.features.filter(
+    (f) => f.id !== CHURCHYARD_FENCE && !ON_FLYOVERS.has(f.id),
+  );
+  town.features.push(...RETAIL_PARK);
+  for (const f of town.features)
+    if (SCHOOL_RAMPS.has(f.id)) f.tags = { surface: "path" };
+  town.trees = town.trees.filter((p) => !cleared(p));
   for (const f of town.features) f.tags.height = HEIGHTS[f.id] ?? f.tags.height;
   town.places = town.places
     .filter((p) => !DROPPED.has(p.name))

@@ -1,7 +1,7 @@
 import type { Point, Polygon } from "./geo";
 import { pointInPolygon } from "./geo";
 import { MeshBuilder } from "./mesh";
-import { bed, KERB, onPavement } from "./terrain";
+import { KERB, onPavement, soil } from "./terrain";
 
 const EDGE = "#dad4c6",
   WIDTH = 0.16;
@@ -12,7 +12,7 @@ export class Pavements {
   readonly kerbs = new MeshBuilder(true);
   /** `built` tells where a wall hides the kerb. */
   constructor(private built: (p: Point) => boolean) {
-    this.top.drape = (p) => bed(p) + KERB;
+    this.top.drape = (p) => soil(p) + KERB;
   }
   add(polygon: Polygon, color: string) {
     this.top.cap(polygon, 0, color);
@@ -44,7 +44,7 @@ export class Pavements {
         (p[1] + q[1]) / 2 + nz * 0.12,
       ];
       if (this.built(out) || onPavement(out)) continue;
-      const [g, h] = [bed(p), bed(q)];
+      const [g, h] = [soil(p), soil(q)];
       const inner = (s: Point, y: number): [number, number, number] => [
         s[0] - nx * WIDTH,
         y + KERB,

@@ -4,6 +4,7 @@ import {
   easter,
   feast,
   gameClock,
+  isGhediMarketDay,
   isMarketDay,
   isMassTime,
 } from "../src/calendar";
@@ -31,8 +32,11 @@ test("masses last an hour, on Sundays and holidays only", () => {
   assert.ok(!isMassTime(new Date(2026, 11, 21, 11, 15)));
 });
 
-test("the market is on Saturdays and the date can be previewed", () => {
+test("the market is on Saturdays, on Thursdays in Ghedi, and the date can be previewed", () => {
   assert.ok(isMarketDay(gameClock("?data=2026-12-26")()));
+  assert.ok(!isGhediMarketDay(gameClock("?data=2026-12-26")()));
+  assert.ok(isGhediMarketDay(gameClock("?data=2026-12-31")()));
+  assert.ok(!isMarketDay(gameClock("?data=2026-12-31")()));
   assert.ok(!isMarketDay(gameClock("?data=2026-12-25T09:45")()));
   assert.ok(isMassTime(gameClock("?data=2026-12-25T09:45")()));
   assert.ok(Math.abs(+gameClock("?data=boh")() - Date.now()) < 1000);

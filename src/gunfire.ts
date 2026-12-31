@@ -18,7 +18,7 @@ export function clearShot(
   for (let k = 1; k < steps; k++) {
     const at = from.clone().lerp(to, k / steps);
     const p: Point = [at.x, at.z];
-    if (at.y < elevation(p) + nav.heightAt(p)) return false;
+    if (at.y < elevation(p, at.y) + nav.heightAt(p)) return false;
   }
   return true;
 }
@@ -62,7 +62,7 @@ export class Gunfire {
         at.addScaledVector(b.way, (BULLET * dt) / steps);
         const p: Point = [at.x, at.z];
         const hit = touches(at);
-        if (!hit && at.y > elevation(p) + this.nav.heightAt(p)) continue;
+        if (!hit && at.y > elevation(p, at.y) + this.nav.heightAt(p)) continue;
         if (hit) this.hits++;
         over.push({ at, way: b.way, hit });
         this.scene.remove(b.mesh);

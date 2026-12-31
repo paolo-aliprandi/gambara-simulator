@@ -1,7 +1,9 @@
 import type { Wall } from "./buildings";
 import { noise, type Point } from "./geo";
 import { addGhediAirbase } from "./ghedi-airbase";
+import { addCapirola } from "./ghedi-capirola";
 import { addGhediCemetery } from "./ghedi-cemetery";
+import { addGhediMcdonalds } from "./ghedi-mcdonalds";
 import { arched, bays } from "./gottolengo-square";
 import { door, front, saddle } from "./isorella-sites";
 import { gable } from "./landmarks";
@@ -684,6 +686,8 @@ export function addGhediSites(works: Works) {
   waterTower(works);
   silos(works);
   sail(works);
+  addCapirola(works);
+  addGhediMcdonalds(works);
   addGhediCemetery(works);
   addGhediAirbase(works);
   const { data, at, nav } = works;

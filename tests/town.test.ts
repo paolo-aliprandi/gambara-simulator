@@ -16,15 +16,17 @@ import { MeshBuilder } from "../src/mesh";
 import { addAsolaCemetery } from "../src/asola-cemetery";
 import { landmarkStyle } from "../src/landmarks";
 import { WHEEL } from "../src/dairy";
-import { CROSSINGS, paced, railHeight } from "../src/earthworks";
+import { CROSSINGS, DECKS, paced, railHeight } from "../src/earthworks";
 import { DEPOT_BUSES } from "../src/depot";
 import { assemble } from "../src/towns";
 import { unpack } from "../src/pack";
 import { fileOf, TOWN_LIST } from "../src/town-list";
 import { SHRINES } from "../src/monuments";
 import { START } from "../src/places";
+import { createMarkets, GHEDI_STALLS } from "../src/market";
 import { loadTimetable } from "../src/timetable";
 import { Railway, STATIONS } from "../src/train";
+import { addRailway } from "../src/railway";
 import { addIsorellaCemetery } from "../src/isorella-cemetery";
 import { addIsorellaSites } from "../src/isorella-sites";
 import { addIsorellaBridges } from "../src/isorella-bridges";
@@ -1227,6 +1229,7 @@ test("a blue bus passes now and then, calling at the stops on its side", () => {
       "Gambara",
       "Gottolengo",
       "Gambara",
+      "Brescia",
     ],
   );
   const served = new Set(
@@ -1240,6 +1243,7 @@ test("a blue bus passes now and then, calling at the stops on its side", () => {
       "CADIMARCO",
       "CADIMARCO CHIESA",
       "FIESSE CENTRO",
+      "GHEDI PIAZZA ROMA",
       "GOTTOLENGO CENTRO",
       "GOTTOLENGO CENTRO",
       "SAN PIETRO",
@@ -1288,6 +1292,42 @@ test("a blue bus passes now and then, calling at the stops on its side", () => {
   assert.equal(stood.size, 2, [...stood].join());
   traffic.reset();
   assert.equal(buses().length, 0);
+});
+
+test("the market of Ghedi leaves the streets free, and stands on its own day", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    graph = new RoadGraph(data.features);
+  const cars = new Traffic(new Scene(), graph, nav).vehicles;
+  const lanes = graph.out.flat().filter((e) => e.traffic);
+  const centres = GHEDI_STALLS.map(([x, z]): Point => [x, z]);
+  for (const [x, z, w, d, heading] of GHEDI_STALLS) {
+    const [dx, dz] = [Math.sin(heading), Math.cos(heading)];
+    for (const s of [-w / 2, 0, w / 2])
+      for (const o of [-d / 2, 0, d / 2]) {
+        const p: Point = [x + dz * s + dx * o, z - dx * s + dz * o];
+        assert.ok(nav.isFree(p, 0.1), `${p} is free`);
+        assert.ok(
+          lanes.every(
+            (e) => nearestOnLine(p, [e.a, e.b]).distance > e.width / 2,
+          ),
+          `${p} is off the lanes`,
+        );
+        assert.ok(
+          cars.every((c) => c.distance(p) > 0.1),
+          `${p}: no car`,
+        );
+      }
+  }
+  const [gambaraMarket, ghedi] = createMarkets(new Scene(), nav);
+  const solid = () => centres.filter((p) => !nav.isFree(p, 0.1)).length;
+  gambaraMarket.open = true;
+  assert.equal(solid(), 0, "the stalls of Gambara are elsewhere");
+  ghedi.open = true;
+  assert.ok(solid() > 40, `${solid()} stalls`);
+  ghedi.open = false;
+  assert.equal(solid(), 0);
 });
 
 test("Parco Breda has its fountain and hedges, open at the paths", () => {
@@ -2308,4 +2348,52 @@ test("water stays below the ground however thin its triangles are", () => {
     (i) => Math.abs(position.getZ(i) - 20) < 0.01 && !position.getX(i),
   );
   assert.ok(middle.length, "the long side is split at the dip");
+});
+
+test("the flyovers of Ghedi are passed both over and under", () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data);
+  const mesh = new MeshBuilder();
+  const layers = new Proxy({} as Layers, { get: () => mesh });
+  addRailway(() => layers, nav, layers as never);
+  for (const [id, s] of [
+    ["gh-way/61841149", 40],
+    ["gh-way/61841157", 23.5],
+    ["gh-way/81911089", 20],
+  ] as const) {
+    const { a, b, width } = DECKS.find((d) => d.id === id)!;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+      d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    const spot = (along: number, u: number): Point => [
+      a[0] + d[0] * along - d[1] * u,
+      a[1] + d[1] * along + d[0] * u,
+    ];
+    const pass = (points: Point[]) => {
+      const [first, second] = points;
+      const car = new Vehicle(
+        "berlina",
+        "#fff",
+        first,
+        Math.atan2(second[0] - first[0], second[1] - first[1]),
+      );
+      const heights: number[] = [];
+      for (const p of points) {
+        car.motion.position = p;
+        car.sync(1 / 60);
+        heights.push(car.ground);
+        assert.ok(nav.isFree(p, 0.9, true, car.ground), `${id}: hit at ${p}`);
+      }
+      return heights;
+    };
+    const steps = (from: number, to: number) =>
+      Array.from({ length: (to - from) * 2 }, (_, i) => from + i / 2);
+    const over = pass(steps(1, l - 1).map((along) => spot(along, 2))),
+      under = pass(steps(-9, 9).map((u) => spot(s, u)));
+    assert.ok(Math.min(...over) - Math.max(...under) > 4.5, id);
+    // The guardrail holds those above, the end walls those below.
+    const rail = spot(s, width / 2 + 0.25);
+    assert.ok(!nav.isFree(rail, 0.9, true, over[0]), id);
+    assert.ok(!nav.isFree(spot(9, 0), 0.9, true, under[0]), id);
+  }
 });

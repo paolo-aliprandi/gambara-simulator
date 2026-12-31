@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { isGhediMarketDay, isMarketDay } from "./calendar";
 import { direction } from "./driving";
 import { noise, type Point } from "./geo";
 import { MeshBuilder } from "./mesh";
@@ -25,12 +26,7 @@ export const ROUND_END: Point[] = [
 ];
 
 type Goods = "fruit" | "clothes" | "food" | "plants" | "house";
-/**
- * Stalls where the orthophoto, taken on a market day, shows them:
- * middle, width of the front, depth, heading of the customers' side.
- */
-const EAST = -1.055;
-export const STALLS: [
+type Stall = [
   x: number,
   z: number,
   width: number,
@@ -38,7 +34,13 @@ export const STALLS: [
   heading: number,
   goods: Goods,
   awning: string,
-][] = [
+];
+/**
+ * Stalls where the orthophoto, taken on a market day, shows them:
+ * middle, width of the front, depth, heading of the customers' side.
+ */
+const EAST = -1.055;
+const STALLS: Stall[] = [
   [-82.6, 140.9, 10, 4.2, 0, "clothes", "#f2efe6"],
   [-106, 141.6, 6, 3.4, 0, "food", "#e8e6df"],
   [-80.4, 149.3, 9, 4.2, 0, "house", "#f2efe6"],
@@ -58,6 +60,147 @@ export const STALLS: [
   [-57.8, 170.8, 11.4, 4, EAST, "clothes", "#f1efe7"],
   [-57.2, 181, 4.6, 3.4, EAST, "food", "#c8403a"],
 ];
+/** Piazza Roma in Ghedi, whose rows of stalls stand among the trees. */
+const PIAZZA_ROMA: Point = [-1211, -16342];
+const [W, E] = [-Math.PI / 2, Math.PI / 2],
+  /** The rows of the southern half lean with the avenue. */
+  LEAN = 0.08;
+type Row = [
+  heading: number,
+  depth: number,
+  stalls: [x: number, z: number, width: number][],
+];
+/**
+ * Read from the orthophoto of 2024, also taken on a market day. Those standing
+ * on the street to the east are left out, since cars use it.
+ */
+const GHEDI_ROWS: Row[] = [
+  [
+    W,
+    3.2,
+    [
+      [-1224.6, -16388.3, 3.3],
+      [-1224.6, -16384, 3.5],
+      [-1224.7, -16380, 3.3],
+      [-1225, -16376, 3.4],
+    ],
+  ],
+  [
+    E,
+    2.8,
+    [
+      [-1217.7, -16388.4, 3.3],
+      [-1217.9, -16384.2, 3.3],
+      [-1218.3, -16372.5, 3.6],
+    ],
+  ],
+  [
+    W,
+    2.6,
+    [
+      [-1212.4, -16381.8, 3.3],
+      [-1212.4, -16378, 3.3],
+      [-1212.4, -16374.2, 3.5],
+      [-1212.6, -16370, 3.6],
+      [-1214.2, -16362.3, 3.4],
+      [-1214.4, -16357.8, 3.3],
+    ],
+  ],
+  [W, 4.6, [[-1203.5, -16361, 11.5]]],
+  [
+    W - LEAN,
+    2.2,
+    [
+      [-1216, -16342, 3.2],
+      [-1216.4, -16338, 3.2],
+      [-1216.9, -16333.5, 3.4],
+      [-1217.2, -16329.8, 3],
+      [-1217.7, -16325.5, 3.2],
+      [-1218.1, -16321.5, 3.2],
+      [-1218.7, -16311.5, 3.4],
+      [-1219.2, -16307.4, 3.2],
+      [-1219.8, -16300, 3.6],
+    ],
+  ],
+  [
+    E - LEAN,
+    2,
+    [
+      [-1210.5, -16329.5, 4.2],
+      [-1211, -16323, 5],
+      [-1211.6, -16316.5, 5],
+      [-1212, -16310.5, 5],
+      [-1212.6, -16304.5, 5],
+    ],
+  ],
+  [
+    W - LEAN,
+    2,
+    [
+      [-1204.9, -16340, 4.6],
+      [-1205.3, -16334.5, 4.2],
+      [-1205.7, -16329, 4.4],
+      [-1206, -16323, 4.8],
+      [-1206.3, -16317.5, 4.4],
+      [-1206.6, -16312, 4.6],
+      [-1207, -16306.5, 4.8],
+    ],
+  ],
+  [
+    E - LEAN,
+    2.6,
+    [
+      [-1196.5, -16338.3, 3.4],
+      [-1196.9, -16330.5, 3.4],
+      [-1197.1, -16326.5, 3.4],
+      [-1197.6, -16322.5, 3.4],
+      [-1198.3, -16318.7, 3.4],
+      [-1198.7, -16312.5, 3.4],
+      [-1199, -16307.7, 3.4],
+      [-1199.4, -16302.5, 3.6],
+    ],
+  ],
+  [E - LEAN, 3.8, [[-1201.5, -16294, 6.6]]],
+  [Math.PI, 4, [[-1211, -16288.6, 8.4]]],
+  [
+    0,
+    2.8,
+    [
+      [-1234, -16294.6, 3.2],
+      [-1228.2, -16294.6, 3.2],
+    ],
+  ],
+  [
+    Math.PI,
+    2.6,
+    [
+      [-1237.2, -16287.6, 3.8],
+      [-1229.8, -16287.2, 3.2],
+      [-1225, -16287.4, 3.2],
+    ],
+  ],
+];
+const GOODS: Goods[] = [
+    "fruit",
+    "clothes",
+    "house",
+    "clothes",
+    "food",
+    "clothes",
+    "plants",
+  ],
+  AWNINGS = ["#f4f2ea", "#eef0f0", "#e9e4d4", "#3f7a63", "#f2efe6", "#e3b93c"];
+export const GHEDI_STALLS = GHEDI_ROWS.flatMap(([heading, depth, stalls]) =>
+  stalls.map(([x, z, width]) => ({ x, z, width, depth, heading })),
+).map(({ x, z, width, depth, heading }, i): Stall => [
+  x,
+  z,
+  width,
+  depth,
+  heading,
+  GOODS[i % GOODS.length],
+  AWNINGS[i % AWNINGS.length],
+]);
 const HEIGHT = 1.95;
 const FRUIT = [
     "#d9762b",
@@ -78,10 +221,7 @@ const frame =
     return [x + dz * side + dx * out, z - dx * side + dz * out];
   };
 
-function stall(
-  b: MeshBuilder,
-  [cx, cz, w, d, heading, goods, awning]: (typeof STALLS)[number],
-) {
+function stall(b: MeshBuilder, [cx, cz, w, d, heading, goods, awning]: Stall) {
   const at = frame(cx, cz, heading);
   const pick = (list: string[], i: number, k = 0) =>
     list[Math.floor(noise(cx + i, cz + k) * list.length)];
@@ -190,18 +330,29 @@ function stall(
   }
   const ground = Math.min(...[-1, 1].map((s) => elevation(at((s * w) / 2, 0))));
   b.append(m, at, ground);
-  return at;
 }
 
-export type Market = ReturnType<typeof createMarket>;
-/** Weekly market: shown, solid and busy only while it is on. */
-export function createMarket(scene: THREE.Scene, nav: Navigation) {
-  const b = new MeshBuilder();
+/** Weekly market: built the first time it is on, solid and busy only then. */
+function createMarket(
+  scene: THREE.Scene,
+  nav: Navigation,
+  stalls: Stall[],
+  place: {
+    centre: Point;
+    name: string;
+    isDay: (date: Date) => boolean;
+    /** How many people are shopping. */
+    size: number;
+  },
+  /** One stall out of how many has somebody behind it. */
+  staffed = 1,
+) {
+  let mesh: THREE.Mesh | null = null,
+    open = false;
   const vendors: { p: Point; heading: number }[] = [];
   const shoppers: Point[] = [];
-  for (const s of STALLS) {
-    const [, , w, d, heading] = s;
-    const at = stall(b, s);
+  for (const [i, [cx, cz, w, d, heading]] of stalls.entries()) {
+    const at = frame(cx, cz, heading);
     const counter = d / 2 - 0.95;
     const ring = [
       at(-w / 2, counter),
@@ -209,27 +360,56 @@ export function createMarket(scene: THREE.Scene, nav: Navigation) {
       at(w / 2, -d / 2),
       at(-w / 2, -d / 2),
     ];
-    nav.addStand([...ring, ring[0]]);
-    for (const x of w > 7 ? [-w / 5, w / 4] : [0])
-      vendors.push({ p: at(x, counter - 1.15), heading });
+    nav.addStand([...ring, ring[0]], () => open);
+    if (i % staffed === 0)
+      for (const x of w > 7 ? [-w / 5, w / 4] : [0])
+        vendors.push({ p: at(x, counter - 1.15), heading });
     for (let x = -w / 2 + 0.8; x < w / 2; x += 1.7)
       shoppers.push(at(x, counter + 0.6), at(x + 0.6, counter + 1.9));
   }
-  const mesh = new THREE.Mesh(
-    b.build(),
-    new THREE.MeshLambertMaterial({ vertexColors: true }),
-  );
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.visible = false;
-  scene.add(mesh);
+  const build = () => {
+    const b = new MeshBuilder();
+    for (const s of stalls) stall(b, s);
+    const built = new THREE.Mesh(
+      b.build(),
+      new THREE.MeshLambertMaterial({ vertexColors: true }),
+    );
+    built.castShadow = built.receiveShadow = true;
+    scene.add(built);
+    return built;
+  };
   return {
+    ...place,
     vendors,
     shoppers,
     get open() {
-      return mesh.visible;
+      return open;
     },
-    set open(open: boolean) {
-      mesh.visible = nav.market = open;
+    set open(now: boolean) {
+      open = now;
+      if (now) mesh ??= build();
+      if (mesh) mesh.visible = now;
     },
   };
 }
+
+export const createMarkets = (scene: THREE.Scene, nav: Navigation) => [
+  createMarket(scene, nav, STALLS, {
+    centre: SQUARE.centre,
+    name: "Piazza Avis",
+    isDay: isMarketDay,
+    size: 34,
+  }),
+  createMarket(
+    scene,
+    nav,
+    GHEDI_STALLS,
+    {
+      centre: PIAZZA_ROMA,
+      name: "Piazza Roma a Ghedi",
+      isDay: isGhediMarketDay,
+      size: 20,
+    },
+    2,
+  ),
+];

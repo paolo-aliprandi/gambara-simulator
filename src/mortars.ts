@@ -145,7 +145,7 @@ export class Missiles {
         const hit = !!target && at.distanceTo(target) < FUSE;
         const p: Point = [at.x, at.z];
         const grounded =
-          m.age > 0.3 && at.y < elevation(p) + this.nav.heightAt(p);
+          m.age > 0.3 && at.y < elevation(p, at.y) + this.nav.heightAt(p);
         if (!hit && !grounded && m.age < LIFE) continue;
         if (hit) this.hits++;
         this.scene.remove(m.mesh);

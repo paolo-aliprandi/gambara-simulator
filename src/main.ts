@@ -13,7 +13,7 @@ import {
 import { Sound } from "./audio";
 import { ARCI, VITTORIA } from "./bars";
 import { chosen, natural, type Light } from "./sky";
-import { feast, gameClock, isMarketDay, isMassTime } from "./calendar";
+import { feast, gameClock, isMassTime } from "./calendar";
 import { Crowd, spotsAround, type Gathering } from "./crowd";
 import { angleDelta, bodyPoints, direction, drive } from "./driving";
 import { Damage, Effects } from "./damage";
@@ -27,7 +27,7 @@ import { fly, Helicopter } from "./helicopter";
 import { flyJet, HARD, MODELS, Plane, ROTATE, STALL } from "./plane";
 import { Dashboard } from "./hud";
 import { CANNONS, Shots } from "./cannon";
-import { createMarket, SQUARE } from "./market";
+import { createMarkets, SQUARE } from "./market";
 import { inBoundary, nearestOnLine, type Point } from "./geo";
 import { MapPainter, type View } from "./map";
 import { Navigation } from "./navigation";
@@ -38,7 +38,7 @@ import { pathLength, RoadGraph } from "./roads";
 import {
   bed,
   elevation,
-  KERB,
+  kerbAt,
   loadPavements,
   loadTerrain,
   onPavement,
@@ -51,7 +51,7 @@ import { groupOf, START } from "./places";
 import { Vehicle } from "./vehicles";
 import { fetchWeather, sunAt, type Weather } from "./weather";
 import { createWorld } from "./world";
-import { railHeight } from "./earthworks";
+import { deckAt, railHeight, UNDER } from "./earthworks";
 import { loadTimetable, type Departure } from "./timetable";
 import { Railway, stationNear, STATIONS } from "./train";
 
@@ -188,20 +188,20 @@ async function boot() {
   const graph = new RoadGraph(data.features);
   const world = createWorld(data, scene, nav);
   const traffic = new Traffic(scene, graph, nav);
-  const market = createMarket(scene, nav);
+  const markets = createMarkets(scene, nav);
   const clock = gameClock(location.search);
   let mass = false;
   /** Time played, which the traffic light follows. */
   let clockTime = 0;
   const crowd = new Crowd(scene, nav, [
-    {
-      centre: SQUARE.centre,
+    ...markets.map((market): Gathering => ({
+      centre: market.centre,
       spots: market.shoppers,
-      size: 34,
+      size: market.size,
       fixed: market.vendors,
       open: () => market.open,
       lines: () => MARKET_LINES,
-    },
+    })),
     ...CHURCHYARDS.map(([x, z, radius, size]): Gathering => ({
       centre: [x, z],
       spots: spotsAround(nav, [x, z], radius),
@@ -249,6 +249,8 @@ async function boot() {
         : [];
     });
   // Player state. While driving, position mirrors the vehicle.
+  /** Height of the ground, or of the bridge, the player is on. */
+  let footing = Infinity;
   let position: Point = nav.isFree(START.point)
     ? [...START.point]
     : (nav.safeDestination(START.point) ?? places[0].point);
@@ -566,8 +568,8 @@ async function boot() {
       effects.smoke(at, 14, 1.3, ["#f2b84b", "#e2703a", "#8b8880", "#c9c5bb"]);
       sound.boom(Math.max(0.1, 0.9 - gap(p, position) / 160));
       const broken = damage.strike(at, 1.8, travel);
-      if (at.y - elevation(p) < 2.4) {
-        nav.breach(p, 1.5);
+      if (at.y - elevation(p, at.y) < 2.4) {
+        nav.breach(p, 1.5, at.y);
         damage.burn(p);
         traffic.blast(p, car);
         crowd.blast(p);
@@ -769,6 +771,7 @@ async function boot() {
     const others = traffic.vehicles.filter(
       (v) =>
         v !== vehicle &&
+        v.beside(vehicle.ground) &&
         gap(v.position, m.position) < 14 &&
         !v.hits(m.position, m.heading, length),
     );
@@ -784,7 +787,7 @@ async function boot() {
           (held ||
             (railway.distance(q) > width / 2 &&
               !railway.barred(q, width / 2))) &&
-          nav.isFree(q, width / 2, true) &&
+          nav.isFree(q, width / 2, true, vehicle.ground) &&
           // Once in the water it does not climb out.
           (vehicle.sinking === null || nav.wet(p)) &&
           (besideCraft || craftGap(q) > width / 2),
@@ -795,7 +798,7 @@ async function boot() {
     let best: Vehicle | null = null;
     let limit = REACH;
     for (const v of traffic.vehicles) {
-      if (v.wrecked || v.sinking !== null) continue;
+      if (v.wrecked || v.sinking !== null || !v.beside(footing)) continue;
       const d = v.distance(position);
       if (d < limit) {
         limit = d;
@@ -1100,7 +1103,7 @@ async function boot() {
           .map(([r, f]) => vehicle.world(r, f))
           .find(
             (p) =>
-              nav.isFree(p, 0.45, afloat) &&
+              nav.isFree(p, 0.45, afloat, vehicle.ground) &&
               traffic.vehicles.every(
                 (v) => v === vehicle || v.distance(p) > 0.4,
               ),
@@ -1150,6 +1153,7 @@ async function boot() {
     health = 1;
     position = [...p];
     pace = height = lift = 0;
+    footing = Infinity;
     traffic.reset();
     police.recall();
     updateHud();
@@ -1964,7 +1968,7 @@ async function boot() {
   function moveOnFoot(dt: number) {
     if (stunned) {
       const up = tumble(avatar, stunned, position, dt, (p) =>
-        nav.isFree(p, 0.32),
+        nav.isFree(p, 0.32, false, footing),
       );
       if (up) stunned = null;
       return;
@@ -2000,14 +2004,25 @@ async function boot() {
     const before = position;
     if (pace > 0.05) {
       const [dx, dz] = direction(heading);
-      position = nav.move(position, dx * pace * dt, dz * pace * dt, 0.32, true);
+      position = nav.move(
+        position,
+        dx * pace * dt,
+        dz * pace * dt,
+        0.32,
+        true,
+        footing,
+      );
     }
     const beside = craftGap(position);
     if (beside < 0.3 && beside <= craftGap(before)) position = before;
     const train = railway.distance(position);
     if (train < 0.32 && train <= railway.distance(before)) position = before;
     for (const v of traffic.vehicles) {
-      if (gap(v.position, position) > 5 || v.distance(position) >= 0.3)
+      if (
+        gap(v.position, position) > 5 ||
+        !v.beside(footing) ||
+        v.distance(position) >= 0.3
+      )
         continue;
       const [r, f] = v.local(position);
       const w = v.spec.width / 2 + 0.31;
@@ -2016,8 +2031,9 @@ async function boot() {
         w - Math.abs(r) < l - Math.abs(f)
           ? v.world(Math.sign(r || 1) * w, f)
           : v.world(r, Math.sign(f || 1) * l);
-      position = nav.isFree(out, 0.32, true) ? out : before;
+      position = nav.isFree(out, 0.32, true, footing) ? out : before;
     }
+    footing = bed(position, footing);
     const step = gap(before, position);
     distance += step;
     lift -= 13 * dt;
@@ -2038,7 +2054,7 @@ async function boot() {
     dip += (sunk - dip) * (1 - Math.exp(-9 * dt));
     avatar.group.position.set(
       position[0],
-      bed(position) + kerbStep + height - dip,
+      footing + kerbStep + height - dip,
       position[1],
     );
     avatar.group.rotation.y = heading;
@@ -2077,6 +2093,7 @@ async function boot() {
     const other = traffic.vehicles.find(
       (v) =>
         v !== vehicle &&
+        v.beside(vehicle.ground) &&
         v.hits(
           [m.position[0] + dx * 0.8, m.position[1] + dz * 0.8],
           m.heading,
@@ -2089,10 +2106,14 @@ async function boot() {
       police.crime(0.4 + impact / 12);
       m.speed = was * 0.3;
     } else if (impact > 7) {
-      const at = new THREE.Vector3(front[0], elevation(front) + 0.7, front[1]);
+      const at = new THREE.Vector3(
+        front[0],
+        elevation(front, vehicle.ground) + 0.7,
+        front[1],
+      );
       const travel = new THREE.Vector3(dx, 0, dz);
       const house = nav.heightAt([front[0] + dx * 0.5, front[1] + dz * 0.5]);
-      const opened = !house && nav.breach(front, 1.25);
+      const opened = !house && nav.breach(front, 1.25, vehicle.ground);
       if (damage.strike(at, house ? 0.95 : 1.6, travel) || opened)
         police.crime(1);
       if (opened) {
@@ -2166,6 +2187,7 @@ async function boot() {
       burn(vehicle, burnt(fuel, gap(before, position), throttle !== 0, dt));
     vehicle.sync(dt);
     height = vehicle.air;
+    footing = vehicle.ground;
     const bump = vehicle.landing();
     if (bump > 2) {
       sound.thud();
@@ -2174,7 +2196,7 @@ async function boot() {
     if (vehicle.kind === "cannone") {
       // The gunner stands between the trails.
       const p = vehicle.world(0, -0.85);
-      avatar.group.position.set(p[0], elevation(p), p[1]);
+      avatar.group.position.set(p[0], elevation(p, footing), p[1]);
       avatar.group.rotation.y = m.heading;
       avatar.animate(dt, Math.abs(m.speed));
     }
@@ -2237,6 +2259,7 @@ async function boot() {
       sound.thud();
     }
     position = [...flight.position];
+    footing = Infinity;
     height = flight.y - elevation(position);
     distance += gap(before, position);
     const rest = inBoundary(position, data.boundary)
@@ -2300,9 +2323,10 @@ async function boot() {
   function updateCalendar() {
     const now = clock();
     const news: string[] = [];
-    if (market.open !== isMarketDay(now)) {
+    for (const market of markets) {
+      if (market.open === market.isDay(now)) continue;
       market.open = !market.open;
-      if (market.open) news.push("oggi c'è il mercato in Piazza Avis");
+      if (market.open) news.push(`oggi c'è il mercato in ${market.name}`);
       if (!car && !flying && !aboard && !nav.isFree(position, 0.32, true))
         position = nav.safeDestination(position) ?? position;
     }
@@ -2355,13 +2379,13 @@ async function boot() {
             : 2.75;
     // Kerbs are climbed smoothly, by the player and by the camera.
     kerbStep +=
-      ((onPavement(position) ? KERB : 0) - kerbStep) *
+      (kerbAt(position, footing) - kerbStep) *
       (instant ? 1 : 1 - Math.exp(-18 * dt));
     pivot.set(
       position[0],
       aboard
         ? railHeight(position) + 3
-        : bed(position) +
+        : bed(position, footing) +
             kerbStep +
             (flying ? 1.8 + height : (car ? 1.2 : 1.15) + height * 0.6) -
             (car || flying ? 0 : dip * 0.5),
@@ -2375,9 +2399,15 @@ async function boot() {
     for (let d = 0.4; d <= wanted + 0.4; d += 0.2) {
       const y = pivot.y + rise * d;
       const q: Point = [pivot.x - dx * flat * d, pivot.z - dz * flat * d];
-      const ground = elevation(q);
+      const ground = elevation(q, pivot.y);
+      const deck = deckAt(q);
+      const under = deck !== null && deck - UNDER;
       const roof = nav.heightAt(q) && nav.heightAt(q) + ground;
-      if (y < ground + 0.25 || (roof && roof + 0.6 > y)) {
+      if (
+        y < ground + 0.25 ||
+        (roof && roof + 0.6 > y) ||
+        (under && pivot.y < under && y > under)
+      ) {
         clear = Math.max(0.5, d - 0.5);
         break;
       }
@@ -2483,6 +2513,7 @@ async function boot() {
       const threat = {
         vehicle: car,
         position,
+        footing,
         speed: car?.motion.speed ?? pace,
         airborne: flying || aboard,
         down: !!stunned,
@@ -2619,7 +2650,7 @@ async function boot() {
       aboard,
       seated: aboard && seated,
       helicopter: [...heli.flight.position],
-      market: market.open,
+      market: markets.some((m) => m.open),
       mass,
       crowd: crowd.people,
       cycling,
@@ -2686,7 +2717,7 @@ async function boot() {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       insideBoundary: inBoundary(position, data.boundary),
-      elevation: elevation(position),
+      elevation: elevation(position, footing),
       clearOfBuildings: nav.heightAt(position) === 0,
     }),
   });

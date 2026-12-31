@@ -446,6 +446,7 @@ export class Police {
     const others = this.traffic.vehicles.filter(
       (o) =>
         o !== v &&
+        o.beside(v.ground) &&
         (u.bold < 0 || o === player.vehicle) &&
         gap(o.position, m.position) < 12 &&
         !o.hits(m.position, m.heading, v.spec.length),
@@ -469,7 +470,7 @@ export class Police {
       dt,
       (p, h) =>
         bodyPoints(p, h, v.spec.length).every((q) =>
-          this.nav.isFree(q, v.spec.width / 2),
+          this.nav.isFree(q, v.spec.width / 2, false, v.ground),
         ) && !others.some((o) => o.hits(p, h, v.spec.length)),
     );
     if (this.mercy < 0) {

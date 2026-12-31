@@ -1,4 +1,4 @@
-import { guardrail } from "./bridges";
+import { guardrail, railing } from "./bridges";
 import {
   ABUTMENT,
   CROSSINGS,
@@ -34,19 +34,22 @@ type Box = [
 
 const CONCRETE = "#b9b5aa",
   SHADE = "#97938a",
+  PALE = "#bfc2bf",
   BALLAST = "#8f877b",
   SLEEPER = "#6f675c",
   STEEL = "#6a5a50",
   BRICK = "#a9745a";
 /** Piers, as distances along each bridge: clear of the rails and the lane. */
-const PIERS = [[28, 56, 88], [30, 64], [], []];
-const THICK = 0.9;
+const PIERS = [[28, 56, 88], [30, 64], [], [], [28, 42, 56.5, 71, 85], [], []];
+const THICK = 0.9,
+  /** Depth of the girders under the flyovers. */
+  BEAM = 0.6;
 /** Where cars wait, from the middle of a crossing. */
 export const STOP = 6.6;
 
-/** Deck, sides, piers and guardrails of the bridges of the ring road. */
+/** Deck, sides, piers and guardrails of the bridges of the provincial roads. */
 function viaducts(at: At, nav: Navigation) {
-  for (const [i, { a, b, width }] of DECKS.entries()) {
+  for (const [i, { a, b, width, solid = 0, walks = 0 }] of DECKS.entries()) {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const d: Point = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     const spot = (s: number, u: number): Point => [
@@ -101,25 +104,92 @@ function viaducts(at: At, nav: Navigation) {
           [s0, s1, Math.min(u, v), Math.max(u, v), -THICK - 0.05, 0.15],
           CONCRETE,
         );
-        paint(s0, s1, e * 3.7);
+        paint(s0, s1, e * Math.min(3.7, width / 2 - walks - 0.35));
+        if (walks) {
+          const [m, o] = [width / 2 - walks, width / 2 - 0.15].map(
+            (at) => e * at,
+          );
+          block([s0, s1, Math.min(m, o), Math.max(m, o), 0, 0.04], "#a9a59b");
+        }
       }
+      if (solid)
+        for (const u of [-0.36, -0.12, 0.12, 0.36].map((k) => k * width))
+          block([s0, s1, u - 0.35, u + 0.35, -THICK - BEAM, -THICK], SHADE);
       for (let s = s0; s < s1 - 3; s += 6) paint(s, s + 3, 0);
+    }
+    for (const [s0, s1] of solid
+      ? [
+          [0, solid],
+          [l - solid, l],
+        ]
+      : []) {
+      const [m, w] = [(s0 + s1) / 2, half - 0.1];
+      const foot = Math.min(
+        ...[s0, m, s1].flatMap((s) => [-w, w].map((u) => soil(spot(s, u)))),
+      );
+      block([s0, s1, -w, w, foot - 0.6 - top(m), -THICK], PALE);
+      const face = s0 ? s0 : s1;
+      const back = s0 ? s1 : s0;
+      const ring = [
+        spot(back, -w),
+        spot(face, -w),
+        spot(face, w),
+        spot(back, w),
+      ];
+      for (let k = 1; k < 4; k++)
+        nav.addWall(ring[k - 1], ring[k], { to: top(m) });
     }
     for (const s of PIERS[i]) {
       const under = top(s) - THICK;
       const foot = Math.min(...[-4, 0, 4].map((u) => soil(spot(s, u)))) - 0.6;
-      const m = new Prop(at(spot(s, 0), 0), spot(s, 0), Math.atan2(d[0], d[1]));
+      const p = spot(s, 0);
+      const m = new Prop(at(p, 0), p, Math.atan2(d[0], d[1]));
+      if (solid) {
+        // One broad pier, wider towards the ground, under a tapered cap.
+        const [cap, y] = [width / 2 - 0.4, under - BEAM];
+        m.slab(
+          [
+            [-1.9, foot],
+            [1.9, foot],
+            [1.5, y - 1.5],
+            [-1.5, y - 1.5],
+          ],
+          -0.55,
+          0.55,
+          PALE,
+        );
+        m.slab(
+          [
+            [-1.5, y - 1.5],
+            [1.5, y - 1.5],
+            [cap, y - 0.5],
+            [cap, y],
+            [-cap, y],
+            [-cap, y - 0.5],
+          ],
+          -0.7,
+          0.7,
+          PALE,
+        );
+        for (const u of [-1.3, 0, 1.3])
+          nav.addObstacle(spot(s, u), 0.65, { to: top(s) });
+        continue;
+      }
       m.box(0, under - 1, 0, width - 0.6, 1, 1.5, SHADE);
       for (const x of [-3.2, 3.2])
         m.bar([x, foot, 0], [x, under - 0.9, 0], 0.65, 0.65, CONCRETE, 12);
     }
     for (const u of [-1, 1])
-      guardrail(
-        at,
-        nav,
-        spot(0, u * (width / 2 + 0.25)),
-        spot(l, u * (width / 2 + 0.25)),
-      );
+      for (let k = 0; k < n; k++) {
+        const [s0, s1] = [(k * l) / n, ((k + 1) * l) / n];
+        (walks ? railing : guardrail)(
+          at,
+          nav,
+          spot(s0, u * (width / 2 + 0.25)),
+          spot(s1, u * (width / 2 + 0.25)),
+          { from: Math.min(top(s0), top(s1)) },
+        );
+      }
   }
 }
 
