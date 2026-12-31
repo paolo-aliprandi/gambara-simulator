@@ -293,6 +293,30 @@ export class Sound {
     this.burst(3400, volume, 0.16);
     this.tone(140, 0, 0.09, "triangle", 0.5 * volume);
   }
+  /** Tyres touching down: a chirp on asphalt, a rustle on soil. */
+  touchdown(paved: boolean) {
+    if (!paved) return this.burst(520, 0.7, 0.5);
+    if (!this.ctx) return;
+    const { currentTime: now } = this.ctx;
+    for (const [pitch, volume] of [
+      [1250, 1.6],
+      [1900, 1],
+    ]) {
+      const source = this.ctx.createBufferSource(),
+        filter = this.ctx.createBiquadFilter(),
+        gain = this.ctx.createGain();
+      source.buffer = this.noise(0.4);
+      filter.type = "bandpass";
+      filter.Q.value = 22;
+      filter.frequency.setValueAtTime(pitch, now);
+      filter.frequency.exponentialRampToValueAtTime(pitch * 0.72, now + 0.38);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.38);
+      source.connect(filter).connect(gain).connect(this.master);
+      source.start(now);
+    }
+  }
   splash() {
     this.burst(2600, 0.35);
   }

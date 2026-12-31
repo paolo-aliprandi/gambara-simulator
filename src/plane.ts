@@ -154,6 +154,8 @@ type Model = Limits & {
   name: string;
   tank: { litres: number; seconds: number };
   build: () => Airframe;
+  /** Main wheels: how far sideways and forwards. */
+  wheels: [side: number, along: number];
 };
 export const MODELS = {
   tornado: {
@@ -161,18 +163,21 @@ export const MODELS = {
     top: 800 / 3.6,
     tank: { litres: 5800, seconds: 480 },
     build: () => tornado(),
+    wheels: [1.4, -1.3],
   },
   devils: {
     name: "Tornado dei Diavoli Rossi",
     top: 800 / 3.6,
     tank: { litres: 5800, seconds: 480 },
     build: () => tornado(true),
+    wheels: [1.4, -1.3],
   },
   f35: {
     name: "F-35A",
     top: 950 / 3.6,
     tank: { litres: 8300, seconds: 540 },
     build: f35,
+    wheels: [1.65, -0.9],
   },
 } satisfies Record<string, Model>;
 const frames = new Map<Model, Airframe>();
@@ -250,6 +255,16 @@ export class Plane extends Craft {
   get lit() {
     const { speed, rotor } = this.flight;
     return this.burning && speed > AFTERBURNER && rotor > 0.8;
+  }
+  /** Where the main wheels touch the ground. */
+  get wheels(): Point[] {
+    const { position, heading } = this.flight;
+    const [dx, dz] = direction(heading);
+    const [side, along] = this.model.wheels.map((v) => v * SCALE);
+    return [side, -side].map((s) => [
+      position[0] + dx * along + dz * s,
+      position[1] + dz * along - dx * s,
+    ]);
   }
   /** Radians, nose up. */
   get pitch() {

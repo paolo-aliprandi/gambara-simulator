@@ -24,7 +24,7 @@ import { assemble, GROUPS } from "./towns";
 import { fileOf, TOWN_LIST } from "./town-list";
 import { burnt, burntFlying, quote, tankOf } from "./fuel";
 import type { Craft, Stick } from "./craft";
-import { HANGAR, onRunway } from "./ghedi-airbase";
+import { HANGAR, onAirfield, onRunway } from "./ghedi-airbase";
 import { LANES } from "./ghedi-airbase-ground";
 import { inBase } from "./ghedi-airbase-plan";
 import { Armoury, weaponMesh, WEAPONS, type Weapon } from "./arms";
@@ -41,6 +41,7 @@ import {
   AFTERBURNER,
   TAXI,
 } from "./plane";
+import { TyreMarks } from "./tyre-marks";
 import { createParachute, descend, eject, type Drop } from "./parachute";
 import { Dashboard } from "./hud";
 import { CANNONS, Shots } from "./cannon";
@@ -380,6 +381,9 @@ async function boot() {
   /** Between one crash and the next. */
   let dazed = 0;
   const effects = new Effects(scene);
+  const tyreMarks = new TyreMarks(scene, elevation);
+  /** Seconds the wheels of a jet still slip after touching down. */
+  let slipping = 0;
   const damage = new Damage(scene, nav, effects);
   const police = new Police(traffic, graph, nav, (high, volume) =>
     sound.siren(high, volume),
@@ -1102,6 +1106,7 @@ async function boot() {
     return top;
   }
   function setFlying(on: boolean) {
+    tyreMarks.lift();
     flying = on;
     document.body.classList.toggle("flying", on);
     camPitch = on ? 0.24 : 0.17;
@@ -2569,10 +2574,46 @@ async function boot() {
     stick.steer = Math.max(-1, Math.min(1, -delta * 3));
     if (height < 60) stick.lift = 0.6;
   }
+  /** Wheels on the ground: a chirp, smoke and marks. */
+  function roll(
+    jet: Plane,
+    grounded: boolean,
+    landed: boolean,
+    braking: boolean,
+    dt: number,
+  ) {
+    const { speed, heading } = jet.flight;
+    if (!grounded || speed < 4) {
+      slipping = 0;
+      return tyreMarks.lift();
+    }
+    const paved = onAirfield(position) || nav.paved(position);
+    if (landed) {
+      slipping = 0.5;
+      sound.touchdown(paved);
+    }
+    // Soft ground brakes, and gives, until it slows down.
+    const strength =
+      slipping > 0 ? 1 : !paved && speed > TAXI ? 0.8 : braking ? 0.5 : 0;
+    if (!strength) return tyreMarks.lift();
+    tyreMarks.drag(jet.wheels, heading, strength, paved);
+    if (slipping <= 0) return;
+    const colors = paved ? ["#e9e8e4", "#cfcfcc"] : ["#a8926c", "#8f7b59"];
+    for (const p of jet.wheels)
+      if (landed || Math.random() < dt * 14)
+        effects.smoke(
+          new THREE.Vector3(p[0], elevation(p) + 0.15, p[1]),
+          landed ? 6 : 1,
+          0.45,
+          colors,
+        );
+    slipping -= dt;
+  }
   function pilot(dt: number) {
     const { flight } = craft;
     const jet = craft instanceof Plane ? craft : null;
     const before = flight.position;
+    const aloft = !!flight.free;
     const throttle = down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown");
     let lift = down("Space") - down("ShiftLeft", "ShiftRight");
     const dry = craft.fuel <= 0;
@@ -2620,6 +2661,14 @@ async function boot() {
       return wreckCraft();
     if (nav.wet(position) && flight.y <= rest + 0.05) return ditch();
     if (jet && flight.y <= rest + 0.05 && flight.speed > 2) plough(jet);
+    if (jet)
+      roll(
+        jet,
+        flight.y <= rest + 0.05,
+        aloft && !flight.free,
+        !!stick.brake,
+        dt,
+      );
     if (lookIdle > 1.2)
       camYaw +=
         angleDelta(camYaw, flight.heading) *
