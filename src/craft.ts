@@ -14,11 +14,15 @@ export type Flight = {
   rotor: number;
   /** Jets: it took off by itself and has not landed yet. */
   free?: boolean;
+  /** Jets: flaps and airbrakes, from 0, closed, to 1, wide open. */
+  flaps?: number;
 };
 export type Stick = {
   throttle: number;
   steer: number;
   lift: number;
+  /** Jets: airbrakes, flaps and all the wheel brakes. */
+  brake?: boolean;
   /** Shot down: nothing holds it up any more. */
   falling?: boolean;
   /** Tank empty: a jet can only glide. */
@@ -92,6 +96,7 @@ export abstract class Craft {
       climb: 0,
       turn: 0,
       rotor: 0,
+      flaps: 0,
     });
     this.sync(0);
   }

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Craft, type Flight, type Stick } from "./craft";
 import { direction, SCALE } from "./driving";
 import type { Point } from "./geo";
-import { f35, tornado, type Airframe } from "./plane-models";
+import { f35, tornado, type Airframe, type Panel } from "./plane-models";
 
 type Limits = {
   /** Metres per second with the afterburner on. */
@@ -14,8 +14,14 @@ export const ROTATE = 220 / 3.6;
 export const AFTERBURNER = 200 / 3.6;
 /** Below this, in the air, the wings hold nothing up. */
 export const STALL = 52;
+/** Same with the flaps wide open. */
+export const FLAPS_STALL = 36;
 /** What it slows down to when coming in to land. */
 const APPROACH = 58;
+const FLAPS_APPROACH = 41;
+/** Metres per second, every second, with the brakes on. */
+const AIRBRAKE = 18;
+const WHEEL_BRAKE = 24;
 /** 80 km/h: no faster than this on wheels, away from the runways. */
 export const TAXI = 80 / 3.6;
 /** Metres per second: touching down any harder breaks it. */
@@ -43,6 +49,7 @@ export function flyJet(
   if (
     grounded &&
     stick.lift > 0 &&
+    !stick.brake &&
     f.speed >= ROTATE &&
     f.rotor > 0.5 &&
     runway(f.position)
@@ -52,6 +59,14 @@ export function flyJet(
     f.climb = 2;
   }
   const v = Math.abs(f.speed);
+  const brake = !!stick.brake && !stick.falling;
+  // Closed too early, in flight, the flaps would drop it out of the sky.
+  const open = brake || (!grounded && !!f.flaps && v < STALL + 6);
+  f.flaps = Math.max(
+    0,
+    Math.min(1, (f.flaps ?? 0) + (open ? dt / 0.7 : -dt / 1.2)),
+  );
+  const stall = STALL + (FLAPS_STALL - STALL) * f.flaps;
   const smooth = (rate: number) => 1 - Math.exp(-rate * dt);
   if (grounded) {
     f.free = false;
@@ -60,14 +75,16 @@ export function flyJet(
     if (v > top)
       // Soft ground holds the wheels back.
       f.speed = Math.sign(f.speed) * Math.max(top, v - 25 * dt);
+    else if (brake)
+      f.speed -= Math.sign(f.speed) * Math.min(v, WHEEL_BRAKE * dt);
     else if (throttle > 0 && power)
       f.speed = Math.min(top, f.speed + 8 * f.rotor * dt);
     else if (throttle < 0 && f.speed <= 0 && power)
       // Pushed back by the tug, so that nobody stays stuck against a wall.
       f.speed = Math.max(-2.5, f.speed - 2 * dt);
     else {
-      const brake = (throttle < 0 ? 9 : 2) * dt;
-      f.speed -= Math.sign(f.speed) * Math.min(v, brake);
+      const drag = (throttle < 0 ? 9 : 2) * dt;
+      f.speed -= Math.sign(f.speed) * Math.min(v, drag);
     }
     const wheel =
       (steer * Math.sign(f.speed) * Math.min(1, v / 4) * 0.9) / (1 + v / 25);
@@ -83,11 +100,15 @@ export function flyJet(
         : throttle < 0
           ? APPROACH
           : top * 0.5;
-    f.speed += (wanted - f.speed) * smooth(wanted > f.speed ? 0.13 : 0.28);
+    if (brake)
+      f.speed +=
+        Math.max(-AIRBRAKE * f.flaps, Math.min(4, FLAPS_APPROACH - f.speed)) *
+        dt;
+    else f.speed += (wanted - f.speed) * smooth(wanted > f.speed ? 0.13 : 0.28);
     f.turn +=
       (steer * Math.min(0.75, 90 / Math.max(1, v)) - f.turn) * smooth(3);
     let climb: number;
-    if (f.speed < STALL) {
+    if (f.speed < stall) {
       climb = -14;
       f.speed += 5 * dt;
     } else {
@@ -170,6 +191,7 @@ export class Plane extends Craft {
   private wings: THREE.Object3D[];
   private flame: THREE.Object3D;
   private glow: THREE.Object3D;
+  private panels: { mesh: THREE.Object3D; panel: Panel }[];
   /** 0 on its wheels, 1 with the undercarriage away. */
   private tucked = 0;
   /** Set by the pilot: full throttle. */
@@ -200,6 +222,12 @@ export class Plane extends Craft {
       const wing = part(geometry, frame.skin);
       wing.position.set(...pivot);
       return wing;
+    });
+    this.panels = frame.panels.map((panel) => {
+      const mesh = part(panel.geometry, frame.skin);
+      mesh.visible = false;
+      (panel.wing === undefined ? inner : this.wings[panel.wing]).add(mesh);
+      return { mesh, panel };
     });
     inner.add(
       part(frame.body, frame.skin),
@@ -259,6 +287,13 @@ export class Plane extends Craft {
     // Swept back as it gets faster: 25 degrees to 67.
     const sweep = Math.max(0, Math.min(1, (f.speed - 110) / 90)) * 0.73;
     this.wings.forEach((w, i) => (w.rotation.y = i ? -sweep : sweep));
+    const flaps = f.flaps ?? 0;
+    for (const { mesh, panel } of this.panels) {
+      mesh.visible = flaps > 0;
+      mesh.position.set(...panel.hinge);
+      mesh.position.z -= panel.slide * flaps;
+      mesh.quaternion.setFromAxisAngle(panel.axis, panel.angle * flaps);
+    }
     this.glow.visible = this.tucked > 0 && f.rotor > 0.3;
     this.flame.visible = this.lit;
     if (this.flame.visible)

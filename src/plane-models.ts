@@ -11,10 +11,23 @@ export type Airframe = {
   /** Hot end of the exhausts, without the afterburner. */
   glow: THREE.BufferGeometry;
   ember: THREE.Material;
+  panels: Panel[];
   /** Special colours on the tail. */
   tail?: { geometry: THREE.BufferGeometry; material: THREE.Material };
   /** Wings of variable sweep, left and right, around their pivots. */
   wings?: { geometry: THREE.BufferGeometry; pivot: V3 }[];
+};
+/** A flap or an airbrake: hidden in the skin until it swings out. */
+export type Panel = {
+  geometry: THREE.BufferGeometry;
+  hinge: V3;
+  axis: THREE.Vector3;
+  /** Radians, wide open. */
+  angle: number;
+  /** Metres it moves back while opening. */
+  slide: number;
+  /** Which of the `wings` carries it, if any. */
+  wing?: number;
 };
 /** Cross section of a hull: `mid` is the height of its widest point. */
 type Ring = {
@@ -264,6 +277,7 @@ const PLAIN = ["#3f7a4d", "#eceae2", "#b8372f"];
 const FAINT = ["#6a6f74", "#494d52", "#6a6f74"];
 const LEG = "#dcdcd6";
 const SIDES = [1, -1];
+const LINING = "#e4e3da";
 
 function flames(jets: { x: number; y: number; z: number; r: number }[]) {
   const s = new Skin();
@@ -305,6 +319,45 @@ function embers(jets: { x: number; y: number; z: number; r: number }[]) {
     });
   }
   return s.build();
+}
+
+/** A plate hinged along its front edge, from `a` to `b`. */
+function panel(
+  a: V3,
+  b: V3,
+  chord: number,
+  angle: number,
+  color: string,
+  { slide = 0, wing, inner = color }: Partial<Panel> & { inner?: string } = {},
+): Panel {
+  const s = new Skin();
+  const end: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const axis = new THREE.Vector3(...end).normalize();
+  const back = new THREE.Vector3(0, 0, -1);
+  // Thickness, across the plate.
+  const t = axis.clone().cross(back).normalize().multiplyScalar(0.025);
+  const at = (p: V3, z: number, side: number): V3 => [
+    p[0] + t.x * side,
+    p[1] + t.y * side,
+    p[2] + t.z * side - z,
+  ];
+  const zero: V3 = [0, 0, 0];
+  const face = (side: number) => [
+    at(zero, 0, side),
+    at(end, 0, side),
+    at(end, chord, side),
+    at(zero, chord, side),
+  ];
+  const [p, q] = [face(1), face(-1)];
+  // Opening one way shows the lining on the opposite side.
+  const lining = angle > 0;
+  s.quad(p[0], p[3], p[2], p[1], lining ? color : inner);
+  s.quad(q[0], q[1], q[2], q[3], lining ? inner : color);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    s.quad(p[i], p[j], q[j], q[i], color);
+  }
+  return { geometry: s.build(), hinge: a, axis, angle, slide, wing };
 }
 
 /** Panavia Tornado of the 6th Wing: all grey, black nose, light blue band. */
@@ -502,6 +555,26 @@ export function tornado(special = false): Airframe {
     tail: special ? redDevilsTail(fin, 0.26) : undefined,
     wings,
     flame: flames(SIDES.map((x) => ({ x: x * 0.5, y: 2, z: -8, r: 0.42 }))),
+    panels: SIDES.flatMap((x, i) => [
+      // Flaps along the moving wing, which they follow as it sweeps.
+      panel(
+        [x * 0.5, -0.02, -1.15],
+        [x * 4.6, 0, -1.72],
+        0.75,
+        -x * 0.7,
+        GREY,
+        { slide: 0.4, wing: i, inner: LINING },
+      ),
+      // Airbrakes on the back, at both sides of the fin.
+      panel(
+        [x * 0.28, 2.63, -4.3],
+        [x * 0.82, 2.5, -4.3],
+        1.55,
+        x * 0.95,
+        GREY,
+        { inner: LINING },
+      ),
+    ]),
     glow: embers(SIDES.map((x) => ({ x: x * 0.5, y: 2, z: -8.07, r: 0.41 }))),
     ember,
   };
@@ -635,6 +708,21 @@ export function f35(): Airframe {
     body: s.build(),
     gear: g.build(),
     flame: flames([{ x: 0, y: 2.08, z: -7.6, r: 0.55 }]),
+    panels: SIDES.flatMap((x) => [
+      panel([x * 1.9, 2.4, -3.75], [x * 5, 2.36, -3.35], 0.8, -x * 0.7, GREY, {
+        slide: 0.3,
+        inner: LIGHT,
+      }),
+      // It has no airbrakes: the rudders open outwards instead.
+      panel(
+        [x * 1.42, 2.93, -5.85],
+        [x * 2.15, 4.36, -6.4],
+        0.75,
+        -x * 0.6,
+        GREY,
+        { inner: LIGHT },
+      ),
+    ]),
     glow: embers([{ x: 0, y: 2.08, z: -7.67, r: 0.53 }]),
     ember,
   };

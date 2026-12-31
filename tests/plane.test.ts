@@ -125,3 +125,23 @@ test("the parachute opens even from the ground, and lands gently", () => {
   assert.ok(drop.climb > -7);
   assert.ok(Math.hypot(...drop.velocity) < 3);
 });
+
+test("airbrakes and flaps make for a slow approach and a short landing", () => {
+  const f = airborne();
+  f.speed = 200;
+  assert.equal(run(f, { brake: true, throttle: 1 }, 12), 0);
+  assert.ok(f.y > 0 && f.speed < STALL, `${f.speed} m/s`);
+  const height = f.y;
+  run(f, {}, 1.5);
+  assert.ok(f.y > height - 3, "letting go does not drop it");
+  assert.equal(run(f, { brake: true, lift: -1 }, 60), 0);
+  assert.equal(f.speed, 0);
+
+  const [slow, hard] = [{ throttle: -1 }, { brake: true }].map((stick) => {
+    const g = { ...parked(), speed: 60, rotor: 1 };
+    let far = 0;
+    for (; g.speed > 0; far = g.position[1]) run(g, stick, 0.02);
+    return far;
+  });
+  assert.ok(hard < 90 && hard < slow / 2, `${hard} m against ${slow} m`);
+});

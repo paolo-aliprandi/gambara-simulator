@@ -32,6 +32,7 @@ import { Suspicion } from "./suspicion";
 import { fly, Helicopter } from "./helicopter";
 import {
   flyJet,
+  FLAPS_STALL,
   HARD,
   MODELS,
   Plane,
@@ -1537,6 +1538,7 @@ async function boot() {
   const gameKeys = new Set([
     "KeyW",
     "KeyA",
+    "KeyB",
     "KeyS",
     "KeyD",
     "KeyQ",
@@ -2016,9 +2018,13 @@ async function boot() {
           ? { label: "Guida il paracadute" }
           : { key: "Shift", label: "Scendi più in fretta" },
       ];
+    // On a touch screen the brake has its own button.
+    const brakes: Prompt[] = coarse
+      ? []
+      : [{ key: "B", label: "Freni e flap" }];
     const out: Prompt[] =
       flying && craft instanceof Plane && height > 0.2
-        ? [{ key: "G", code: "KeyG", label: "Eiettati" }]
+        ? [...brakes, { key: "G", code: "KeyG", label: "Eiettati" }]
         : [];
     if (flying && missiles.count)
       return [{ label: "Missile in arrivo · Vira o scendi" }, ...out];
@@ -2062,7 +2068,9 @@ async function boot() {
       const { speed } = craft.flight;
       if (craft instanceof Plane) {
         if (height > 0.2)
-          return speed < STALL ? [{ label: "Stallo! Dai gas" }, ...out] : out;
+          return speed < (craft.flight.flaps ? FLAPS_STALL : STALL)
+            ? [{ label: "Stallo! Dai gas" }, ...out]
+            : out;
         const ready = onRunway(position);
         if (speed > TAXI - 2 && !ready)
           return [{ label: "Fuori pista max 80 km/h · Si decolla in pista" }];
@@ -2071,7 +2079,7 @@ async function boot() {
             { key: "Spazio", label: coarse ? "Su · Decolla" : "Decolla" },
           ];
         return speed > 3
-          ? []
+          ? brakes
           : [
               ...pump,
               { key: "W", label: ready ? "Accelera" : "Vai in pista" },
@@ -2172,6 +2180,7 @@ async function boot() {
           : cycling
             ? "bike"
             : "foot";
+    element("airbrake").hidden = !(craft instanceof Plane);
     const delivery = goal?.delivery;
     const left = Math.max(0, Math.ceil(delivery?.timeLeft ?? 0));
     const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -2575,13 +2584,15 @@ async function boot() {
           throttle,
           steer: down("KeyD", "ArrowRight") - down("KeyA", "ArrowLeft"),
           lift,
+          brake: !!jet && !!down("KeyB"),
           dry,
         };
     if (jet && !craft.failed) turnBack(jet, stick);
     const impact = jet
       ? flyJet(flight, stick, dt, runway, jet.model, onRunway)
       : fly(flight, stick, dt, landing);
-    if (jet) jet.burning = throttle > 0 && !dry && !craft.failed;
+    if (jet)
+      jet.burning = throttle > 0 && !stick.brake && !dry && !craft.failed;
     if (impact > 3) {
       crashes++;
       sound.thud();
