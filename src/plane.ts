@@ -10,6 +10,8 @@ type Limits = {
 };
 /** 220 km/h: slower than this the wheels do not leave the runway. */
 export const ROTATE = 220 / 3.6;
+/** 200 km/h: slower than this the afterburner stays off. */
+export const AFTERBURNER = 200 / 3.6;
 /** Below this, in the air, the wings hold nothing up. */
 export const STALL = 52;
 /** What it slows down to when coming in to land. */
@@ -20,6 +22,7 @@ const CEILING = 650;
 
 /**
  * Advances a jet over `floor`, the height its wheels can rest on at a point.
+ * It leaves the ground only where `runway` says so.
  * Returns the speed of a crash, or 0.
  */
 export function flyJet(
@@ -28,19 +31,28 @@ export function flyJet(
   dt: number,
   floor: (p: Point) => number,
   { top }: Limits,
+  runway: (p: Point) => boolean = () => true,
 ): number {
   const power = stick.dry || stick.falling ? 0 : 1;
   f.rotor += Math.max(-dt / 5, Math.min(dt / 2.5, power - f.rotor));
   const { throttle, steer } = stick;
   let above = f.y - floor(f.position);
   let grounded = above <= 0.02 && f.climb <= 0;
-  if (grounded && stick.lift > 0 && f.speed >= ROTATE && f.rotor > 0.5) {
+  if (
+    grounded &&
+    stick.lift > 0 &&
+    f.speed >= ROTATE &&
+    f.rotor > 0.5 &&
+    runway(f.position)
+  ) {
     grounded = false;
+    f.free = true;
     f.climb = 2;
   }
   const v = Math.abs(f.speed);
   const smooth = (rate: number) => 1 - Math.exp(-rate * dt);
   if (grounded) {
+    f.free = false;
     f.climb = 0;
     if (throttle > 0 && power)
       f.speed = Math.min(95, f.speed + 8 * f.rotor * dt);
@@ -73,7 +85,8 @@ export function flyJet(
       climb = -14;
       f.speed += 5 * dt;
     } else {
-      climb = stick.lift * Math.min(60, f.speed * 0.4);
+      // Thrown up by a bump, it has not taken off.
+      climb = (f.free ? stick.lift : -1) * Math.min(60, f.speed * 0.4);
       if (!power) climb = Math.min(climb, -6);
       climb = Math.min(climb, Math.max(0, CEILING - f.y));
       // Levels out by itself close to the ground.
@@ -146,7 +159,7 @@ export class Plane extends Craft {
   private flame: THREE.Object3D;
   /** 0 on its wheels, 1 with the undercarriage away. */
   private tucked = 0;
-  /** Set by the pilot: afterburner lit. */
+  /** Set by the pilot: full throttle. */
   burning = false;
   constructor(
     readonly model: Model,
@@ -186,6 +199,11 @@ export class Plane extends Craft {
     this.body.rotation.order = "XZY";
     this.sync(0);
   }
+  /** Whether the afterburner is on. */
+  get lit() {
+    const { speed, rotor } = this.flight;
+    return this.burning && speed > AFTERBURNER && rotor > 0.8;
+  }
   /** Radians, nose up. */
   get pitch() {
     const { climb, speed, rotor } = this.flight;
@@ -222,7 +240,7 @@ export class Plane extends Craft {
     // Swept back as it gets faster: 25 degrees to 67.
     const sweep = Math.max(0, Math.min(1, (f.speed - 110) / 90)) * 0.73;
     this.wings.forEach((w, i) => (w.rotation.y = i ? -sweep : sweep));
-    this.flame.visible = this.burning && f.rotor > 0.8;
+    this.flame.visible = this.lit;
     if (this.flame.visible)
       this.flame.scale.setScalar(0.9 + Math.random() * 0.2);
   }

@@ -1,3 +1,4 @@
+import { FRONT_STYLES } from "./bank-styles";
 import type { Style } from "./buildings";
 import { retouchGhediServices, SERVICE_STYLES } from "./ghedi-services";
 import { AIRBASE_STYLES, retouchGhediAirbase } from "./ghedi-airbase";
@@ -82,6 +83,7 @@ const TILES = "#a9705a",
   WHITE = "#ebe6d9",
   YELLOW = "#e6c477";
 export const HANDMADE: Record<string, Style> = {
+  ...FRONT_STYLES.ghedi,
   ...AIRBASE_STYLES,
   ...Object.fromEntries(
     SERVICE_STYLES.map(([id, wall, roof]) => [
@@ -141,6 +143,7 @@ const HEIGHTS: Record<string, string> = {
   "gh-v1356": "7.5",
   "gh-v9147": "8.2",
   "gh-v8957": "7",
+  "gh-v8645": "7",
 };
 
 /** Before the Madonna del Caravaggio there are only low stones on Street View. */

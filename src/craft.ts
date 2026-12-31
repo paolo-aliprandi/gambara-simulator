@@ -12,6 +12,8 @@ export type Flight = {
   turn: number;
   /** Rotor or engines: 0 still, 1 fast enough to fly. */
   rotor: number;
+  /** Jets: it took off by itself and has not landed yet. */
+  free?: boolean;
 };
 export type Stick = {
   throttle: number;

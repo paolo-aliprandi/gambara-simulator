@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addStops, STOPS } from "../src/stops";
+import { addStops, OTHER_STOPS, STOPS } from "../src/stops";
 import { Color, Mesh, Raycaster, Scene, Vector3 } from "three";
 import { readFileSync } from "node:fs";
 import { wings, type Layers } from "../src/buildings";
@@ -1486,7 +1486,7 @@ test("bus stops are off the carriageway, at the pharmacy and in the square", () 
   const data = gambara();
   loadTerrain(data.terrain);
   const nav = new Navigation(data);
-  for (const { name, p } of STOPS) {
+  for (const { name, p } of [...STOPS, ...OTHER_STOPS]) {
     assert.ok(nav.isFree(p, 0.5), `${name} is not inside a building`);
     assert.ok(nav.roadClearance(p) > 0.2, `${name} at ${p} is off the road`);
   }

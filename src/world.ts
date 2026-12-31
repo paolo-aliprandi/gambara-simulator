@@ -1,3 +1,5 @@
+import { RunwayLights } from "./runway-lights";
+import { addTownFronts } from "./town-fronts";
 import * as THREE from "three";
 import {
   addBuilding,
@@ -502,6 +504,7 @@ export function createWorld(
   const fuel = new FuelPumps();
   for (const town of Object.values<TownCode>(TOWN_CODE))
     town.add?.({ data, at: layersAt, nav, signs, paving, fuel, fronts });
+  addTownFronts({ data, at: layersAt, nav, signs, paving, fuel, fronts });
   addRailway(layersAt, nav, paving);
   addAsolaWorks({ data, at: layersAt, nav, signs, paving, fuel });
   addRoundabouts(data.features, layersAt, nav, paving);
@@ -1324,6 +1327,9 @@ export function createWorld(
     sector(key).group.add(...parts);
   }
 
+  const runwayLights = new RunwayLights();
+  scene.add(runwayLights.group);
+
   const signed = new Set(
     fronts
       .map((f) => f.place)
@@ -1467,6 +1473,7 @@ export function createWorld(
     sun.intensity = look.power;
     sunDirection.copy(look.from);
     bulbMaterial.emissiveIntensity = look.bulbs;
+    runwayLights.set(look.bulbs);
     if (look.pools) poolMaterial.color.copy(look.pools);
     for (const pool of pools) pool.visible = !!look.pools;
     const share = simple ? 0.5 : 1;

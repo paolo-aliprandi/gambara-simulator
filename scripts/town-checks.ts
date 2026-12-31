@@ -5,7 +5,7 @@ import { buildingHeight, type Navigation } from "../src/navigation";
 import { START } from "../src/places";
 import { RoadGraph } from "../src/roads";
 import { roundabouts } from "../src/roundabouts";
-import { STOPS } from "../src/stops";
+import { OTHER_STOPS, STOPS } from "../src/stops";
 import { TOWN_CODE } from "../src/town-code";
 import { TOWN_LIST } from "../src/town-list";
 import type { Feature, WorldData } from "../src/types";
@@ -322,7 +322,7 @@ export function checkTown(
     const p = e.tags?.highway === "bus_stop" && locate(e);
     return p && home(p);
   });
-  if (stops.length && !STOPS.some(({ p }) => home(p)))
+  if (stops.length && ![...STOPS, ...OTHER_STOPS].some(({ p }) => home(p)))
     add(
       false,
       "service",

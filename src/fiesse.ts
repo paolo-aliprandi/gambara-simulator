@@ -1,4 +1,5 @@
 import type { Scene } from "three";
+import { FRONT_STYLES, paveForecourts } from "./bank-styles";
 import { type Style, Wall } from "./buildings";
 import type { Point } from "./geo";
 import { addDairy } from "./dairy";
@@ -29,6 +30,8 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Fermata bus Fiesse centro", 2183, 2582.7, "monument"],
   ["Farmacia Conzadori", 2248.9, 2572.2, "pharmacy"],
   ["Scuola Primaria di Fiesse", 2158, 2608, "service"],
+  ["BCC Agrobresciano di Fiesse", 2425.5, 2733.5, "bank"],
+  ["Eni di Fiesse", 5046, 3645, "fuel"],
   ["Poste Italiane di Fiesse", 2282, 2588, "post"],
   ["Deposito corriere di Fiesse", 2952, 2768, "monument"],
   ["Caseificio Scala", 2446, 1868, "company"],
@@ -39,6 +42,7 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
 ];
 /** Dressed by hand in pharmacies.ts. */
 export const HANDMADE: Record<string, Style> = {
+  ...FRONT_STYLES.fiesse,
   "fi-conzadori": {
     wall: "#a48c79",
     brick: false,
@@ -59,6 +63,7 @@ const MOUTH = [4809, 2770, 4818, 2783.5];
 export function retouchFiesse(fiesse: WorldData) {
   retouchFiesseCemetery(fiesse);
   addConzadoriHouse(fiesse);
+  paveForecourts("fiesse", fiesse);
   for (const f of fiesse.features) {
     if (HEIGHTS[f.id]) f.tags.height = HEIGHTS[f.id];
     if (f.kind === "wall" && f.lines?.flat().some((p) => within(p, MOUTH)))

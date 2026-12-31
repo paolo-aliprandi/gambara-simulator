@@ -186,6 +186,22 @@ export const MODELLED = new Set([
   "Italmark Isorella",
   "Farmacia Losio di Isorella",
   "Farmacia Conzadori",
+  "Banca Intesa",
+  "Cassa Padana",
+  "Banca Monte dei Paschi di Siena",
+  "BCC",
+  "BCC Agrobresciano",
+  "Intesa SanPaolo",
+  "Unicredit di Ghedi",
+  "Farmacia Comunale Due",
+  "Farmacia Comunale Tre",
+  "Farmacia Sabotino",
+  "Farmacia San Rocco",
+  "BCC Agrobresciano di Fiesse",
+  "Banca Cremasca e Mantovana di Isorella",
+  "Intesa Sanpaolo di Isorella",
+  "Cassa Padana di Isorella",
+  "Intesa Sanpaolo di Remedello",
 ]);
 /** Still on OpenStreetMap, no longer in town. */
 const CLOSED = new Set(["Farmacia Insieme"]);

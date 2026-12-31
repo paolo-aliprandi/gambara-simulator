@@ -58,6 +58,53 @@ export const STOPS: Stop[] = [
     length: 10.5,
   },
 ];
+/** Also on OpenStreetMap, at the nearest kerb; no bus of the game calls here. */
+export const OTHER_STOPS: Stop[] = [
+  { name: "CAVA", p: [-1052.5, -1569.8], heading: -0.69 },
+  { name: "CIMITERO", p: [-531.8, -921], heading: -1.08 },
+  { name: "FERMATA", p: [3358.7, -1869.3], heading: 1.96 },
+  { name: "FERMATA", p: [3376.7, -1877.6], heading: -0.98 },
+  { name: "FERMATA", p: [2772.9, -1801.3], heading: -3.04 },
+  { name: "BIVIO PILONI", p: [2062.6, -12], heading: 1.96 },
+  { name: "STRADA PER REMEDELLO", p: [2399.5, -5493.6], heading: -0.88 },
+  { name: "API", p: [2599.9, -6080.4], heading: 3.04, shelter: true },
+  { name: "FERMATA", p: [2748.9, -4297.1], heading: -1.47 },
+  { name: "LOC. BOCCHE", p: [2755.2, -4112], heading: 1.67 },
+  { name: "VIA VIVERE NEL VERDE", p: [2860.8, -6375.9], heading: 1.28 },
+  { name: "AUTO MAGRI", p: [3026.4, -6070.2], heading: -0.29 },
+  { name: "VIVAIO", p: [3250.8, -3804.5], heading: -0.69 },
+  { name: "CASC. GRILLO", p: [4670, -2715.4], heading: -0.1 },
+  { name: "P. ASOLANA", p: [5216.5, -2689.4], heading: -0.1 },
+  { name: "CASC. MADONNINA", p: [5626.5, -2663.5], heading: 1.47 },
+  { name: "VIA ROSSI", p: [5871.3, -2279.5], heading: 2.06 },
+  { name: "LE ARCATE", p: [5994.7, -2619], heading: -1.77 },
+  { name: "REMEDELLO SOTTO", p: [6022.6, -789.7], heading: -2.95 },
+  { name: "IST. BONSIGNORI", p: [6042.3, -2911.7], heading: 1.57 },
+  { name: "VIA TONINI", p: [6152.3, -3033.1], heading: 1.57 },
+  { name: "VIA TONINI", p: [6167.9, -3165.7], heading: -1.57 },
+  { name: "REMEDELLO", p: [6186.3, -2648.8], heading: 1.57 },
+  { name: "BIVIO BAGNOLO", p: [-1451.5, -16849.7], heading: 1.37 },
+  { name: "VILLAGGIO AZZURRO", p: [-1785.3, -16317.2], heading: -0.1 },
+  {
+    name: "VILLAGGIO AZZURRO",
+    p: [-1790.3, -16319.2],
+    heading: -1.77,
+    shelter: true,
+  },
+  { name: "FERMATA", p: [-1864.3, -17560.3], heading: 2.36 },
+  { name: "CAMPAGNOLA", p: [-1895.2, -17614.5], heading: -0.88 },
+  { name: "VIA RISORGIMENTO", p: [-1959.9, -16209.5], heading: 2.95 },
+  { name: "BIVIO BORGOSATOLLO", p: [-2711.7, -18484.2], heading: -0.79 },
+  { name: "STRADA LENO 12", p: [-3045.1, -16189.7], heading: 2.95 },
+  { name: "S.P. 25", p: [-3310.7, -19117.4], heading: 2.36 },
+  { name: "ZONA INDUSTRIALE", p: [-660.3, -15471], heading: -0.98 },
+  { name: "VIA MATTEOTTI 43", p: [-925.9, -15858.3], heading: 1.57 },
+  { name: "VIA MATTEOTTI 12", p: [-982.3, -16252.1], heading: -0.98 },
+  { name: "BELVEDERE", p: [1552.1, -16163.6], heading: 2.16 },
+  { name: "CASCINA CANALE", p: [259.4, -12851.2], heading: 1.87 },
+  { name: "PONTEROSSO", p: [411.6, -12367.1], heading: -1.28 },
+  { name: "ISORELLA CENTRO", p: [2282.6, -5943.8], heading: -1.37 },
+];
 const FRAME = "#3b4246",
   GLASS = "#8fa5ad",
   BLUE = "#1f5fae",
@@ -110,7 +157,7 @@ function shelter(m: Prop, nav: Navigation, length: number) {
 }
 
 export function addStops(at: At, nav: Navigation, signs: Signs) {
-  for (const stop of STOPS) {
+  for (const stop of [...STOPS, ...OTHER_STOPS]) {
     const { name, p, heading, setback = 0, length = 3.6 } = stop;
     const centre: Point = [
       p[0] - Math.sin(heading) * setback,

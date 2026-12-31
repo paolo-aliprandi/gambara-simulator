@@ -1,3 +1,4 @@
+import { FRONT_STYLES } from "./bank-styles";
 import { Wall, type Layer, type Layers, type Style } from "./buildings";
 import { pointInPolygon, type Point } from "./geo";
 import type { V3 } from "./mesh";
@@ -477,6 +478,7 @@ export const landmarkStyle = (f: Feature) => {
   // Not sooner: the towns import this module too.
   handmade ??= Object.assign(
     {},
+    FRONT_STYLES.gambara,
     ...Object.values<TownCode>(TOWN_CODE).map((t) => t.handmade),
   ) as Record<string, Style>;
   const known = handmade[f.id];

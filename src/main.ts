@@ -24,7 +24,7 @@ import { assemble, GROUPS } from "./towns";
 import { fileOf, TOWN_LIST } from "./town-list";
 import { burnt, burntFlying, quote, tankOf } from "./fuel";
 import type { Craft, Stick } from "./craft";
-import { HANGAR } from "./ghedi-airbase";
+import { HANGAR, onRunway } from "./ghedi-airbase";
 import { LANES } from "./ghedi-airbase-ground";
 import { inBase } from "./ghedi-airbase-plan";
 import { Armoury, weaponMesh, WEAPONS, type Weapon } from "./arms";
@@ -1061,7 +1061,7 @@ async function boot() {
       craft instanceof Plane
         ? coarse
           ? "Accelera in pista, poi Su per decollare"
-          : "W accelera · a 220 km/h Spazio decolla"
+          : "W accelera · in pista, a 220 km/h, Spazio decolla"
         : coarse
           ? "Su e Giù per volare"
           : "Spazio sali · Shift scendi",
@@ -1994,13 +1994,20 @@ async function boot() {
       if (craft instanceof Plane) {
         if (height > 0.2)
           return speed < STALL ? [{ label: "Stallo! Dai gas" }] : [];
+        const ready = onRunway(position);
+        if (speed >= ROTATE && !ready)
+          return [{ label: "Si decolla solo dalla pista" }];
         if (speed >= ROTATE)
           return [
             { key: "Spazio", label: coarse ? "Su · Decolla" : "Decolla" },
           ];
         return speed > 3
           ? []
-          : [...pump, { key: "W", label: "Accelera" }, main("Scendi")];
+          : [
+              ...pump,
+              { key: "W", label: ready ? "Accelera" : "Vai in pista" },
+              main("Scendi"),
+            ];
       }
       return height > 0.2
         ? []
@@ -2503,7 +2510,7 @@ async function boot() {
         };
     if (jet && !craft.failed) turnBack(jet, stick);
     const impact = jet
-      ? flyJet(flight, stick, dt, runway, jet.model)
+      ? flyJet(flight, stick, dt, runway, jet.model, onRunway)
       : fly(flight, stick, dt, landing);
     if (jet) jet.burning = throttle > 0 && !dry && !craft.failed;
     if (impact > 3) {
@@ -2849,7 +2856,7 @@ async function boot() {
         police.stars,
       );
       const jet = flying && craft instanceof Plane ? craft : null;
-      sound.setJet(jet && jet.flight.rotor, jet?.burning);
+      sound.setJet(jet && jet.flight.rotor, jet?.lit);
       if (flying) sound.setRotor(jet ? null : craft.flight.rotor);
       else sound.setEngine(car && !dry(car) ? car.motion.speed : null);
       sound.setHorn(

@@ -1,3 +1,4 @@
+import { FRONT_STYLES } from "./bank-styles";
 import type { Style } from "./buildings";
 import type { Point } from "./geo";
 import { clearTracks } from "./railway";
@@ -27,6 +28,7 @@ export const PLACES: [string, number, number, string][] = [
   ["Stazione di Remedello Sotto", 7422.5, -243.5, "monument"],
   ["Torre Civica di Remedello Sotto", 6913.5, -573, "monument"],
   ["Chiesa dei Morti del Gandino", 7421.5, -3024.8, "place_of_worship"],
+  ["Intesa Sanpaolo di Remedello", 5900.4, -2639, "bank"],
   ["Poste Italiane di Remedello", 6135, -2630.5, "post"],
   ["Teatro di Remedello", 6234, -2813, "theatre"],
   ["Cimitero di Remedello", 6688, -3054, "cemetery"],
@@ -47,6 +49,7 @@ const OCHRE = "#e5b562",
   TILES = "#a9654a";
 /** Dressed by hand in remedello-square.ts and remedello-sites.ts. */
 export const HANDMADE: Record<string, Style> = {
+  ...FRONT_STYLES.remedello,
   "re-v775": bare("#dd5a36", { roof: "#8a6250" }),
   "re-v2039": bare("#efe9da", { roof: "#b07a5c" }),
   "re-v2672": bare("#f4f1e8", { flat: true, roof: "#d9d4c6" }),

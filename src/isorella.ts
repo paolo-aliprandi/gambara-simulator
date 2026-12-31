@@ -1,3 +1,4 @@
+import { FRONT_STYLES, paveForecourts } from "./bank-styles";
 import type { Style } from "./buildings";
 import { pointInRing, type Point } from "./geo";
 import { retouchIsorellaCemetery } from "./isorella-cemetery";
@@ -39,6 +40,11 @@ export const PLACES: [string, number, number, string][] = [
   ["Chiesa di San Giovanni Bosco", 2419, -5643, "place_of_worship"],
   ["Santa Maria in Valbona", 1963, -6163.5, "place_of_worship"],
   ["Poste Italiane di Isorella", 2391, -6137, "post"],
+  ["Banca Cremasca e Mantovana di Isorella", 2631.6, -6072, "bank"],
+  ["Intesa Sanpaolo di Isorella", 2309.8, -6012.4, "bank"],
+  ["Cassa Padana di Isorella", 2206, -5980.5, "bank"],
+  ["Costantin di Isorella", 2362, -5609.5, "fuel"],
+  ["IP di Isorella", 2938, -6717, "fuel"],
   ["Farmacia Losio di Isorella", 2337.9, -5678.8, "pharmacy"],
   ["Scuola primaria Vittorino Chizzolini", 2572.3, -6400, "school"],
   ["Scuola media Vittorio Bachelet", 2514, -6300, "school"],
@@ -70,6 +76,7 @@ const PLASTER = "#e3d3b8",
   CONCRETE = "#cfcdc6";
 /** Buildings dressed by hand in isorella-sites.ts. */
 export const HANDMADE: Record<string, Style> = {
+  ...FRONT_STYLES.isorella,
   "is-italmark": bare("#e9eae7", { flat: true, roof: "#dcded9" }),
   "is-italmark-front": bare("#8f9599", { flat: true, roof: "#d3d5d1" }),
   "is-v1488": bare("#4a4b4e", { roof: "#77736a" }),
@@ -406,6 +413,10 @@ const HEIGHTS: Record<string, string> = {
   "is-v33": "4.8",
   "is-v1239": "3.6",
   "is-v1373": "3.3",
+  "is-v968": "7",
+  "is-v82": "7",
+  "is-v2353": "7.6",
+  "is-v2436": "7.6",
 };
 /** Surveyed as porches, but with rooms at street level. */
 const CLOSED = new Set(["is-v1376", "is-v19", "is-v1028"]);
@@ -422,6 +433,7 @@ const STEP = "is-f12";
 
 export function retouchIsorella(town: WorldData) {
   clearTracks(town);
+  paveForecourts("isorella", town);
   retouchIsorellaCemetery(town);
   town.features = town.features.filter((f) => f.id !== STEP);
   // Oleanders beside the same chapel, lower than a tree.

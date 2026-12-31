@@ -92,6 +92,18 @@
     "is-v204": {
       "parts": ["is-v204"],
       "saw": "F473C: orange upper storey behind Farmacia Losio, seen on Street View over the grey front from Via V. Emanuele II: plain orange plaster, small dark windows, low tiled roof; its rear walls are not visible from the street"
+    },
+    "is-v968": {
+      "parts": ["is-v968"],
+      "saw": "97EA5: yellow, tiled roof, wide concrete balcony with the bank's blue sign, dark glazed ground floor"
+    },
+    "is-v82": {
+      "parts": ["is-v82"],
+      "saw": "6007B: grey stone ground floor, beige above with red-brown blinds, balcony, flat roof, Intesa Sanpaolo letters"
+    },
+    "is-v2353": {
+      "parts": ["is-v2353", "is-v1831", "is-v2436"],
+      "saw": "173DA: cream corner building with recessed glass at the cut corner, dark ribbon window, blue cash machine sign"
     }
   },
   "ghedi": {
@@ -293,6 +305,57 @@
     "gh-v6813": {
       "parts": ["gh-v6813"],
       "saw": "7FC6E: swimming pool, long low concrete hall behind trees, deep pale fascia, dark pillars, glazed band, gabled concrete porch with tall glazing on Via Fratelli Cervi behind a green gate; white panels and narrow windows on the car park side"
+    },
+    "gh-v2625": {
+      "parts": ["gh-v2625"],
+      "saw": "70161: cream bank, tiled roof, orange-brown shutters, big low-arched shop window at the east end, cash machine under an arch"
+    },
+    "gh-v8953": {
+      "parts": ["gh-v8953"],
+      "saw": "E0897: long brown brick bank with dark windows on two floors; pinkish tower with a strip of glass and the cash machine"
+    },
+    "gh-v7740": {
+      "parts": ["gh-v7740", "gh-v9389"],
+      "saw": "28EED: orange building with white windows and small balconies over an arcade, bank behind it"
+    },
+    "gh-v6346": {
+      "parts": ["gh-v6346", "gh-v3124"],
+      "saw": "6092D: grey upper floor with green shutters, white stone below, three tall openings, blue BCC Brescia signs"
+    },
+    "gh-v7689": {
+      "parts": ["gh-v7689"],
+      "saw": "B578C: yellow half with two low arches and UniCredit signs, older grey-beige half beside it"
+    },
+    "gh-v5028": {
+      "parts": [
+        "gh-v5028",
+        "gh-v1873",
+        "gh-v7321",
+        "gh-v8501",
+        "gh-v7738",
+        "gh-v7506"
+      ],
+      "saw": "7FFCD: yellow plaster over an arcade with white surrounds, green shutters, corner tower, green sign and cross"
+    },
+    "gh-v6366": {
+      "parts": ["gh-v6366", "gh-v2909"],
+      "saw": "D00CE: beige, three storeys over an arcade, white cornice and shutters, green letters"
+    },
+    "gh-v7676": {
+      "parts": ["gh-v7676"],
+      "saw": "7572F: terracotta block with concrete balcony bands, dark eaves, glazed ground floor, green sign"
+    },
+    "gh-v8645": {
+      "parts": ["gh-v8645"],
+      "saw": "85F8D: white, two storeys, flat, glazed bay in the middle, green letters on the parapet"
+    },
+    "gh-v9546": {
+      "parts": ["gh-v9546"],
+      "saw": "DF8F9: low ribbed beige concrete, flat roof, deep porch, strip of barred windows"
+    },
+    "gh-v4385": {
+      "parts": ["gh-v4385"],
+      "saw": "9B58D: pinkish plaster tower, rounded towards the square, tall strip of glass, cash machine under a small cream awning"
     }
   }
 }

@@ -1,3 +1,4 @@
+import type { Wall } from "./buildings";
 import type { Point } from "./geo";
 import { onWall, pane, Site } from "./site";
 import { station } from "./services";
@@ -7,7 +8,8 @@ import type { Feature, WorldData } from "./types";
 const BLUE = "#2a6fbf",
   WHITE = "#f4f4f0",
   STONE = "#e6e0d2",
-  BRICK = "#b5623f",
+  BRICK = "#cf6a42",
+  RAILING = "#c6cacb",
   CONCRETE = "#d9d6cb",
   GLASS = "#33454f";
 type Canopy = Parameters<typeof station>[0];
@@ -183,6 +185,18 @@ export function retouchGhediServices(town: WorldData) {
   );
 }
 
+/** Grey slab with a pale railing between two points of a wall. */
+function balcony(w: Wall, from: number, to: number, y: number) {
+  const [t0, t1] = [Math.min(from, to), Math.max(from, to)];
+  w.slab([t0, t1, y, y + 0.2], 1.25, "#55585a");
+  const m = onWall(w, (t0 + t1) / 2),
+    half = (t1 - t0) / 2;
+  const n = Math.round((t1 - t0) / 0.2);
+  for (let i = 0; i <= n; i++)
+    m.box(-half + (i * 2 * half) / n, y + 0.2, 1.2, 0.03, 0.95, 0.03, RAILING);
+  m.box(0, y + 1.13, 1.2, half * 2, 0.06, 0.07, RAILING);
+}
+
 /** Brick on both sides of a pale stone centre with the two doors. */
 function barracks({ data, at, signs }: Works) {
   const window = { frame: STONE, glass: "#3b3a38", border: 0.12 };
@@ -191,6 +205,9 @@ function barracks({ data, at, signs }: Works) {
     [BARRACKS_WING, [-1429, -16393.9]],
   ] as [string, Point][]) {
     const site = new Site(data, at, id);
+    // Wide white eaves all round.
+    for (const eave of site.walls())
+      eave.slab([-0.9, eave.length + 0.9, 12.15, 12.55], 0.95, "#f1f0ea");
     const w = site.wall(p),
       L = w.length,
       main = id === BARRACKS;
@@ -237,12 +254,11 @@ function barracks({ data, at, signs }: Works) {
       "#f6f6f2",
     );
     m.box(0, 4.15, 0.65, 7, 0.22, 1.4, "#6a6660");
-    // First-floor balcony on the corner.
-    const b = onWall(w, from(2.1), 0);
-    b.box(0, 4.55, 0.6, 3.8, 0.2, 1.25, "#5d5148");
-    for (let x = -1.85; x < 1.9; x += 0.185)
-      b.box(x, 4.75, 1.18, 0.04, 0.95, 0.04, "#a08b78");
-    b.box(0, 5.68, 1.18, 3.8, 0.06, 0.07, "#a08b78");
+    // Balconies round the corner on both floors, more beyond the stone bay.
+    for (const y of [4.55, 7.55]) {
+      balcony(w, from(-1.25), from(4.6), y);
+      balcony(w, from(12.2), from(L - 0.3), y);
+    }
     const flag = onWall(w, from(5.6), 0.15);
     flag.bar([0, 4.6, 0], [0, 6.2, 1.1], 0.03, 0.03, "#d8d5cc", 5);
     for (const [i, color] of ["#2f8f4e", "#f4f4f0", "#c9302c"].entries())
@@ -273,13 +289,7 @@ function barracks({ data, at, signs }: Works) {
       for (const y of [5.3, 8.3])
         pane(side, [t, y, 1.3, 1.7], { ...window, roller: [0.6, "#b99a78"] });
     }
-    const corner = onWall(side, at3(1.9), 0);
-    for (const y of [4.55, 7.55]) {
-      corner.box(0, y, 0.6, 3.8, 0.2, 1.25, "#5d5148");
-      for (let x = -1.85; x < 1.9; x += 0.185)
-        corner.box(x, y + 0.2, 1.18, 0.04, 0.95, 0.04, "#a08b78");
-      corner.box(0, y + 1.13, 1.18, 3.8, 0.06, 0.07, "#a08b78");
-    }
+    for (const y of [4.55, 7.55]) balcony(side, at3(-1.25), at3(8), y);
   }
 }
 

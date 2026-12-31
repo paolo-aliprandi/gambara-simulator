@@ -5,6 +5,7 @@ import { MeshBuilder, oriented, type V2 } from "./mesh";
 import { buildingHeight, type Navigation } from "./navigation";
 import { Prop } from "./monuments";
 import { KINDS, MODELLED, type Place } from "./places";
+import { postMarks } from "./postal";
 import { pharmacyCross } from "./street";
 import type { WorldData } from "./types";
 
@@ -297,12 +298,7 @@ export function addShops(
         w.slab([u - 0.035, u + 0.035, 0, tall], 0.18, "#1c3f94");
       w.slab([t - 0.57, t + 0.57, tall - 0.1, tall], 0.18, "#1c3f94");
       w.slab([t + 0.12, t + 0.15, 0.85, 1.2], 0.22, "#dce1df");
-      // Letterbox by the door.
-      const k = t + half + 0.5 < w.length ? 1 : -1;
-      const u = t + k * (half + 0.25);
-      w.slab([u - 0.2, u + 0.2, 0.75, 1.4], 0.26, "#c8281e");
-      w.slab([u - 0.23, u + 0.23, 1.4, 1.47], 0.3, "#a81f17");
-      w.slab([u - 0.14, u + 0.14, 1.24, 1.28], 0.27, "#2a2624");
+      postMarks(w, { t, half, height }, signs, lift);
     }
     // The green cross is reserved for pharmacies proper.
     if (place.type === "pharmacy" && !/parafarmacia/i.test(place.name))

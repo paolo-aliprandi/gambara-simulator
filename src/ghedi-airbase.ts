@@ -229,6 +229,9 @@ export const AIRBASE_STYLES: Record<string, Style> = Object.fromEntries([
   ["gh-v4137", plain("#dadbd4", "#cfd2cc")],
 ]);
 
+export const onRunway = (p: Point) =>
+  RUNWAYS.some((r) => nearestOnLine(p, r.ends).distance < r.width / 2);
+
 /** Is p on a runway, a taxiway or an apron, or within `room` of one? */
 export function onAirfield(p: Point, room = 0): boolean {
   if (p[0] > 0 || p[0] < -3400 || p[1] > -18300 || p[1] < -21700) return false;

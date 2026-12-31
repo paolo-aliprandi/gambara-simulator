@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Flight, Stick } from "../src/craft";
 import type { Point } from "../src/geo";
-import { flyJet, HARD, MODELS, ROTATE, STALL } from "../src/plane";
+import { flyJet, HARD, MODELS, Plane, ROTATE, STALL } from "../src/plane";
 
 const parked = (): Flight => ({
   position: [0, 0],
@@ -50,6 +50,31 @@ test("a jet needs speed to leave the runway", () => {
   run(f, { throttle: 1, lift: 1 }, 14);
   assert.ok(f.y > 50);
   assert.ok(f.position[1] < 2400, "within the length of the runway");
+});
+
+test("a jet takes off only from a runway, not off a ledge", () => {
+  const f = parked();
+  const ledge = (p: Point) => (p[1] < 400 ? 1 : 0);
+  f.y = 1;
+  let highest = 0;
+  for (let t = 0; t < 20; t += 0.02) {
+    const stick = { throttle: 1, steer: 0, lift: 1 };
+    flyJet(f, stick, 0.02, ledge, MODELS.tornado, () => false);
+    highest = Math.max(highest, f.y);
+  }
+  assert.ok(f.speed > ROTATE);
+  assert.equal(highest, 1);
+  assert.equal(f.y, 0);
+});
+
+test("the afterburner lights only above 200 km/h", () => {
+  const jet = new Plane(MODELS.f35, { position: [0, 0], heading: 0 }, 0);
+  jet.burning = true;
+  jet.flight.rotor = 1;
+  jet.flight.speed = 190 / 3.6;
+  assert.equal(jet.lit, false);
+  jet.flight.speed = 210 / 3.6;
+  assert.equal(jet.lit, true);
 });
 
 test("a jet slows down, lands softly and stops", () => {

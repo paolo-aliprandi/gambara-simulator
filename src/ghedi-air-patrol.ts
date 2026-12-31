@@ -87,11 +87,11 @@ export class Sortie {
     const f = this.plane.flight;
     const d = Math.hypot(gap(f.position, ear), f.y - height);
     if (d > HEARD) return 0;
-    const thrust = this.plane.burning
+    const thrust = this.plane.lit
       ? 1
       : this.phase === "air"
         ? 0.8
-        : this.phase === "final"
+        : this.phase === "final" || this.phase === "roll"
           ? 0.5
           : 0.15 * f.rotor;
     return thrust * Math.min(1, LOUD / d) ** 1.3 * (1 - (d / HEARD) ** 2);

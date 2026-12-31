@@ -6,7 +6,7 @@ import { addDitches } from "../src/ditches";
 import { inBoundary, nearestOnLine, type Point, project } from "../src/geo";
 import { Navigation } from "../src/navigation";
 import { MODELLED } from "../src/places";
-import { STOPS } from "../src/stops";
+import { OTHER_STOPS, STOPS } from "../src/stops";
 import { loadTerrain } from "../src/terrain";
 import { fileOf, TOWN_LIST } from "../src/town-list";
 import { TOWN_CODE } from "../src/town-code";
@@ -74,7 +74,7 @@ if (flags.includes("--services")) {
   }
   const here = (p: Point) =>
     data.homes?.find((h) => inBoundary(p, h.boundary))?.name === town.name;
-  const stops = STOPS.filter(({ p }) => here(p));
+  const stops = [...STOPS, ...OTHER_STOPS].filter(({ p }) => here(p));
   const surveyed = mapped.filter(
     (e: { lat?: number; lon?: number; tags?: Record<string, string> }) =>
       e.tags?.highway === "bus_stop" && e.lat && here(project(e.lon!, e.lat)),
