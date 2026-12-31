@@ -717,6 +717,7 @@ async function boot() {
   };
   guns.fucile.position.set(-0.04, 1.32, 0.55);
   guns.bazooka.position.set(-0.33, 1.52, 0.1);
+  guns.fucile.visible = guns.bazooka.visible = false;
   avatar.body.add(guns.fucile, guns.bazooka);
   const wielded = () =>
     !car && !flying && !aboard && !cycling && !swimming && !stunned
