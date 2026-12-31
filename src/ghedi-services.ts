@@ -259,6 +259,27 @@ function barracks({ data, at, signs }: Works) {
       0.36,
       "#ffffff",
     );
+    // Side on Via Cesare Battisti: three windows a floor, balconies south.
+    const side = site.wall([-1448.1, -16401.4]);
+    const S = side.length;
+    const south = side.point(0, 0)[1] > side.point(S, 0)[1];
+    const at3 = (t: number) => (south ? t : S - t);
+    side.slab([0, S, 0, 1.5], 0.08, STONE);
+    for (const y of [4.7, 7.7, 10.7])
+      side.slab([0, S, y, y + 0.22], 0.1, STONE);
+    for (const t of [2, 6, 10].map(at3)) {
+      side.panel("detail", [t - 0.7, t + 0.7, 0.45, 1.15], 0.12, "#2c2f30");
+      pane(side, [t, 2.1, 1.5, 1.5], { ...window, bars: true });
+      for (const y of [5.3, 8.3])
+        pane(side, [t, y, 1.3, 1.7], { ...window, roller: [0.6, "#b99a78"] });
+    }
+    const corner = onWall(side, at3(1.9), 0);
+    for (const y of [4.55, 7.55]) {
+      corner.box(0, y, 0.6, 3.8, 0.2, 1.25, "#5d5148");
+      for (let x = -1.85; x < 1.9; x += 0.185)
+        corner.box(x, y + 0.2, 1.18, 0.04, 0.95, 0.04, "#a08b78");
+      corner.box(0, y + 1.13, 1.18, 3.8, 0.06, 0.07, "#a08b78");
+    }
   }
 }
 

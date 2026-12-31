@@ -22,6 +22,7 @@ order.
 | `plain`          | fill `PLACES` and `HANDMADE`: step 3 of the skill                                                                                                                        |
 | `name`           | rename it in `NAMES` with the town in it: names are unique over the whole map                                                                                            |
 | `missing`        | add it to `PLACES`, with a point outdoors. Without a name on OSM, look for its sign in Street View; if there is none, say what it is and where: "Distributore, Via Roma" |
+| `service`        | none of that kind on the map: step 4 of the skill. Add it, or review it with where you looked and found none                                                             |
 | `place`          | move the point to the door, on ground where one can stand: from the nearest street, which the check gives, towards the building                                          |
 | `blocked`        | something solid in a street: open or remove it in the retouching                                                                                                         |
 | `rails`          | the same, on the railway                                                                                                                                                 |

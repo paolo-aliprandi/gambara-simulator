@@ -1,12 +1,17 @@
 // Looks for the usual defects of a town. npm run town:check -- <id> [--all]
-// With --places it lists what is there instead.
+// With --places it lists what is there instead; with --services the banks,
+// pharmacies, fuel, post, stops and stations, and which are still plain.
 import { readFile } from "node:fs/promises";
 import { addDitches } from "../src/ditches";
+import { inBoundary, nearestOnLine, type Point, project } from "../src/geo";
 import { Navigation } from "../src/navigation";
+import { MODELLED } from "../src/places";
+import { STOPS } from "../src/stops";
 import { loadTerrain } from "../src/terrain";
 import { fileOf, TOWN_LIST } from "../src/town-list";
+import { TOWN_CODE } from "../src/town-code";
 import { assemble } from "../src/towns";
-import { checkTown, type Finding } from "./town-checks";
+import { checkTown, type Finding, SERVICES } from "./town-checks";
 
 const [id = "", ...flags] = process.argv.slice(2);
 const ids = TOWN_LIST.map((t) => t.id as string);
@@ -41,6 +46,50 @@ for (const folder of ["public/data", "data"])
   }
 if (!mapped.length)
   console.log("! No OSM extract here: missing places cannot be looked for.\n");
+
+if (flags.includes("--services")) {
+  const town = TOWN_LIST.find((t) => t.id === id)!;
+  const group = "title" in town ? town.title : town.name;
+  const own = data.places.filter((p) =>
+    id === "gambara" ? !p.group : p.group === group,
+  );
+  const handmade = TOWN_CODE[id as "remedello"]?.handmade ?? {};
+  const buildings = data.features.filter((f) => f.kind === "building");
+  for (const type of SERVICES) {
+    const list = own.filter((p) => p.type === type);
+    console.log(`${type}: ${list.length || "NONE"}`);
+    for (const { name, point } of list) {
+      const drawn =
+        type === "fuel" ||
+        MODELLED.has(name) ||
+        buildings.some(
+          (f) =>
+            handmade[f.id] &&
+            nearestOnLine(point, f.polygons![0][0]).distance < 8,
+        );
+      console.log(
+        `  ${name}  ${point.map(Math.round).join(",")}  ${drawn ? "" : "no building made by hand beside it"}`,
+      );
+    }
+  }
+  const here = (p: Point) =>
+    data.homes?.find((h) => inBoundary(p, h.boundary))?.name === town.name;
+  const stops = STOPS.filter(({ p }) => here(p));
+  const surveyed = mapped.filter(
+    (e: { lat?: number; lon?: number; tags?: Record<string, string> }) =>
+      e.tags?.highway === "bus_stop" && e.lat && here(project(e.lon!, e.lat)),
+  );
+  console.log(
+    `bus stops: ${stops.length || "NONE"}, of ${surveyed.length} on OSM`,
+  );
+  for (const { name, p, shelter } of stops)
+    console.log(
+      `  ${name}  ${p.map(Math.round).join(",")}${shelter ? "  shelter" : ""}`,
+    );
+  const stations = own.filter((p) => /^stazione(?! carab)/i.test(p.name));
+  console.log(`stations: ${stations.map((p) => p.name).join(", ") || "NONE"}`);
+  process.exit();
+}
 
 const reviewed: Record<string, Record<string, string>> = await read(
   "scripts/town-reviewed.json",
@@ -80,6 +129,6 @@ const stale = Object.keys(accepted).filter(
 if (stale.length) console.log(`Reviewed but gone: ${stale.join(", ")}`);
 if (!open.length)
   console.log(
-    "This says nothing of how it looks: run town:look on each landmark (add-town skill, step 3).",
+    "This says nothing of how it looks: run town:look on each landmark and service (add-town skill, steps 3 and 4).",
   );
 process.exitCode = open.length || stale.length ? 1 : 0;

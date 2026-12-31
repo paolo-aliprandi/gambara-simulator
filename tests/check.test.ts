@@ -81,7 +81,7 @@ test("the check of a town finds what usually goes wrong", () => {
       ...data,
       features: [...features.filter((f) => !patches.includes(f)), ...added],
       places: [
-        ...places,
+        ...places.filter((p) => p.name !== "IP di Remedello"),
         places.find((p) => p.name === "Municipio di Remedello")!,
       ],
     };
@@ -95,6 +95,8 @@ test("the check of a town finds what usually goes wrong", () => {
     assert.deepEqual(ids("handmade"), ["re-gone"]);
     assert.ok(ids("grass").length > 3, "streets without asphalt");
     assert.ok(ids("tall", false).includes("re-shed"));
+    assert.ok(ids("service", false).includes("fuel"), "no fuel station left");
+    assert.ok(!ids("service", false).includes("pharmacy"));
     assert.ok(ids("name").length, "two places with one name");
   } finally {
     delete handmade!["re-gone"];

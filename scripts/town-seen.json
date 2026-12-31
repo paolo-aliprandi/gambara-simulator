@@ -281,6 +281,18 @@
     "gh-v8134": {
       "parts": ["gh-v8134"],
       "saw": "8D8E4: low white annex of the Lidl on Via Vivaldi, louvred grille, flat roof with machinery, caged ladder up the hall beside it"
+    },
+    "gh-v1978": {
+      "parts": ["gh-v1978", "gh-v1509"],
+      "saw": "2981A: Carabinieri, brick block of three storeys on a white stone base with barred cellar windows, white bands between the floors, white stone centre with two wooden doors under a canopy on Via Piave, corner balconies on both upper floors, three windows a floor on Via Cesare Battisti, wide flat eaves"
+    },
+    "gh-v1509": {
+      "parts": ["gh-v1509", "gh-v1978"],
+      "saw": "BE0B8: eastern end of the Carabinieri, brick block of three storeys on a white stone base with barred cellar windows, white bands between the floors, white stone centre with two wooden doors under a canopy on Via Piave, corner balconies on both upper floors, three windows a floor on Via Cesare Battisti, wide flat eaves"
+    },
+    "gh-v6813": {
+      "parts": ["gh-v6813"],
+      "saw": "7FC6E: swimming pool, long low concrete hall behind trees, deep pale fascia, dark pillars, glazed band, gabled concrete porch with tall glazing on Via Fratelli Cervi behind a green gate; white panels and narrow windows on the car park side"
     }
   }
 }

@@ -5,6 +5,7 @@ import { buildingHeight, type Navigation } from "../src/navigation";
 import { START } from "../src/places";
 import { RoadGraph } from "../src/roads";
 import { roundabouts } from "../src/roundabouts";
+import { STOPS } from "../src/stops";
 import { TOWN_CODE } from "../src/town-code";
 import { TOWN_LIST } from "../src/town-list";
 import type { Feature, WorldData } from "../src/types";
@@ -72,6 +73,8 @@ export function unlooked(id: string, handmade: string[], seen: Seen) {
   });
 }
 
+/** What everybody needs in a town, by type of place. */
+export const SERVICES = ["bank", "pharmacy", "fuel", "post"];
 const TALL = 16;
 /** Things somebody who lives there would look for. */
 const NOTABLE: Record<string, string[]> = {
@@ -246,7 +249,7 @@ export function checkTown(
       undefined,
       "no building made by hand yet: look at pictures of it first",
     );
-  for (const type of ["townhall", "place_of_worship", "post"])
+  for (const type of ["townhall", "place_of_worship"])
     if (code && !places.some((p) => p.type === type))
       add(
         false,
@@ -254,6 +257,15 @@ export function checkTown(
         type,
         undefined,
         "no such place: list it only if a picture or a site shows where it is",
+      );
+  for (const type of SERVICES)
+    if (!places.some((p) => p.type === type))
+      add(
+        false,
+        "service",
+        type,
+        undefined,
+        "none on the map: find it on Street View or a site, or review it saying where you looked",
       );
   const graph = new RoadGraph(data.features);
   const listed = new Set<string>((code?.places ?? []).map(([name]) => name));
@@ -306,6 +318,18 @@ export function checkTown(
   };
   const home = (p: Point) =>
     data.homes?.find((h) => inBoundary(p, h.boundary))?.name === town.name;
+  const stops = mapped.filter((e) => {
+    const p = e.tags?.highway === "bus_stop" && locate(e);
+    return p && home(p);
+  });
+  if (stops.length && !STOPS.some(({ p }) => home(p)))
+    add(
+      false,
+      "service",
+      "bus_stop",
+      locate(stops[0])!,
+      `${stops.length} bus stops on OSM, none in src/stops.ts`,
+    );
   for (const e of mapped) {
     const tag = Object.entries(NOTABLE).find(([key, values]) =>
       values.includes(e.tags?.[key] ?? ""),
