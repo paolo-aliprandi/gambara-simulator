@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { redDevilsTail } from "./red-devils";
 
 type V3 = [number, number, number];
 export type Airframe = {
@@ -7,6 +8,11 @@ export type Airframe = {
   body: THREE.BufferGeometry;
   gear: THREE.BufferGeometry;
   flame: THREE.BufferGeometry;
+  /** Hot end of the exhausts, without the afterburner. */
+  glow: THREE.BufferGeometry;
+  ember: THREE.Material;
+  /** Special colours on the tail. */
+  tail?: { geometry: THREE.BufferGeometry; material: THREE.Material };
   /** Wings of variable sweep, left and right, around their pivots. */
   wings?: { geometry: THREE.BufferGeometry; pivot: V3 }[];
 };
@@ -199,6 +205,8 @@ class Skin {
   ) {
     const LIT: Record<string, string> = {
       "0": "abcdef",
+      "1": "bc",
+      "3": "abcdg",
       "4": "bcfg",
       "6": "acdefg",
       "7": "abc",
@@ -248,6 +256,10 @@ const fire = new THREE.MeshBasicMaterial({
   blending: THREE.AdditiveBlending,
   depthWrite: false,
 });
+const ember = new THREE.MeshBasicMaterial({
+  vertexColors: true,
+  side: THREE.DoubleSide,
+});
 const PLAIN = ["#3f7a4d", "#eceae2", "#b8372f"];
 const FAINT = ["#6a6f74", "#494d52", "#6a6f74"];
 const LEG = "#dcdcd6";
@@ -272,8 +284,31 @@ function flames(jets: { x: number; y: number; z: number; r: number }[]) {
   return s.build();
 }
 
+/** A red-hot rim around each nozzle, brighter inside. */
+function embers(jets: { x: number; y: number; z: number; r: number }[]) {
+  const s = new Skin();
+  for (const { x, y, z, r } of jets) {
+    const disc = (z: number, r: number) => ring(z, r, y + r, y - r, y, 1, x);
+    s.loft([disc(z + 0.28, r * 1.09), disc(z, r)], "#b8341a", 14);
+    [
+      [1, "#d8431c"],
+      [0.72, "#f47a26"],
+      [0.42, "#ffc061"],
+    ].forEach(([share, color], i) => {
+      const at = (k: number): V3 => {
+        const a = (k / 14) * Math.PI * 2;
+        const wide = r * (share as number);
+        return [x + Math.cos(a) * wide, y + Math.sin(a) * wide, z - i * 0.02];
+      };
+      for (let k = 0; k < 14; k++)
+        s.tri([x, y, z - i * 0.02], at(k), at(k + 1), color as string);
+    });
+  }
+  return s.build();
+}
+
 /** Panavia Tornado of the 6th Wing: all grey, black nose, light blue band. */
-export function tornado(): Airframe {
+export function tornado(special = false): Airframe {
   const GREY = "#8f9694",
     DARK = "#6f7675",
     BLACK = "#26292a";
@@ -413,7 +448,7 @@ export function tornado(): Airframe {
     );
     s.roundel([x * 1.545, 1.85, 0.3], 0.32, x, PLAIN);
     s.code(
-      "6-76",
+      special ? "6-13" : "6-76",
       x,
       (along, up) => [x * 0.79, 1.72 + up, 3.55 + along],
       0.42,
@@ -425,9 +460,12 @@ export function tornado(): Airframe {
     [0, 2.85 + 3.1 * share, -7.3 - 0.8 * share],
   ];
   const side: V3 = [1, 0, 0];
-  s.wing(fin(0), fin(0.74), 0.26, GREY, side);
-  s.wing(fin(0.74), fin(0.88), 0.12, "#5f9fc9", side);
-  s.wing(fin(0.88), fin(1), 0.11, GREY, side);
+  if (special) s.wing(fin(0), fin(1), 0.26, "#202124", side);
+  else {
+    s.wing(fin(0), fin(0.74), 0.26, GREY, side);
+    s.wing(fin(0.74), fin(0.88), 0.12, "#5f9fc9", side);
+    s.wing(fin(0.88), fin(1), 0.11, GREY, side);
+  }
 
   const g = new Skin();
   g.box([0, 0.95, 4.3], [0.13, 1.1, 0.13], LEG);
@@ -461,8 +499,11 @@ export function tornado(): Airframe {
     fire,
     body: s.build(),
     gear: g.build(),
+    tail: special ? redDevilsTail(fin, 0.26) : undefined,
     wings,
     flame: flames(SIDES.map((x) => ({ x: x * 0.5, y: 2, z: -8, r: 0.42 }))),
+    glow: embers(SIDES.map((x) => ({ x: x * 0.5, y: 2, z: -8.07, r: 0.41 }))),
+    ember,
   };
 }
 
@@ -594,5 +635,7 @@ export function f35(): Airframe {
     body: s.build(),
     gear: g.build(),
     flame: flames([{ x: 0, y: 2.08, z: -7.6, r: 0.55 }]),
+    glow: embers([{ x: 0, y: 2.08, z: -7.67, r: 0.53 }]),
+    ember,
   };
 }

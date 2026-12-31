@@ -16,6 +16,8 @@ export const AFTERBURNER = 200 / 3.6;
 export const STALL = 52;
 /** What it slows down to when coming in to land. */
 const APPROACH = 58;
+/** 80 km/h: no faster than this on wheels, away from the runways. */
+export const TAXI = 80 / 3.6;
 /** Metres per second: touching down any harder breaks it. */
 export const HARD = 8;
 const CEILING = 650;
@@ -54,8 +56,12 @@ export function flyJet(
   if (grounded) {
     f.free = false;
     f.climb = 0;
-    if (throttle > 0 && power)
-      f.speed = Math.min(95, f.speed + 8 * f.rotor * dt);
+    const top = runway(f.position) ? 95 : TAXI;
+    if (v > top)
+      // Soft ground holds the wheels back.
+      f.speed = Math.sign(f.speed) * Math.max(top, v - 25 * dt);
+    else if (throttle > 0 && power)
+      f.speed = Math.min(top, f.speed + 8 * f.rotor * dt);
     else if (throttle < 0 && f.speed <= 0 && power)
       // Pushed back by the tug, so that nobody stays stuck against a wall.
       f.speed = Math.max(-2.5, f.speed - 2 * dt);
@@ -133,7 +139,13 @@ export const MODELS = {
     name: "Tornado",
     top: 800 / 3.6,
     tank: { litres: 5800, seconds: 480 },
-    build: tornado,
+    build: () => tornado(),
+  },
+  devils: {
+    name: "Tornado dei Diavoli Rossi",
+    top: 800 / 3.6,
+    tank: { litres: 5800, seconds: 480 },
+    build: () => tornado(true),
   },
   f35: {
     name: "F-35A",
@@ -157,6 +169,7 @@ export class Plane extends Craft {
   private gear: THREE.Object3D;
   private wings: THREE.Object3D[];
   private flame: THREE.Object3D;
+  private glow: THREE.Object3D;
   /** 0 on its wheels, 1 with the undercarriage away. */
   private tucked = 0;
   /** Set by the pilot: full throttle. */
@@ -181,6 +194,8 @@ export class Plane extends Craft {
     this.gear = part(frame.gear, frame.skin);
     this.flame = part(frame.flame, frame.fire, false);
     this.flame.visible = false;
+    this.glow = part(frame.glow, frame.ember, false);
+    this.glow.visible = false;
     this.wings = (frame.wings ?? []).map(({ geometry, pivot }) => {
       const wing = part(geometry, frame.skin);
       wing.position.set(...pivot);
@@ -190,6 +205,10 @@ export class Plane extends Craft {
       part(frame.body, frame.skin),
       this.gear,
       this.flame,
+      this.glow,
+      ...(frame.tail
+        ? [part(frame.tail.geometry, frame.tail.material, false)]
+        : []),
       ...this.wings,
     );
     this.body.position.y = AXIS;
@@ -240,6 +259,7 @@ export class Plane extends Craft {
     // Swept back as it gets faster: 25 degrees to 67.
     const sweep = Math.max(0, Math.min(1, (f.speed - 110) / 90)) * 0.73;
     this.wings.forEach((w, i) => (w.rotation.y = i ? -sweep : sweep));
+    this.glow.visible = this.tucked > 0 && f.rotor > 0.3;
     this.flame.visible = this.lit;
     if (this.flame.visible)
       this.flame.scale.setScalar(0.9 + Math.random() * 0.2);

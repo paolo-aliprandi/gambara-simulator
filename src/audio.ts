@@ -171,17 +171,17 @@ export class Sound {
       0.1,
     );
   }
-  /** Engines of a jet, from 0 to 1; null for silence. */
-  setJet(power: number | null, burning = false) {
+  /** Engines of a jet, from 0 to 1; null for silence. Lower when slow. */
+  setJet(power: number | null, burning = false, slow = false) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     this.jetTone.frequency.setTargetAtTime(
-      burning ? 420 : 500 + 700 * (power ?? 0),
+      burning ? 420 : slow ? 190 : 500 + 700 * (power ?? 0),
       now,
       0.3,
     );
     this.jetGain.gain.setTargetAtTime(
-      power === null ? 0 : (burning ? 0.75 : 0.35) * power,
+      power === null ? 0 : (burning ? 0.75 : slow ? 0.22 : 0.35) * power,
       now,
       0.2,
     );

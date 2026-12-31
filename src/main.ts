@@ -30,7 +30,17 @@ import { inBase } from "./ghedi-airbase-plan";
 import { Armoury, weaponMesh, WEAPONS, type Weapon } from "./arms";
 import { Suspicion } from "./suspicion";
 import { fly, Helicopter } from "./helicopter";
-import { flyJet, HARD, MODELS, Plane, ROTATE, STALL } from "./plane";
+import {
+  flyJet,
+  HARD,
+  MODELS,
+  Plane,
+  ROTATE,
+  STALL,
+  AFTERBURNER,
+  TAXI,
+} from "./plane";
+import { createParachute, descend, eject, type Drop } from "./parachute";
 import { Dashboard } from "./hud";
 import { CANNONS, Shots } from "./cannon";
 import { createMarkets, SQUARE } from "./market";
@@ -276,6 +286,8 @@ async function boot() {
   let seated = true;
   /** While the player lies on the ground after an explosion. */
   let stunned: Fall | null = null;
+  /** While the player hangs from a parachute. */
+  let drop: Drop | null = null;
   let camYaw = START.heading;
   let camPitch = 0.17;
   let camDistance = 4;
@@ -315,6 +327,8 @@ async function boot() {
   const bicycle = createBicycle();
   bicycle.group.visible = false;
   avatar.group.add(bicycle.group);
+  const canopy = createParachute();
+  avatar.group.add(canopy);
   scene.add(avatar.group);
 
   function parkNear(p: Point): Vehicle | null {
@@ -388,7 +402,7 @@ async function boot() {
   const armoury = new Armoury(scene, nav);
   crowd.onDisarm = (p) => armoury.drop(p);
   army.onHit = police.onHit = (velocity) => {
-    if (car || flying || stunned || swimming) return;
+    if (car || flying || drop || stunned || swimming) return;
     sound.thud();
     knockDown(velocity, "Investito! Sei stordito");
   };
@@ -409,7 +423,7 @@ async function boot() {
   }
   /** What the carabinieri shoot at: rider, car or helicopter. */
   function mark(): THREE.Vector3 | null {
-    if (aboard || stunned || inWater()) return null;
+    if (aboard || drop || stunned || inWater()) return null;
     if (flying)
       return craft.failed
         ? null
@@ -556,7 +570,7 @@ async function boot() {
       sound.boom(0.7 * loudness(v.position, 200));
       if (v === car) notify("Il treno! Scendi, sta per esplodere!");
     }
-    if (car || flying || aboard || stunned) return;
+    if (car || flying || aboard || drop || stunned) return;
     if (railway.distance(position) > 0.32) return;
     const { out, clear, along } = railway.aside(position);
     if (nav.isFree(clear, 0.32)) position = clear;
@@ -677,7 +691,8 @@ async function boot() {
   }
   /** Thrown to the ground by an explosion at p. */
   function stun(p: Point, away: number) {
-    if (car || flying || aboard || stunned || swimming || away > 7) return;
+    if (car || flying || aboard || drop || swimming || stunned || away > 7)
+      return;
     const [dx, dz] =
       away > 0.1
         ? [(position[0] - p[0]) / away, (position[1] - p[1]) / away]
@@ -687,6 +702,7 @@ async function boot() {
   }
   function knockDown(velocity: Point, text: string) {
     if (cycling) toggleBike();
+    land();
     stunned = { age: 0, velocity };
     health = 1;
     position = [...position];
@@ -720,11 +736,11 @@ async function boot() {
   guns.fucile.visible = guns.bazooka.visible = false;
   avatar.body.add(guns.fucile, guns.bazooka);
   const wielded = () =>
-    !car && !flying && !aboard && !cycling && !swimming && !stunned
+    !car && !flying && !aboard && !drop && !cycling && !swimming && !stunned
       ? armoury.held
       : null;
   function lootNear() {
-    if (car || flying || aboard || stunned || swimming) return null;
+    if (car || flying || aboard || drop || stunned || swimming) return null;
     const loot = armoury.near(position);
     const others = Math.min(
       reachable()?.distance(position) ?? REACH,
@@ -859,7 +875,7 @@ async function boot() {
   }
   /** Soldiers wonder about whoever stays in their base for long. */
   function updateSuspicion(dt: number) {
-    const inside = inBase(position) && !flying && !aboard;
+    const inside = inBase(position) && !flying && !aboard && !drop;
     const news = suspicion.update(army.stars ? 0 : dt, {
       inside,
       seen: inside && crowd.people.some((p) => gap(p, position) < 40),
@@ -945,7 +961,7 @@ async function boot() {
   function reachGoal() {
     if (
       !goal ||
-      (flying && height > 1) ||
+      ((flying || drop) && height > 1) ||
       (aboard && railway.speed > 5) ||
       gap(position, goal.point) > 7 ||
       Math.abs(car?.motion.speed ?? 0) > 5
@@ -1033,12 +1049,50 @@ async function boot() {
       traffic.vehicles.some((v) => gap(v.position, p) < 6 && v.distance(p) < 1);
     return busy ? ground + 2.4 : ground;
   }
+  /** What the wheels of a jet roll on; they span the ditches. */
+  function tarmac(p: Point, dx: number, dz: number): number {
+    const roof = nav.heightAt(p);
+    if (roof) return elevation(p) + roof;
+    if (railway.distance(p) < 1.2) return railHeight(p) + 4.4;
+    const ends = [4, -4]
+      .map((d): Point => [p[0] + dx * d, p[1] + dz * d])
+      .filter((q) => !nav.wet(q));
+    if (nav.wet(p) && ends.length < 2) return bed(p) - WATERLINE;
+    return ends.length
+      ? ends.reduce((sum, q) => sum + elevation(q), 0) / ends.length
+      : elevation(p);
+  }
+  /** Trees, fences and cars give way to a jet that rolls into them. */
+  function plough(jet: Plane) {
+    const { flight } = jet;
+    const [dx, dz] = direction(flight.heading);
+    const nose: Point = [position[0] + dx * 4, position[1] + dz * 4];
+    const hit = traffic.vehicles.find((v) => v.distance(nose) < 0.8);
+    if (hit) {
+      const push = Math.min(15, flight.speed);
+      traffic.strike(hit, nose, [dx * push, dz * push], 0.4);
+    }
+    const opened = !nav.heightAt(nose) && nav.breach(nose, 1.5);
+    if (opened)
+      damage.strike(
+        new THREE.Vector3(nose[0], elevation(nose) + 0.7, nose[1]),
+        1.6,
+        new THREE.Vector3(dx, 0, dz),
+      );
+    if (!hit && !opened) return;
+    flight.speed *= 0.85;
+    sound.thud();
+  }
   /** Same for a jet: in flight its wing tips must clear the houses too. */
   function runway(p: Point): number {
-    if (height < 0.5) return landing(p);
+    const { heading, speed } = craft.flight;
+    const [dx, dz] = direction(heading);
+    const inside = inBoundary(p, data.boundary);
     // It may stray over the border while it turns back.
-    let top = inBoundary(p, data.boundary) ? landing(p) : elevation(p);
-    const [dx, dz] = direction(craft.flight.heading);
+    if (!inside && height < 0.5) return Infinity;
+    let top = inside ? tarmac(p, dx, dz) : elevation(p);
+    // Slow enough to land, it fits between the houses.
+    if (height < 0.5 || speed < 75) return top;
     for (const side of [-4, 4]) {
       const q: Point = [p[0] + dz * side, p[1] - dx * side];
       const roof = nav.heightAt(q);
@@ -1099,7 +1153,8 @@ async function boot() {
           nav.isFree(p) &&
           traffic.vehicles.every((v) => v.distance(p) > 0.4),
       );
-    if (!spot && craft.fuel > 0) return notify("Qui non si può scendere");
+    const stuck = !spot && craft.fuel > 0;
+    if (stuck && craft === heli) return notify("Qui non si può scendere");
     setFlying(false);
     height = 0;
     heading = flight.heading;
@@ -1107,8 +1162,8 @@ async function boot() {
     else {
       // Stuck on a roof, or out of bounds, with an empty tank.
       position = refuge(flight.position);
-      goHome(craft);
-      notify("Rimasto a secco: ti aiutano a scendere");
+      if (!stuck) goHome(craft);
+      notify(`${stuck ? "" : "Rimasto a secco: "}ti aiutano a scendere`);
     }
   }
   const goHome = (c: Craft) => c.reset(elevation(c.home.position));
@@ -1196,7 +1251,7 @@ async function boot() {
   type Office = (typeof offices)[number];
   let inside: Office | null = null;
   function officeNear(): Office | null {
-    if (car || flying || aboard || stunned) return null;
+    if (car || flying || aboard || drop || stunned) return null;
     const near = Math.min(
       REACH,
       reachable()?.distance(position) ?? REACH,
@@ -1269,7 +1324,7 @@ async function boot() {
     );
   }
   function enterOrExit() {
-    if (stunned) return;
+    if (stunned || drop) return;
     if (aboard || (!car && !flying && trainNear())) {
       if (aboard) leaveTrain();
       else boardTrain();
@@ -1339,7 +1394,7 @@ async function boot() {
     updateHud();
   }
   function toggleBike() {
-    if (car || flying || aboard || stunned || swimming) return;
+    if (car || flying || aboard || drop || stunned || swimming) return;
     cycling = !cycling;
     bicycle.group.visible = cycling;
   }
@@ -1351,6 +1406,7 @@ async function boot() {
       goHome(craft);
     }
     aboard = false;
+    land();
     stunned = null;
     swimming = false;
     dip = 0;
@@ -1456,6 +1512,7 @@ async function boot() {
     KeyM: () => openMap(),
     Escape: openMenu,
     KeyR: refuel,
+    KeyG: bail,
     KeyH: () => {
       honk = true;
     },
@@ -1468,6 +1525,7 @@ async function boot() {
         !car &&
         !flying &&
         !aboard &&
+        !drop &&
         !cycling &&
         !stunned &&
         !swimming &&
@@ -1931,7 +1989,7 @@ async function boot() {
   const use = element("use");
   /** Name of what the main action does here, or nothing. */
   function useName(): string {
-    if (stunned) return "";
+    if (stunned || drop) return "";
     if (aboard) return "Scendi";
     if (!car && !flying && trainNear()) return "Sali";
     if (officeNear()) return "Entra";
@@ -1952,8 +2010,18 @@ async function boot() {
         { label: `Fiato: ${Math.max(0, Math.ceil(breath))} s` },
         car ? main("Esci") : { label: "Torna a riva!" },
       ];
+    if (drop)
+      return [
+        coarse
+          ? { label: "Guida il paracadute" }
+          : { key: "Shift", label: "Scendi più in fretta" },
+      ];
+    const out: Prompt[] =
+      flying && craft instanceof Plane && height > 0.2
+        ? [{ key: "G", code: "KeyG", label: "Eiettati" }]
+        : [];
     if (flying && missiles.count)
-      return [{ label: "Missile in arrivo · Vira o scendi" }];
+      return [{ label: "Missile in arrivo · Vira o scendi" }, ...out];
     if (aboard)
       return [
         main(railway.speed < 3 ? "Scendi" : "Scendi al volo"),
@@ -1989,15 +2057,15 @@ async function boot() {
         return [
           { label: "Senza carburante" },
           ...pump,
-          ...(height > 0.2 ? [] : [main("Scendi")]),
+          ...(height > 0.2 ? out : [main("Scendi")]),
         ];
       const { speed } = craft.flight;
       if (craft instanceof Plane) {
         if (height > 0.2)
-          return speed < STALL ? [{ label: "Stallo! Dai gas" }] : [];
+          return speed < STALL ? [{ label: "Stallo! Dai gas" }, ...out] : out;
         const ready = onRunway(position);
-        if (speed >= ROTATE && !ready)
-          return [{ label: "Si decolla solo dalla pista" }];
+        if (speed > TAXI - 2 && !ready)
+          return [{ label: "Fuori pista max 80 km/h · Si decolla in pista" }];
         if (speed >= ROTATE)
           return [
             { key: "Spazio", label: coarse ? "Su · Decolla" : "Decolla" },
@@ -2522,9 +2590,11 @@ async function boot() {
     footing = Infinity;
     height = flight.y - elevation(position);
     distance += gap(before, position);
-    const rest = inBoundary(position, data.boundary)
-      ? landing(position)
-      : elevation(position);
+    const rest = jet
+      ? runway(position)
+      : inBoundary(position, data.boundary)
+        ? landing(position)
+        : elevation(position);
     if (craft.fuel > 0 && !craft.failed)
       burn(
         craft,
@@ -2538,6 +2608,7 @@ async function boot() {
     if ((craft.failed && flight.y <= rest + 0.1) || (jet && impact > HARD - 1))
       return wreckCraft();
     if (nav.wet(position) && flight.y <= rest + 0.05) return ditch();
+    if (jet && flight.y <= rest + 0.05 && flight.speed > 2) plough(jet);
     if (lookIdle > 1.2)
       camYaw +=
         angleDelta(camYaw, flight.heading) *
@@ -2555,11 +2626,101 @@ async function boot() {
     dip = WATERLINE;
     notify(`${craft.name} a fondo: nuota!`);
   }
-  /** Shot down or crashed: the player gets out, another one waits at base. */
-  function wreckCraft() {
+  /** Out of the jet, by the seat, at any height and speed. */
+  function bail() {
+    if (!flying || !(craft instanceof Plane)) return;
+    const { flight } = craft;
+    const [dx, dz] = direction(flight.heading);
+    setFlying(false);
+    craft.adrift = true;
+    missiles.clear();
+    heading = flight.heading;
+    drop = eject(flight.y, [dx * flight.speed, dz * flight.speed]);
+    effects.smoke(craft.group.position.clone().setY(flight.y + 2), 8, 0.7, [
+      "#f2b84b",
+      "#d9d5cb",
+    ]);
+    sound.boom(0.4);
+    notify(
+      coarse ? "Eiettato! Guida il paracadute" : "Eiettato! WASD per guidare",
+    );
+  }
+  /** Down with the parachute, or never up with it. */
+  function land() {
+    drop = null;
+    canopy.visible = false;
+  }
+  function glide(d: Drop, dt: number) {
+    const pushed = Math.hypot(...stick) > 0.2;
+    const forward =
+      (pushed ? stick[1] : 0) +
+      down("KeyW", "ArrowUp") -
+      down("KeyS", "ArrowDown");
+    const right =
+      (pushed ? stick[0] : 0) +
+      down("KeyD", "ArrowRight") -
+      down("KeyA", "ArrowLeft");
+    const pull = Math.min(1, Math.hypot(forward, right));
+    if (pull) {
+      const wanted = camYaw + Math.atan2(-right, forward);
+      heading += angleDelta(heading, wanted) * (1 - Math.exp(-3 * dt));
+    }
+    const [dx, dz] = direction(heading);
+    descend(d, [dx * pull, dz * pull], !!down("ShiftLeft", "ShiftRight"), dt);
+    const next: Point = [
+      position[0] + d.velocity[0] * dt,
+      position[1] + d.velocity[1] * dt,
+    ];
+    const wall = nav.heightAt(next);
+    if (
+      (inBoundary(next, data.boundary) ||
+        !inBoundary(position, data.boundary)) &&
+      (!wall || d.y > elevation(next) + wall - 0.3)
+    )
+      position = next;
+    else d.velocity = [0, 0];
+    footing = Infinity;
+    const roof = nav.heightAt(position);
+    const floor = roof ? elevation(position) + roof : bed(position);
+    d.y = Math.max(floor, d.y);
+    height = d.y - bed(position);
+    canopy.visible = d.open > 0;
+    canopy.scale.set(d.open, 0.4 + 0.6 * d.open, d.open);
+    avatar.group.position.set(position[0], d.y, position[1]);
+    avatar.group.rotation.y = heading;
+    avatar.animate(dt, 0);
+    if (d.y > floor || d.climb > 0) return;
+    land();
+    height = lift = pace = 0;
+    if (nav.isFree(position, 0.32, true)) return;
+    position = refuge(position);
+    if (roof) notify("Atterrato sul tetto: ti aiutano a scendere");
+  }
+  /** A jet without its pilot, on its way down. */
+  function plunge(jet: Plane, dt: number) {
+    const { flight } = jet;
+    const [dx, dz] = direction(flight.heading);
+    const impact = flyJet(
+      flight,
+      { throttle: 0, steer: 0.3, lift: 0, falling: true },
+      dt,
+      (p) => tarmac(p, dx, dz),
+      jet.model,
+      onRunway,
+    );
+    if (impact > 3) {
+      explode(jet);
+      goHome(jet);
+    } else if (nav.wet(flight.position) && !flight.climb) {
+      splash(flight.position);
+      jet.adrift = false;
+      jet.sinking = true;
+    } else if (!flight.climb && Math.abs(flight.speed) < 0.5)
+      jet.adrift = false;
+  }
+  function explode(craft: Craft) {
     const at = craft.group.position.clone();
-    const p = position;
-    const shot = craft.failed;
+    const p = craft.flight.position;
     effects.smoke(at, 18, 1.8, ["#f2b84b", "#e2703a", "#3a3836", "#8b8880"]);
     effects.shatter(
       at,
@@ -2567,8 +2728,14 @@ async function boot() {
       14,
       craft === heli ? "#b8322a" : "#7d8386",
     );
-    sound.boom();
+    sound.boom(Math.max(0.1, 1 - gap(p, position) / 600));
     damage.burn(p);
+  }
+  /** Shot down or crashed: the player gets out, another one waits at base. */
+  function wreckCraft() {
+    const p = position;
+    const shot = craft.failed;
+    explode(craft);
     setFlying(false);
     goHome(craft);
     missiles.clear();
@@ -2587,7 +2754,13 @@ async function boot() {
       if (market.open === market.isDay(now)) continue;
       market.open = !market.open;
       if (market.open) news.push(`oggi c'è il mercato in ${market.name}`);
-      if (!car && !flying && !aboard && !nav.isFree(position, 0.32, true))
+      if (
+        !car &&
+        !flying &&
+        !aboard &&
+        !drop &&
+        !nav.isFree(position, 0.32, true)
+      )
         position = nav.safeDestination(position) ?? position;
     }
     if (mass !== isMassTime(now)) {
@@ -2628,15 +2801,17 @@ async function boot() {
     );
     const wanted = aboard
       ? 17
-      : flying
-        ? craft === heli
-          ? 9.5 + speed * 0.05
-          : 13 + speed * 0.02
-        : car
-          ? car.spec.length + 1.9 + speed * 0.03
-          : cycling
-            ? 3.3
-            : 2.75;
+      : drop
+        ? 9
+        : flying
+          ? craft === heli
+            ? 9.5 + speed * 0.05
+            : 13 + speed * 0.02
+          : car
+            ? car.spec.length + 1.9 + speed * 0.03
+            : cycling
+              ? 3.3
+              : 2.75;
     // Kerbs are climbed smoothly, by the player and by the camera.
     kerbStep +=
       (kerbAt(position, footing) - kerbStep) *
@@ -2647,8 +2822,12 @@ async function boot() {
         ? railHeight(position) + 3
         : bed(position, footing) +
             kerbStep +
-            (flying ? 1.8 + height : (car ? 1.2 : 1.15) + height * 0.6) -
-            (car || flying ? 0 : dip * 0.5),
+            (flying
+              ? 1.8 + height
+              : drop
+                ? 2.2 + height
+                : (car ? 1.2 : 1.15) + height * 0.6) -
+            (car || flying || drop ? 0 : dip * 0.5),
       position[1],
     );
     const [dx, dz] = direction(camYaw);
@@ -2717,6 +2896,7 @@ async function boot() {
       if (flying) pilot(dt);
       else if (car) moveCar(car, dt);
       else if (aboard) followTrain(dt);
+      else if (drop) glide(drop, dt);
       else moveOnFoot(dt);
       breath = inWater() ? breath - dt : Math.min(BREATH, breath + 4 * dt);
       if (breath < 0) drown();
@@ -2737,7 +2917,12 @@ async function boot() {
         }
         if (c instanceof Plane) {
           if (!flown) c.burning = false;
-          c.settle(flown ? height : 0, position, dt);
+          if (c.adrift) plunge(c, dt);
+          c.settle(
+            flown || c.adrift ? c.flight.y - elevation(c.flight.position) : 0,
+            position,
+            dt,
+          );
         }
         if (c.group.visible) c.sync(dt);
       }
@@ -2780,19 +2965,19 @@ async function boot() {
         position,
         footing,
         speed: car?.motion.speed ?? pace,
-        airborne: flying || aboard,
+        airborne: flying || aboard || !!drop,
         down: !!stunned,
         aim: mark(),
       };
       traffic.update(dt, threat, camYaw);
-      patrol.update(dt, position, !flying, camera.position.y);
+      patrol.update(dt, position, !flying && !drop, camera.position.y);
       sound.setRoar(patrol.roar, patrol.above);
       checkpoints.update(
         dt,
         {
           position,
           speed: car?.motion.speed ?? pace,
-          grounded: !flying && !aboard,
+          grounded: !flying && !aboard && !drop,
           wanted: chasing().stars > 0,
         },
         traffic.vehicles
@@ -2812,7 +2997,7 @@ async function boot() {
       crowd.update(
         dt,
         position,
-        !car && !flying && !aboard,
+        !car && !flying && !aboard && !drop,
         traffic.vehicles,
         car,
       );
@@ -2857,7 +3042,11 @@ async function boot() {
         police.stars,
       );
       const jet = flying && craft instanceof Plane ? craft : null;
-      sound.setJet(jet && jet.flight.rotor, jet?.lit);
+      sound.setJet(
+        jet && jet.flight.rotor,
+        jet?.lit,
+        !!jet && jet.flight.speed < AFTERBURNER,
+      );
       if (flying) sound.setRotor(jet ? null : craft.flight.rotor);
       else sound.setEngine(car && !dry(car) ? car.motion.speed : null);
       sound.setHorn(
@@ -2957,6 +3146,7 @@ async function boot() {
       crowd: crowd.people,
       cycling,
       stunned: !!stunned,
+      drop: drop && { ...drop },
       paused,
       pixel,
       simple,

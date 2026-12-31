@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Flight, Stick } from "../src/craft";
 import type { Point } from "../src/geo";
-import { flyJet, HARD, MODELS, Plane, ROTATE, STALL } from "../src/plane";
+import { descend, eject } from "../src/parachute";
+import { flyJet, HARD, MODELS, Plane, ROTATE, STALL, TAXI } from "../src/plane";
 
 const parked = (): Flight => ({
   position: [0, 0],
@@ -56,13 +57,14 @@ test("a jet takes off only from a runway, not off a ledge", () => {
   const f = parked();
   const ledge = (p: Point) => (p[1] < 400 ? 1 : 0);
   f.y = 1;
+  f.speed = 90;
   let highest = 0;
   for (let t = 0; t < 20; t += 0.02) {
     const stick = { throttle: 1, steer: 0, lift: 1 };
     flyJet(f, stick, 0.02, ledge, MODELS.tornado, () => false);
     highest = Math.max(highest, f.y);
   }
-  assert.ok(f.speed > ROTATE);
+  assert.ok(Math.abs(f.speed - TAXI) < 0.01, "80 km/h at most");
   assert.equal(highest, 1);
   assert.equal(f.y, 0);
 });
@@ -110,4 +112,16 @@ test("the tug pushes back a jet parked against a wall", () => {
   assert.ok(f.position[1] <= 1);
   run(f, { throttle: -1 }, 8, wall);
   assert.ok(f.position[1] < -5);
+});
+
+test("the parachute opens even from the ground, and lands gently", () => {
+  const drop = eject(0, [0, 60]);
+  let open = 0;
+  while (drop.y > 0) {
+    descend(drop, [0, 0], false, 0.02);
+    if (drop.open === 1) open ||= drop.y;
+  }
+  assert.ok(open > 5, `fully open at ${open} m`);
+  assert.ok(drop.climb > -7);
+  assert.ok(Math.hypot(...drop.velocity) < 3);
 });

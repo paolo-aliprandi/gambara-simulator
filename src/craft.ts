@@ -38,6 +38,8 @@ export abstract class Craft {
   damage = 0;
   /** Share of the tank left. */
   fuel = 1;
+  /** Left in flight by its pilot. */
+  adrift = false;
   /** Going to the bottom, with nobody on board. */
   sinking = false;
   constructor(
@@ -56,7 +58,7 @@ export abstract class Craft {
   }
   abstract sync(dt: number): void;
   distance(p: Point): number {
-    if (this.sinking) return Infinity;
+    if (this.sinking || this.adrift) return Infinity;
     const { position: q, heading } = this.flight;
     const [dx, dz] = direction(heading);
     const x = p[0] - q[0],
@@ -82,7 +84,7 @@ export abstract class Craft {
   reset(ground: number) {
     this.damage = 0;
     this.fuel = 1;
-    this.sinking = false;
+    this.sinking = this.adrift = false;
     Object.assign(this.flight, this.home, {
       position: [...this.home.position],
       y: ground,

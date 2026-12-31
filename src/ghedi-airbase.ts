@@ -677,7 +677,7 @@ function banks(works: Works, ring: Point[], height: number) {
 
 /** Jets the player can take, on free stretches of the aprons. */
 export const HANGAR: {
-  model: "tornado" | "f35";
+  model: "tornado" | "f35" | "devils";
   position: Point;
   heading: number;
 }[] = [
@@ -687,4 +687,5 @@ export const HANGAR: {
   { model: "tornado", position: [-1192, -20094], heading: -1.1 },
   { model: "f35", position: [-2078, -20048], heading: -0.8 },
   { model: "f35", position: [-2058, -20075], heading: -0.8 },
+  { model: "devils", position: [-2037, -20103], heading: -0.8 },
 ];
