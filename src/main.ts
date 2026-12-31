@@ -52,7 +52,7 @@ import {
 } from "./terrain";
 import { PARKED } from "./town";
 import { arrival, stopNear } from "./bus";
-import { STATION, Traffic } from "./traffic";
+import { Traffic } from "./traffic";
 import { groupOf, START } from "./places";
 import { Vehicle } from "./vehicles";
 import { fetchWeather, sunAt, type Weather } from "./weather";
@@ -2354,7 +2354,17 @@ async function boot() {
     if (vehicle.wrecked)
       notify("Macchina distrutta: scendi, sta per esplodere!");
   }
-  /** Taken to the station, with a fine to pay. */
+  /** Barracks of the town where p is, or the closest. */
+  function barracks(p: Point) {
+    const town = data.homes?.find((h) => inBoundary(p, h.boundary));
+    const all = places
+      .filter((s) => /carabinieri/i.test(s.name))
+      .sort((a, b) => gap(a.point, p) - gap(b.point, p));
+    return (
+      all.find((s) => town && inBoundary(s.point, town.boundary)) ?? all[0]
+    );
+  }
+  /** Taken to the barracks, with a fine to pay. */
   function arrest() {
     const military = !!army.stars;
     const fine = Math.min(money, police.blue ? 200 : 20 * chasing().stars);
@@ -2369,11 +2379,12 @@ async function boot() {
       at[0] + Math.sin(out) * 25,
       at[1] + Math.cos(out) * 25,
     ];
-    teleport(nav.safeDestination(military ? gate : STATION) ?? position);
+    const station = barracks(position);
+    teleport(nav.safeDestination(military ? gate : station.point) ?? position);
     resetCannons();
     const text = military
       ? "Fermato dai militari e messo alla porta!"
-      : "Arrestato!";
+      : `Arrestato! ${station.name}`;
     notify(fine ? `${text} Multa di € ${fine}` : text);
   }
   function followTrain(dt: number) {
@@ -3034,6 +3045,9 @@ async function boot() {
         fronts: world.fronts,
         signs: world.signs,
         roadside: world.roadside,
+        arrest,
+        barracks,
+        places,
         place(p: Point, h: number) {
           if (car)
             Object.assign(car.motion, {
