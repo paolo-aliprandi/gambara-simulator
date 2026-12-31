@@ -2528,7 +2528,7 @@ async function boot() {
       };
       traffic.update(dt, threat, camYaw);
       patrol.update(dt, position, !flying, camera.position.y);
-      sound.setRoar(patrol.roar);
+      sound.setRoar(patrol.roar, patrol.above);
       checkpoints.update(
         dt,
         {

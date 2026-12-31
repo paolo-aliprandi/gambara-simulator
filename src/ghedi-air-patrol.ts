@@ -205,6 +205,8 @@ export class AirPatrol {
   private sorties: Sortie[] = [];
   /** Roar that reaches the player, from 0 to 1. */
   roar = 0;
+  /** Metres of the loudest jet above the player. */
+  above = 0;
   constructor(private scene: THREE.Scene) {}
   update(dt: number, player: Point, grounded: boolean, height: number) {
     const near = gap(player, RUNWAYS[1].ends[1]) < AWAKE;
@@ -221,7 +223,10 @@ export class AirPatrol {
     if (!near) return;
     for (const s of this.sorties) {
       s.update(dt, player, grounded);
-      this.roar = Math.max(this.roar, s.loudness(player, height));
+      const loud = s.loudness(player, height);
+      if (loud <= this.roar) continue;
+      this.roar = loud;
+      this.above = s.plane.flight.y - height;
     }
   }
 }

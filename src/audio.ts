@@ -22,7 +22,7 @@ export class Sound {
   private jetGain!: GainNode;
   private jetTone!: BiquadFilterNode;
   private roarGain!: GainNode;
-  private roarTone!: BiquadFilterNode;
+  private roarTones: BiquadFilterNode[] = [];
   private rain = 0;
   private muted = false;
   private horn: {
@@ -83,10 +83,16 @@ export class Sound {
     const roar = this.ctx.createBufferSource();
     roar.buffer = this.noise(3);
     roar.loop = true;
-    this.roarTone = this.ctx.createBiquadFilter();
+    this.roarTones = [0, 1].map(() => {
+      const tone = this.ctx!.createBiquadFilter();
+      tone.Q.value = -3;
+      return tone;
+    });
     this.roarGain = this.ctx.createGain();
     this.roarGain.gain.value = 0;
-    roar.connect(this.roarTone).connect(this.roarGain).connect(this.master);
+    const [first, second] = this.roarTones;
+    roar.connect(first).connect(second).connect(this.roarGain);
+    this.roarGain.connect(this.master);
     roar.start();
     const blades = this.ctx.createOscillator();
     blades.type = "sawtooth";
@@ -133,12 +139,17 @@ export class Sound {
         0.15,
       );
   }
-  /** Roar of somebody else's jets, from 0 to 1; only the rumble carries far. */
-  setRoar(volume: number) {
+  /** Muffled roar of somebody else's jets, from 0 to 1; duller from high up. */
+  setRoar(volume: number, above = 0) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    this.roarTone.frequency.setTargetAtTime(160 + 1500 * volume, now, 0.25);
-    this.roarGain.gain.setTargetAtTime(volume * 1.8, now, 0.25);
+    const cut =
+      240 + 460 * Math.exp(-Math.max(0, above) / 250) * (0.4 + 0.6 * volume);
+    for (const tone of this.roarTones)
+      tone.frequency.setTargetAtTime(cut, now, 0.4);
+    // A lower cut leaves less of the noise: partly made up for.
+    const gain = volume * 2.4 * Math.sqrt(700 / cut);
+    this.roarGain.gain.setTargetAtTime(gain, now, 0.25);
   }
   setMuted(muted: boolean) {
     this.muted = muted;
