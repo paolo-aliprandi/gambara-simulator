@@ -249,6 +249,38 @@
     "gh-v1700": {
       "parts": ["gh-v1700"],
       "saw": "8B340: the gym, only glimpses of ochre yellow walls between the trees and a white flat roof from above; the high windows are a guess"
+    },
+    "gh-v1622": {
+      "parts": ["gh-v1622", "gh-v5263"],
+      "saw": "3E0B3: arched hangar, pale grey-green roof seen from above, low grey-roofed annexes on three sides, apron with yellow lines to the east; no street photos"
+    },
+    "gh-v2447": {
+      "parts": ["gh-v2447", "gh-v5751"],
+      "saw": "0B463: arched hangar, pale green roof with skylights, low green-roofed annexes round three sides; no street photos"
+    },
+    "gh-v711": {
+      "parts": ["gh-v711", "gh-v840", "gh-v1992"],
+      "saw": "1ECDF: hangar with alternating pale and dark green roof bands, flat grey annexes at both ends, apron to the east; no street photos"
+    },
+    "gh-v4137": {
+      "parts": ["gh-v4137"],
+      "saw": "B0E3B: long store, white ribbed roof with ten pale bands; no street photos"
+    },
+    "gh-v2453": {
+      "parts": ["gh-v2453", "gh-v2049"],
+      "saw": "D00A4: Iper Famila hall, terracotta panels with horizontal joints and a white cap, barred windows and grey double doors on the north, red hydrant boxes, yellow bollards; green and red 'iper famila' letters on the roof, blue mirror-glass cube over the entrance, tiled arcade with dark glass under white blinds"
+    },
+    "gh-v2049": {
+      "parts": ["gh-v2049", "gh-v2453"],
+      "saw": "21C42: Iper Famila arcade, green and red 'iper famila' letters on the roof, blue mirror-glass cube over the entrance, tiled arcade with dark glass under white blinds; the hall behind has terracotta panels with horizontal joints and a white cap, barred windows and grey double doors on the north, red hydrant boxes, yellow bollards"
+    },
+    "gh-v9060": {
+      "parts": ["gh-v9060"],
+      "saw": "9BDD7: Lidl, one long low hall, white below and silver metal panels above, blue and yellow logo and fruit poster at the south end of the car park side, dark louvre band beyond, glass front towards Via Brescia, blind north wall, flat white roof with solar panels"
+    },
+    "gh-v8134": {
+      "parts": ["gh-v8134"],
+      "saw": "8D8E4: low white annex of the Lidl on Via Vivaldi, louvred grille, flat roof with machinery, caged ladder up the hall beside it"
     }
   }
 }

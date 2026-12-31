@@ -1,4 +1,4 @@
-import { Wall } from "./buildings";
+import { Wall, type Style } from "./buildings";
 import type { Point } from "./geo";
 import { front, gable } from "./landmarks";
 import type { V3 } from "./mesh";
@@ -10,10 +10,24 @@ import { addAsolaSites, FORECOURT_PAVING } from "./asola-sites";
 import type { Navigation } from "./navigation";
 import type { Signs } from "./shops";
 import { outward, type At } from "./street";
+import { ASOLA_ITALMARK, asolaItalmark } from "./supermarkets";
 import { elevation } from "./terrain";
 import { arches } from "./town";
 import type { WorldData } from "./types";
 
+/** Buildings whose walls are drawn by hand. */
+export const HANDMADE: Record<string, Style> = Object.fromEntries(
+  Object.values(ASOLA_ITALMARK).map((id, i): [string, Style] => [
+    id,
+    {
+      wall: "#f1efea",
+      brick: false,
+      windows: "none",
+      flat: true,
+      roof: i ? "#a5a197" : "#98a39f",
+    },
+  ]),
+);
 /** Named by the municipality or OpenStreetMap; put on the map by hand. */
 export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Piazza XX Settembre", 9362, 3814, "monument"],
@@ -34,7 +48,7 @@ export const PLACES: [name: string, x: number, z: number, type: string][] = [
   ["Acquedotto di Asola", 9379, 3421, "monument"],
   ["Torre dell'Acquedotto di Asola", 8376, 3657, "monument"],
   ["Torre dell'Acquedotto di Castelnuovo", 12927, 692, "monument"],
-  ["Italmark", 9417.43, 3476.18, "supermarket"],
+  ["Italmark", 9415.7, 3480, "supermarket"],
   ["Parcheggio Piazza Mangeri", 9180, 3725, "monument"],
 ];
 /** Told apart from those of the other towns, or known by a better name. */
@@ -59,11 +73,15 @@ const REPEATED = new Set([
 ]);
 
 /** Corrections to the survey of Asola. */
+const SHADED = /^as-(green980|yards(732|1182|3018|3889))$/;
 export function retouchAsola(asola: WorldData) {
   retouchRailway(asola);
   retouchServices(asola);
   retouchCemetery(asola);
   asola.features.push(FORECOURT_PAVING);
+  // Yards round the Italmark that the aerial photograph shows in full shade.
+  for (const f of asola.features)
+    if (SHADED.test(f.id)) f.tags.color = "#8d8d8a";
   // The mapped parking aisles cross the surveyed bays: run between the rows.
   for (const [id, middle, keep] of [
     [
@@ -817,6 +835,7 @@ function santaMargherita(at: At) {
 export function addAsolaWorks(works: Parameters<typeof addAsolaServices>[0]) {
   addAsolaSites(works);
   addAsolaServices(works);
+  asolaItalmark(works);
   addAsolaCemetery(works.data, works.at, works.nav);
 }
 

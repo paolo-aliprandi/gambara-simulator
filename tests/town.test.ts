@@ -46,6 +46,12 @@ import { roadsideFixtures } from "../src/roadside";
 import { addRuralSites } from "../src/scenery";
 import { CAFFE, LEDGES, retouch } from "../src/services";
 import { addSchools } from "../src/schools";
+import { LANES, SHOWN } from "../src/ghedi-airbase-ground";
+import { inBase } from "../src/ghedi-airbase-plan";
+import { Checkpoints, garrison } from "../src/ghedi-airbase-guard";
+import { addGhediSites } from "../src/ghedi-sites";
+import { AIRMEN } from "../src/ghedi-lidl";
+import { FALLEN, FOUNTAIN } from "../src/ghedi-square";
 import { addGottolengoSchool, SCHOOL_BAYS } from "../src/gottolengo-school";
 import { addGottolengoServices } from "../src/gottolengo-services";
 import { addGottolengoSquare } from "../src/gottolengo-square";
@@ -1660,6 +1666,8 @@ test("ditches run on one side of the road and join up", () => {
   let along = 0;
   for (const [p, [a, b]] of all) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // The verges inside the air base have none.
+    if (inBase(a) || inBase(b)) continue;
     // Water goes on in a pipe under roads and entrances.
     const culvert = nav.roadClearance(p) <= 0.5 || nav.paved(p);
     if (!culvert && !nav.wet(p))
@@ -2396,4 +2404,134 @@ test("the flyovers of Ghedi are passed both over and under", () => {
     assert.ok(!nav.isFree(rail, 0.9, true, over[0]), id);
     assert.ok(!nav.isFree(spot(9, 0), 0.9, true, under[0]), id);
   }
+});
+
+const ghediBuilt = () => {
+  const data = gambara();
+  loadTerrain(data.terrain);
+  const nav = new Navigation(data),
+    mesh = new MeshBuilder(),
+    layers = new Proxy({} as Layers, { get: () => mesh });
+  const labels: string[] = [];
+  addGhediSites({
+    data,
+    at: () => layers,
+    nav,
+    paving: { asphalt: mesh, marks: mesh },
+    signs: { add: (text: string) => void labels.push(text) },
+    fuel: new FuelPumps(),
+    fronts: planShops(data, nav),
+  } as unknown as Parameters<typeof addGhediSites>[0]);
+  return { data, nav, labels };
+};
+
+test("the bars of the air base stop a car until its papers are checked", () => {
+  const { nav } = ghediBuilt();
+  const said: string[] = [];
+  const posts = new Checkpoints(new Scene(), nav, (_, text) => {
+    said.push(text);
+  });
+  const lane = LANES[0],
+    bar = posts.bars[0];
+  const spot = (out: number): Point => [
+    lane.at[0] + Math.sin(lane.heading) * out,
+    lane.at[1] + Math.cos(lane.heading) * out,
+  ];
+  const wait = (seconds: number, out: number, speed = 0, wanted = false) => {
+    for (let t = 0; t < seconds; t += 0.05)
+      posts.update(
+        0.05,
+        { position: spot(out), speed, grounded: true, wanted },
+        [],
+      );
+  };
+  const open = () => nav.isFree(spot(0), 0.9, true);
+  wait(1, 30);
+  assert.ok(!open(), "shut when nobody is there");
+  wait(5, 6, 8);
+  assert.ok(!open(), "shut to who does not stop");
+  wait(5, 6, 0, true);
+  assert.ok(!open(), "shut to who is wanted");
+  wait(4, 6);
+  assert.ok(open(), "open once checked");
+  for (let out = 8; out > -8; out -= 0.5)
+    assert.ok(nav.isFree(spot(out), 0.9, true), `lane clear at ${out}`);
+  wait(3, 0);
+  assert.ok(open(), "never comes down on who is under it");
+  wait(4, -20);
+  assert.ok(!open(), "shut again behind the car");
+  wait(3, -6);
+  assert.ok(open(), "who leaves is not asked anything");
+  assert.equal(bar.lowered, 0);
+  wait(0.1, 3000);
+  assert.ok(!open(), "shut again after travelling far away");
+  assert.equal(said.length, 2);
+  for (const { at, heading } of LANES)
+    for (const out of [-9, -5, 5, 9])
+      assert.ok(
+        nav.isFree(
+          [at[0] + Math.sin(heading) * out, at[1] + Math.cos(heading) * out],
+          0.9,
+          true,
+        ),
+        `${at} clear at ${out}`,
+      );
+});
+
+test("the air base is guarded and its display aircraft are solid", () => {
+  const { nav } = ghediBuilt();
+  const groups = garrison(nav);
+  const sentries = groups.flatMap((g) => g.fixed ?? []);
+  assert.ok(sentries.length >= 8, `${sentries.length} sentries`);
+  for (const g of groups.filter((g) => g.size))
+    assert.ok(g.spots.length >= g.size, `room for airmen at ${g.centre}`);
+  for (const { p } of SHOWN) assert.ok(!nav.isFree(p, 0.3), `${p}`);
+});
+
+test("Piazza Roma in Ghedi has its memorial and fountain, the Famila its car park", () => {
+  const { data, nav, labels } = ghediBuilt();
+  assert.ok(!nav.isFree(FALLEN, 0.3));
+  for (const side of [2, -3.2])
+    assert.ok(
+      !nav.isFree([FOUNTAIN[0], FOUNTAIN[1] + side], 0.3),
+      "rim of the fountain",
+    );
+  for (const name of [
+    "Monumento ai Caduti di Ghedi",
+    "Fontana di Piazza Roma, Ghedi",
+  ]) {
+    const place = data.places.find((p) => p.name === name);
+    assert.ok(place && nav.isFree(place.point, 0.4), name);
+  }
+  for (const [x, z] of GHEDI_STALLS)
+    assert.ok(
+      Math.hypot(x - FALLEN[0], z - FALLEN[1]) > 9,
+      "stall at memorial",
+    );
+  assert.ok(labels.includes("NKD"));
+  // Lane between two rows, and the way along the front of the arcade.
+  for (const p of [
+    [-870, -15661],
+    [-860, -15613],
+    [-899, -15612],
+  ] as Point[])
+    assert.ok(nav.isFree(p, 1, true), `car park clear at ${p}`);
+});
+
+test("in Ghedi the Lidl can be reached and the airmen have their memorial", () => {
+  const { data, nav, labels } = ghediBuilt();
+  assert.ok(labels.filter((l) => l === "LIDL").length >= 3);
+  assert.ok(!nav.isFree(AIRMEN, 0.3));
+  for (const name of ["Lidl", "Monumento all'Aeronautica, Ghedi"]) {
+    const place = data.places.find((p) => p.name === name);
+    assert.ok(place && nav.isFree(place.point, 0.4), name);
+  }
+  // Wing the survey lacks, then the lanes of the car park.
+  assert.ok(!nav.isFree([-1390, -17140], 0.3));
+  for (const p of [
+    [-1372.5, -17112],
+    [-1364, -17160],
+    [-1384.5, -17132],
+  ] as Point[])
+    assert.ok(nav.isFree(p, 1, true), `car park clear at ${p}`);
 });

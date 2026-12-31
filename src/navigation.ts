@@ -1,3 +1,4 @@
+import { inBase } from "./ghedi-airbase-plan";
 import {
   inBoundary,
   polygonTest,
@@ -366,7 +367,9 @@ export class Navigation {
   }
   street(p: Point): string {
     let best = 45,
-      name = `Campagna di ${this.data.homes?.find((h) => inBoundary(p, h.boundary))?.name ?? "Gambara"}`;
+      name = inBase(p)
+        ? "Aeroporto militare di Ghedi"
+        : `Campagna di ${this.data.homes?.find((h) => inBoundary(p, h.boundary))?.name ?? "Gambara"}`;
     for (const f of this.data.features) {
       if (f.kind !== "road" || !f.tags.name) continue;
       for (const line of f.lines ?? []) {

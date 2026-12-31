@@ -51,7 +51,11 @@ export const TOWN_CODE: Record<Exclude<TownId, "gambara">, TownCode> = {
     retouch: fiesse.retouchFiesse,
     handmade: fiesse.HANDMADE,
   },
-  asola: { places: asola.PLACES, retouch: asola.retouchAsola },
+  asola: {
+    places: asola.PLACES,
+    retouch: asola.retouchAsola,
+    handmade: asola.HANDMADE,
+  },
   gottolengo: {
     places: gottolengo.PLACES,
     retouch: gottolengo.retouchGottolengo,

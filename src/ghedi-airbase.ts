@@ -1,9 +1,11 @@
 import type { Style } from "./buildings";
-import { nearestOnLine, pointInPolygon, type Point } from "./geo";
+import { nearestOnLine, pointInPolygon, signedArea, type Point } from "./geo";
+import { addAirbaseGround } from "./ghedi-airbase-ground";
 import {
   APRONS,
   BUNKERS,
   HARDSTANDS,
+  inBase,
   LINKS,
   TAXIWAYS,
 } from "./ghedi-airbase-plan";
@@ -215,6 +217,9 @@ export const AIRBASE_STYLES: Record<string, Style> = Object.fromEntries([
   ...SUNSHADES.map((id) => [id, plain("#d3d6d1", LIGHT)]),
   ...HARDENED.map((id) => [`gh-${id}`, plain("#9a998c", "#8b8d79")]),
   ...MOUNDS.map((id) => [`gh-${id}`, plain(TURF, TURF)]),
+  ...["gh-v1622", "gh-v2447"].map((id) => [id, plain("#d3d6cd", "#a9b0a0")]),
+  ["gh-v711", plain("#d3d6cd", "#8fa08a")],
+  ["gh-v4137", plain("#dadbd4", "#cfd2cc")],
 ]);
 
 /** Is p on a runway, a taxiway or an apron, or within `room` of one? */
@@ -278,8 +283,19 @@ export function retouchGhediAirbase(town: WorldData) {
     );
     return lines?.length ? [{ ...f, lines }] : [];
   });
-  for (const f of town.features)
+  for (const f of town.features) {
     if (SUNSHADES.includes(f.id)) f.tags.height = "8";
+    if (f.kind === "wall" && f.tags.barrier === "fence") {
+      if (f.lines?.every((l) => inBase(l[0]))) f.tags.barrier = "military";
+    } else if (f.kind === "building" && !AIRBASE_STYLES[f.id]) {
+      const ring = f.polygons![0][0];
+      if (!inBase(ring[0])) continue;
+      f.tags.building =
+        Math.abs(signedArea(ring)) > 700 && buildingHeight(f) < 11
+          ? "industrial"
+          : "barracks";
+    }
+  }
   town.features.push(
     ...surfaces(),
     ...EXTRA.map((f) => ({ ...f, tags: { ...f.tags } })),
@@ -509,6 +525,7 @@ export function addGhediAirbase(works: Works) {
     front: -1,
   });
   tower(works);
+  addAirbaseGround(works);
   for (const f of works.data.features)
     if (f.id.startsWith("gh-ab-bunker") || MOUNDS.includes(f.id.slice(3)))
       banks(works, f.polygons![0][0], buildingHeight(f));

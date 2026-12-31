@@ -2,10 +2,12 @@ import type { Style } from "./buildings";
 import { AIRBASE_STYLES, retouchGhediAirbase } from "./ghedi-airbase";
 import { CAPIROLA_STYLES } from "./ghedi-capirola";
 import { retouchGhediCemetery } from "./ghedi-cemetery";
+import { LIDL, LIDL_ANNEX, retouchLidl } from "./ghedi-lidl";
 import { RETAIL_PARK } from "./ghedi-mcdonalds";
 import { DECKS, RAMPS } from "./earthworks";
 import { nearestOnLine, type Point } from "./geo";
 import { addGhediTracks } from "./railway";
+import { FAMILA_ARCADE, FAMILA_HALL } from "./supermarkets";
 import type { WorldData } from "./types";
 
 /** Names on OpenStreetMap that other towns have too, or that say too little. */
@@ -32,7 +34,10 @@ const DROPPED = new Set([
   "Municipio di Ghedi",
 ]);
 /** Where to stand, for places whose point is far from any road. */
-const POINTS: Record<string, Point> = { "Fienil Nuovo": [-3135, -22100] };
+const POINTS: Record<string, Point> = {
+  "Fienil Nuovo": [-3135, -22100],
+  Lidl: [-1401, -17112],
+};
 /** What OpenStreetMap lacks: name, x, z of a point outdoors, type. */
 export const PLACES: [string, number, number, string][] = [
   ["Municipio di Ghedi", -1279.8, -16273.5, "townhall"],
@@ -45,7 +50,14 @@ export const PLACES: [string, number, number, string][] = [
   ["Torre dell'acquedotto di Ghedi", -1357.5, -16958, "monument"],
   ["Istituto Vincenzo Capirola", -1269, -15864, "school"],
   ["Asilo comunale di Ghedi", -1241, -15921, "school"],
+  ["Monumento ai Caduti di Ghedi", -1202.7, -16371.5, "monument"],
+  ["Monumento all'Aeronautica, Ghedi", -1481.6, -16196.6, "monument"],
+  ["Fontana di Piazza Roma, Ghedi", -1211, -16277.5, "monument"],
   ["Aeroporto di Ghedi", -1812, -20012, "monument"],
+  ["Base di Ghedi: ingresso", -856, -20296, "monument"],
+  ["Base di Ghedi: hangar", -1450, -20318, "monument"],
+  ["Base di Ghedi: caserme", -1150, -19600, "monument"],
+  ["Base di Ghedi: deposito munizioni", -1505, -21262, "monument"],
 ];
 /** Buildings dressed by hand in ghedi-sites.ts. */
 const bare = (wall: string, more: Partial<Style> = {}): Style => ({
@@ -61,6 +73,10 @@ const TILES = "#a9705a",
   YELLOW = "#e6c477";
 export const HANDMADE: Record<string, Style> = {
   ...AIRBASE_STYLES,
+  [FAMILA_HALL]: bare("#cc9468", { flat: true, roof: "#8d9791" }),
+  [FAMILA_ARCADE]: bare("#cc9468", { flat: true, roof: "#a9a497" }),
+  [LIDL]: bare("#ecedea", { flat: true, roof: "#dcdbd3" }),
+  [LIDL_ANNEX]: bare("#ecedea", { flat: true, roof: "#9b9d9a" }),
   "gh-v8042": bare(BRICK, { brick: true, flat: true, roof: TILES }),
   "gh-v2864": bare(BRICK, { brick: true, roof: TILES }),
   "gh-v4257": bare(BRICK, { brick: true, roof: TILES }),
@@ -143,6 +159,7 @@ export function retouchGhedi(town: WorldData) {
   addGhediTracks(town);
   retouchGhediCemetery(town);
   retouchGhediAirbase(town);
+  retouchLidl(town);
   town.features = town.features.filter(
     (f) => f.id !== CHURCHYARD_FENCE && !ON_FLYOVERS.has(f.id),
   );

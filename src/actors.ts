@@ -17,6 +17,8 @@ export type Look = {
   skin: string;
   hair: string;
   hat?: string;
+  /** Carries a rifle across the chest. */
+  armed?: boolean;
 };
 const pick = <T>(items: readonly T[]) =>
   items[Math.floor(Math.random() * items.length)];
@@ -50,6 +52,23 @@ export const swatLook = (): Look => ({
   trousers: "#1d2226",
   hat: undefined,
 });
+/** Airmen on guard, in camouflage. */
+export const sentryLook = (): Look => ({
+  ...randomLook(),
+  shirt: pick(["#5f6b45", "#66704c", "#586340"]),
+  trousers: "#535e3e",
+  hat: "#4a5438",
+  armed: true,
+});
+/** Airmen off guard: blue-grey, or the overalls of the ground crew. */
+export const airmanLook = (): Look => ({
+  ...randomLook(),
+  ...pick([
+    { shirt: "#5f6b45", trousers: "#535e3e", hat: "#4a5438" },
+    { shirt: "#5b6f86", trousers: "#2f3d50", hat: "#2c3a4d" },
+    { shirt: "#4d5a4a", trousers: "#4d5a4a", hat: undefined },
+  ]),
+});
 /** Guests of Ostello Corvione. */
 export const hostelLook = (): Look => ({
   ...randomLook(),
@@ -80,6 +99,11 @@ export function createPerson(look: Look) {
     if (look.hat) b.box(0.28, 0.03, 0.18, 0, 1.75, 0.2, look.hat);
     for (const x of [-0.07, 0.07])
       b.box(0.04, 0.05, 0.02, x, 1.64, 0.135, "#2b2b2b");
+    if (look.armed) {
+      b.box(0.54, 0.4, 0.34, 0, 1, 0, "#4a5438", 0.03);
+      b.box(0.62, 0.09, 0.08, 0.04, 1.14, 0.24, "#17191a");
+      b.box(0.08, 0.2, 0.07, -0.06, 0.98, 0.24, "#17191a");
+    }
   });
   const limb = (x: number, y: number, draw: (b: MeshBuilder) => void) => {
     const pivot = part(draw);

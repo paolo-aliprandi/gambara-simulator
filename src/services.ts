@@ -14,7 +14,8 @@ import { roundAt } from "./roundabouts";
 import { remodel } from "./remodel";
 import { facing, outward, pharmacyCross, type At } from "./street";
 import { addBridges } from "./bridges";
-import { addParks, inFountain } from "./parks";
+import { playGhediFountain } from "./ghedi-square";
+import { addParks, inFountain, spray } from "./parks";
 import { addTown } from "./town";
 import type { FuelPumps } from "./fuel";
 
@@ -1000,9 +1001,11 @@ export function addServices(
   }
   addGardens(at, nav);
   const playFountain = addParks(at, nav, paving, scene);
+  const playGhedi = playGhediFountain(scene, spray);
   const playGeese = addGeese(at, nav, scene);
   return (seconds: number, viewer: Point) => {
     playFountain(seconds, viewer);
+    playGhedi(seconds, viewer);
     playGeese(seconds, viewer);
   };
 }

@@ -583,6 +583,7 @@ export function addBuilding(
       landmark?.brick ??
       (!industrial &&
         !church &&
+        kind !== "barracks" &&
         random(1) <
           (kind === "farm"
             ? 0.5
@@ -594,15 +595,19 @@ export function addBuilding(
     const palette = old ? OLD : NEW;
     const wall =
       landmark?.wall ??
-      (industrial
-        ? ["#c9c7bd", "#bfc3c1", "#d3cdbc"][seed % 3]
-        : church
-          ? "#eee1c0"
-          : brick
-            ? BRICKS[seed % BRICKS.length]
-            : palette[seed % palette.length]);
+      (kind === "barracks"
+        ? ["#e5dcc2", "#d8d3c3", "#dfd3b4"][seed % 3]
+        : industrial
+          ? ["#c9c7bd", "#bfc3c1", "#d3cdbc"][seed % 3]
+          : church
+            ? "#eee1c0"
+            : brick
+              ? BRICKS[seed % BRICKS.length]
+              : palette[seed % palette.length]);
     const tiled =
-      !(industrial && size > 220) && !(kind === "farm" && size > 700);
+      kind !== "barracks" &&
+      !(industrial && size > 220) &&
+      !(kind === "farm" && size > 700);
     const roof =
       landmark?.roof ??
       `#${roofColor(f.tags.roof, tiled, seed).getHexString()}`;
@@ -717,6 +722,10 @@ export function addBuilding(
         factory(w, height, beside, isFront, landmark?.trim);
         return;
       }
+      if (kind === "barracks") {
+        barracks(w, height, beside, isFront);
+        return;
+      }
       facade(w, {
         height,
         from,
@@ -741,6 +750,7 @@ export function addBuilding(
       !industrial &&
       !landmark?.flat &&
       kind !== "annex" &&
+      kind !== "barracks" &&
       size > 45
     ) {
       const count = size > 160 ? 2 : 1;
@@ -918,6 +928,31 @@ function balustrade(w: Wall, t: number, y: number) {
   rail(w.at(t - 1.28, 0.97, y), w.at(t + 1.28, 0.97, y), 2.6);
   rail(w.at(t - 1.28, 0, y), w.at(t - 1.28, 0.97, y), 1);
   rail(w.at(t + 1.28, 0, y), w.at(t + 1.28, 0.97, y), 1);
+}
+/** Even rows of windows, as the army builds them. */
+function barracks(
+  w: Wall,
+  height: number,
+  beside: (t: number) => number,
+  front: boolean,
+) {
+  const storeys = Math.max(1, Math.floor(height / 3.1));
+  const count = Math.max(1, Math.floor(w.length / 3.1));
+  const band = (y: number) =>
+    w.panel("detail", [0, w.length, y, y + 0.14], 0.03, "#b9ae95");
+  for (let s = 1; s < storeys; s++) band(s * 3.1);
+  if (w.length < 2) return;
+  for (let j = 0; j < count; j++) {
+    const t = ((j + 0.5) * w.length) / count,
+      covered = beside(t);
+    for (let s = 0; s < storeys; s++) {
+      const sill = s * 3.1 + 1;
+      if (covered > sill || sill + 1.4 > height) continue;
+      if (front && s === 0 && j === count >> 1)
+        w.opening("door", t, 0, 1.5, Math.min(2.4, height - 0.2), 4);
+      else w.opening("roller", t, sill, 1.35, 1.35, 4);
+    }
+  }
 }
 function factory(
   w: Wall,

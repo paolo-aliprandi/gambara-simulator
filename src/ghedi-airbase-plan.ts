@@ -1,4 +1,4 @@
-import type { Point } from "./geo";
+import { pointInRing, type Point } from "./geo";
 
 // From OpenStreetMap (ODbL): x and z in whole metres, one after the other.
 const lines = (flat: number[][]): Point[][] =>
@@ -260,3 +260,27 @@ export const BUNKERS = lines([
     -21409, -715, -21394, -726, -21376,
   ],
 ]);
+
+/** Fence of the whole base, roughly. */
+export const BASE: Point[] = [
+  [-3231, -20760],
+  [-2940, -21290],
+  [-2400, -21440],
+  [-1800, -21430],
+  [-1745, -21294],
+  [-1334, -21165],
+  [-602, -20759],
+  [-717, -20250],
+  [-580, -20013],
+  [-111, -19558],
+  [-397, -19234],
+  [-454, -18779],
+  [-877, -18520],
+  [-1197, -18540],
+  [-1700, -19007],
+  [-2157, -19493],
+  [-2546, -19931],
+  [-2957, -20337],
+];
+export const inBase = (p: Point) =>
+  p[0] > -3300 && p[0] < 0 && p[1] < -18500 && pointInRing(p, BASE);

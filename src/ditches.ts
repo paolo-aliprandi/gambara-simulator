@@ -1,4 +1,5 @@
 import type { Point } from "./geo";
+import { inBase } from "./ghedi-airbase-plan";
 import type { WorldData } from "./types";
 
 /** Width of the water in a ditch between a field and the road. */
@@ -22,6 +23,15 @@ export type Ditches = {
   gaps?: { surface: string; ring: Point[] }[];
 };
 
+/** The stretches of a line that stay out of the air base. */
+function outsideBase(line: Point[]) {
+  const runs: Point[][] = [[]];
+  for (const p of line)
+    if (inBase(p)) runs.push([]);
+    else runs[runs.length - 1].push(p);
+  return runs.filter((run) => run.length > 1);
+}
+
 /** Puts these in place of the ditches of the survey. */
 export function addDitches(data: WorldData, ditches: Ditches) {
   data.features = data.features.filter((f) => f.kind !== "waterway");
@@ -37,7 +47,8 @@ export function addDitches(data: WorldData, ditches: Ditches) {
       id: "roadside-ditches",
       kind: "waterway",
       tags: { waterway: "roadside" },
-      lines: ditches.roadside,
+      // The verges of the air base are mown, without any.
+      lines: ditches.roadside.flatMap(outsideBase),
     },
     ...(ditches.gaps ?? []).map(({ surface, ring }, i) => ({
       id: `road-gap-${i}`,

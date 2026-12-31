@@ -32,7 +32,7 @@ function rounds(paving: Paving, p: Point, rings: [number, string][]) {
 
 /** Where drop i of a fountain is, from its middle: [out, up, angle]. */
 type Drop = (seconds: number, i: number) => [number, number, number];
-function spray(scene: THREE.Scene, p: Point, count: number, drop: Drop) {
+export function spray(scene: THREE.Scene, p: Point, count: number, drop: Drop) {
   const drops = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.07, 0.14, 0.07),
     new THREE.MeshBasicMaterial({

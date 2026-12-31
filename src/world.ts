@@ -961,7 +961,8 @@ export function createWorld(
     if (kind === "hedge") return f.lines?.forEach(addHedge);
     for (const line of f.lines ?? []) {
       const layers = layersAt(line[0], elevation);
-      const planted = seed % 3 === 0;
+      const guarded = kind === "military";
+      const planted = seed % 3 === 0 && !guarded;
       for (let i = 1; i < line.length; i++) {
         const [a, b] = [line[i - 1], line[i]];
         const w = new Wall(a, b, layers);
@@ -971,7 +972,7 @@ export function createWorld(
           y,
           pz,
         ];
-        const wire = kind === "wire";
+        const wire = kind === "wire" || guarded;
         const low = wire ? 0 : LOW_WALL,
           brick = seed % 4 === 0 && !nearCemetery(a);
         if (low)
@@ -987,10 +988,12 @@ export function createWorld(
         w.rail(
           up(a, low),
           up(b, low),
-          wire ? 1.3 : 0.8,
+          guarded ? 2.1 : wire ? 1.3 : 0.8,
           w.length,
           wire ? "#8f9a8c" : ["#4c534f", "#3f5b48", "#6f7572"][seed % 3],
         );
+        if (guarded)
+          w.rail(up(a, 2.15), up(b, 2.15), 0.35, w.length, "#6d7470");
         if (!planted) continue;
         // Hedges grow on the garden side, away from the road.
         const mid = w.point(w.length / 2, 1);

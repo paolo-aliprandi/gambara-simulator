@@ -4,6 +4,7 @@ import { addGhediAirbase } from "./ghedi-airbase";
 import { addCapirola } from "./ghedi-capirola";
 import { addGhediCemetery } from "./ghedi-cemetery";
 import { addGhediMcdonalds } from "./ghedi-mcdonalds";
+import { addGhediSquare } from "./ghedi-square";
 import { arched, bays } from "./gottolengo-square";
 import { door, front, saddle } from "./isorella-sites";
 import { gable } from "./landmarks";
@@ -11,6 +12,8 @@ import { Prop } from "./monuments";
 import { cross, pinnacle } from "./remedello-sites";
 import { balusters, dress, middle, onWall, pane, Site } from "./site";
 import { facing, outward } from "./street";
+import { airmen, ghediLidl } from "./ghedi-lidl";
+import { iperFamila } from "./supermarkets";
 import { elevation } from "./terrain";
 import type { Works } from "./town-code";
 
@@ -686,6 +689,10 @@ export function addGhediSites(works: Works) {
   waterTower(works);
   silos(works);
   sail(works);
+  addGhediSquare(works);
+  iperFamila(works);
+  ghediLidl(works);
+  airmen(works);
   addCapirola(works);
   addGhediMcdonalds(works);
   addGhediCemetery(works);

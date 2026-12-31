@@ -21,6 +21,10 @@ export type Front = {
 const RETAIL_BUILDINGS: Record<string, string> = {
   "IN's Mercato di Gottolengo": "go-ins-store",
   "Coop di Gottolengo": "go-v3096",
+  Italmark: "as-v6953",
+  "Iper Famila": "gh-v2049",
+  "L'angolo del Salato": "gh-v2049",
+  Lidl: "gh-v9060",
 };
 
 /** Finds the stretch of façade where each shop most likely has its door. */
@@ -35,13 +39,12 @@ export function planShops(data: WorldData, nav: Navigation): Front[] {
     const { point } = place;
     const retailBuilding = RETAIL_BUILDINGS[place.name];
     const half =
-      place.name === "Italmark" ||
       place.name === "Coop di Gottolengo" ||
       place.name === "IN's Mercato di Gottolengo"
         ? 3.8
         : place.name === "Dion"
           ? 3.2
-          : place.type === "greengrocer"
+          : place.type === "greengrocer" || place.name === "Italmark"
             ? 2.1
             : kind.garage
               ? 1.6
@@ -221,14 +224,8 @@ export function addShops(
     const post = place.type === "post";
     const coop = place.name === "Coop di Gottolengo";
     const ins = place.name === "IN's Mercato di Gottolengo";
-    const retail =
-      place.name === "Italmark" || place.name === "Dion" || coop || ins;
-    const frame =
-      place.name === "Italmark"
-        ? "#b83228"
-        : coop || ins
-          ? "#bd292b"
-          : "#343a3b";
+    const retail = place.name === "Dion" || coop || ins;
+    const frame = coop || ins ? "#bd292b" : "#343a3b";
     if (post) {
       w.slab(
         [t - half - 0.15, t + half + 0.15, 0, tall + 0.65],
