@@ -17,6 +17,9 @@ const LIFTOFF = 74,
 const TURN = 0.17;
 /** Metres kept from the end of the runway. */
 const MARGIN = 60;
+/** Metres within which a jet is as loud as it gets, and where it fades out. */
+const LOUD = 750,
+  HEARD = 5000;
 /** Metres of descent for each metre flown to the threshold. */
 const GLIDE = 0.06;
 
@@ -78,6 +81,20 @@ export class Sortie {
       { p: aside(this.at(this.length / 2), 1900), height: h },
       { p: aside(back, 1500), height: 300 },
     ];
+  }
+  /** How loud it is, from 0 to 1, for an ear at that height. */
+  loudness(ear: Point, height: number): number {
+    const f = this.plane.flight;
+    const d = Math.hypot(gap(f.position, ear), f.y - height);
+    if (d > HEARD) return 0;
+    const thrust = this.plane.burning
+      ? 1
+      : this.phase === "air"
+        ? 0.8
+        : this.phase === "final"
+          ? 0.5
+          : 0.15 * f.rotor;
+    return thrust * Math.min(1, LOUD / d) ** 1.3 * (1 - (d / HEARD) ** 2);
   }
   update(dt: number, player: Point, grounded: boolean) {
     const f = this.plane.flight;
@@ -186,8 +203,10 @@ export class Sortie {
 /** The jets of the base that patrol the sky by themselves. */
 export class AirPatrol {
   private sorties: Sortie[] = [];
+  /** Roar that reaches the player, from 0 to 1. */
+  roar = 0;
   constructor(private scene: THREE.Scene) {}
-  update(dt: number, player: Point, grounded: boolean) {
+  update(dt: number, player: Point, grounded: boolean, height: number) {
     const near = gap(player, RUNWAYS[1].ends[1]) < AWAKE;
     if (near && !this.sorties.length) {
       this.sorties = [
@@ -198,6 +217,11 @@ export class AirPatrol {
     }
     for (const { plane } of this.sorties)
       if (!near) plane.group.visible = false;
-    if (near) for (const s of this.sorties) s.update(dt, player, grounded);
+    this.roar = 0;
+    if (!near) return;
+    for (const s of this.sorties) {
+      s.update(dt, player, grounded);
+      this.roar = Math.max(this.roar, s.loudness(player, height));
+    }
   }
 }

@@ -21,6 +21,8 @@ export class Sound {
   private bladesGain!: GainNode;
   private jetGain!: GainNode;
   private jetTone!: BiquadFilterNode;
+  private roarGain!: GainNode;
+  private roarTone!: BiquadFilterNode;
   private rain = 0;
   private muted = false;
   private horn: {
@@ -78,6 +80,14 @@ export class Sound {
     this.jetGain.gain.value = 0;
     blast.connect(this.jetTone).connect(this.jetGain).connect(this.master);
     blast.start();
+    const roar = this.ctx.createBufferSource();
+    roar.buffer = this.noise(3);
+    roar.loop = true;
+    this.roarTone = this.ctx.createBiquadFilter();
+    this.roarGain = this.ctx.createGain();
+    this.roarGain.gain.value = 0;
+    roar.connect(this.roarTone).connect(this.roarGain).connect(this.master);
+    roar.start();
     const blades = this.ctx.createOscillator();
     blades.type = "sawtooth";
     blades.frequency.value = 12;
@@ -122,6 +132,13 @@ export class Sound {
         this.ctx.currentTime,
         0.15,
       );
+  }
+  /** Roar of somebody else's jets, from 0 to 1; only the rumble carries far. */
+  setRoar(volume: number) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.roarTone.frequency.setTargetAtTime(160 + 1500 * volume, now, 0.25);
+    this.roarGain.gain.setTargetAtTime(volume * 1.8, now, 0.25);
   }
   setMuted(muted: boolean) {
     this.muted = muted;

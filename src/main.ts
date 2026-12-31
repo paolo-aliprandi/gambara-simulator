@@ -1216,6 +1216,8 @@ async function boot() {
     sound.setHorn(null);
     sound.setBlades(0);
     sound.setTrain(0);
+    sound.setRoar(0);
+    sound.setJet(null);
     sound.setRain(0);
   }
   function resume() {
@@ -2525,7 +2527,8 @@ async function boot() {
         aim: mark(),
       };
       traffic.update(dt, threat, camYaw);
-      patrol.update(dt, position, !flying);
+      patrol.update(dt, position, !flying, camera.position.y);
+      sound.setRoar(patrol.roar);
       checkpoints.update(
         dt,
         {
