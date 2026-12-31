@@ -40,12 +40,19 @@ type Guest = {
   stays: boolean;
   fixed: boolean;
   fall: Fall | null;
+  /** With a rifle: before the next shots, and how many are left. */
+  armed: boolean;
+  trigger: number;
+  rounds: number;
   /** On patrol: where on the route it is heading, which way, and how far aside. */
   beat: { next: number; way: 1 | -1; aside: number } | null;
 };
 const SHOW = 170,
   HIDE = 210;
 const gap = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** How far sentries fire from. */
+const ALERT = 45;
+const ORDERS = ["Fermo o sparo!", "A terra!", "Mani in alto!"];
 const pick = <T>(items: readonly T[]) =>
   items[Math.floor(Math.random() * items.length)];
 
@@ -88,11 +95,44 @@ export class Crowd {
   ) {}
   /** Told about everybody the player knocks over. */
   onKnock: () => void = () => {};
+  /** Told where a sentry falls, who leaves the rifle there. */
+  onDisarm: (p: Point) => void = () => {};
+  /** What sentries do with the player in range, while the alarm lasts. */
+  alarm:
+    ((gun: { trigger: number; rounds: number }, from: Point) => void) | null =
+    null;
+  private player: Point = [0, 0];
   private knock(guest: Guest, velocity: Point) {
     guest.fall = { age: 0, velocity };
     guest.target = null;
     say(guest.person.group, pick(["Ahia!", "Ohi ohi!", "Aiuto!"]));
+    if (guest.armed) this.onDisarm([...guest.position]);
     this.onKnock();
+  }
+  /** True when a bullet of the player's gets somebody at that point. */
+  shoot(at: THREE.Vector3, way: THREE.Vector3): boolean {
+    const guest = this.guests.find(
+      (g) =>
+        !g.fall &&
+        gap(g.position, [at.x, at.z]) < 0.4 &&
+        at.y - g.person.group.position.y < 1.35,
+    );
+    if (guest) this.knock(guest, [way.x * 4, way.z * 4]);
+    return !!guest;
+  }
+  /** Sentries on their feet. */
+  get sentries(): Point[] {
+    return this.guests.filter((g) => g.armed && !g.fall).map((g) => g.position);
+  }
+  /** Something said by the sentry closest to p. */
+  challenge(p: Point, text: string) {
+    const [guest] = this.guests
+      .filter((g) => g.armed && !g.fall)
+      .sort((a, b) => gap(a.position, p) - gap(b.position, p));
+    if (guest) say(guest.person.group, text, 3500);
+  }
+  private get guests(): Guest[] {
+    return [...this.present.values()].flat();
   }
   /** An explosion at p. */
   blast(p: Point) {
@@ -128,6 +168,9 @@ export class Crowd {
       stays,
       fixed,
       fall: null,
+      armed: !!look.armed,
+      trigger: 0.5 + Math.random(),
+      rounds: 0,
       beat: null,
     } as Guest;
   }
@@ -201,6 +244,7 @@ export class Crowd {
     driven: Vehicle | null = null,
   ) {
     this.quiet -= dt;
+    this.player = player;
     for (const g of this.gatherings) {
       const away = gap(g.centre, player);
       let guests = this.present.get(g);
@@ -208,12 +252,15 @@ export class Crowd {
       else if (!guests && away < SHOW && g.open())
         this.present.set(g, (guests = this.gather(g)));
       if (!this.present.has(g) || !guests) continue;
-      for (const guest of guests) this.live(guest, g, dt, vehicles, driven);
+      for (const guest of [...guests])
+        this.live(guest, g, dt, vehicles, driven);
       if (!grounded || this.quiet > 0 || away > 60) continue;
       const near = guests.filter((x) => gap(x.position, player) < 3.5);
       if (!near.length) continue;
       this.quiet = 2.8;
-      say(pick(near).person.group, pick(g.lines()), 2800);
+      const who = pick(near);
+      const lines = this.alarm && who.armed ? ORDERS : g.lines();
+      say(who.person.group, pick(lines), 2800);
     }
   }
   private live(
@@ -228,8 +275,14 @@ export class Crowd {
         tumble(guest.person, guest.fall, guest.position, dt, (p) =>
           this.nav.isFree(p, 0.3),
         )
-      )
+      ) {
         guest.fall = null;
+        const guests = this.present.get(g);
+        if (guest.armed && guests) {
+          this.scene.remove(guest.person.group);
+          guests.splice(guests.indexOf(guest), 1);
+        }
+      }
       return;
     }
     const speed = driven?.motion.speed ?? 0;
@@ -241,6 +294,18 @@ export class Crowd {
     ) {
       const [hx, hz] = direction(driven.motion.heading);
       return this.knock(guest, [hx * speed * 0.8, hz * speed * 0.8]);
+    }
+    if (this.alarm && guest.armed && gap(guest.position, this.player) < ALERT) {
+      const [px, pz] = this.player;
+      const at = guest.position;
+      const { group } = guest.person;
+      guest.heading +=
+        angleDelta(guest.heading, Math.atan2(px - at[0], pz - at[1])) *
+        (1 - Math.exp(-9 * dt));
+      group.rotation.y = guest.heading;
+      guest.person.animate(dt, 0);
+      guest.person.aim();
+      return this.alarm(guest, at);
     }
     const before = guest.position;
     let [x, z] = before;

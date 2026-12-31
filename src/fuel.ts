@@ -18,6 +18,7 @@ const TANKS: Partial<Record<VehicleKind, ReturnType<typeof tankFor>>> = {
   ape: tankFor(11, 4),
   trattore: tankFor(80, 32),
   autobus: tankFor(200, 34),
+  jeep: tankFor(75, 13),
 };
 export const tankOf = (kind: VehicleKind) => TANKS[kind] ?? null;
 /** The helicopter burns by the second, even when it hovers. */

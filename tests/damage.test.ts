@@ -537,3 +537,14 @@ test("vehicles in the river sink, the one being driven only once left", () => {
   wait();
   assert.ok(!traffic.vehicles.includes(mine));
 });
+
+test("the military take over at the fence, and carabinieri outside it", () => {
+  const police = new Police(traffic, graph, nav, () => {});
+  const army = new Police(traffic, graph, nav, () => {}, true);
+  police.crime(8);
+  const { stars } = police;
+  army.inherit(police);
+  assert.deepEqual([police.stars, army.stars, army.blue], [0, stars, true]);
+  police.inherit(army);
+  assert.deepEqual([police.stars, army.stars, police.blue], [stars, 0, false]);
+});

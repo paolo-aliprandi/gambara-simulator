@@ -4,6 +4,7 @@ import {
   officerLook,
   randomLook,
   say,
+  sentryLook,
   swatLook,
   tumble,
   type Fall,
@@ -24,7 +25,7 @@ import type { Edge, RoadGraph } from "./roads";
 import { approaches, light, type Approach } from "./signals";
 import { deckAt } from "./earthworks";
 import { bed, elevation } from "./terrain";
-import { PATROL, SWAT, Vehicle } from "./vehicles";
+import { ARMY, PATROL, SWAT, Vehicle } from "./vehicles";
 
 /** Shouted at whoever nearly runs them over. */
 const NEARLY_HIT = [
@@ -276,7 +277,11 @@ export class Traffic {
       edge,
       Math.max(0, Math.min(edge.length, t)),
       1,
-      vehicle.livery === SWAT ? swatLook() : officerLook(),
+      vehicle.livery === SWAT
+        ? swatLook()
+        : vehicle.livery === ARMY
+          ? sentryLook()
+          : officerLook(),
     );
     // He stays by the road rather than walking off.
     walker.pace = 0.1;
@@ -611,6 +616,17 @@ export class Traffic {
       );
     }
     vehicle.push = [impulse[0] * 0.55, impulse[1] * 0.55];
+  }
+  /** True when a bullet of the player's gets somebody at that point. */
+  shoot(at: THREE.Vector3, way: THREE.Vector3): boolean {
+    const w = this.walkers.find(
+      (w) =>
+        !w.fall &&
+        gap(w.position, [at.x, at.z]) < 0.4 &&
+        at.y - w.person.group.position.y < 1.35,
+    );
+    if (w) this.knock(w, [way.x * 4, way.z * 4]);
+    return !!w;
   }
   private knock(w: Walker, velocity: Point) {
     w.fall = { age: 0, velocity };

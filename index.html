@@ -210,6 +210,9 @@
               <span id="clock"></span>
             </span>
           </div>
+          <div class="row">
+            <span class="chip"><span id="ammo" aria-label="Arma"></span></span>
+          </div>
           <div class="quick">
             <button data-press="KeyT">
               <svg class="icon" aria-hidden="true"><use href="#i-box" /></svg>
@@ -229,6 +232,7 @@
         <div id="dash" role="img" hidden></div>
         <div id="hurt" aria-hidden="true"></div>
         <div id="dangers" aria-hidden="true"></div>
+        <div id="reticle" aria-hidden="true" hidden></div>
         <div class="guide">
           <div id="hint" class="hint"></div>
           <p id="objective" class="objective chip"></p>
@@ -254,6 +258,7 @@
           <button data-in="car" data-hold="KeyH">Clacson</button>
           <button data-in="car" data-hold="Space">Freno</button>
           <button data-in="gun" data-press="Space">Spara</button>
+          <button class="trigger" data-in="foot" data-hold="KeyX">Spara</button>
           <button data-in="foot" data-press="Space">Salta</button>
           <button data-in="foot bike" data-press="KeyB">Bici</button>
           <button data-in="train" data-press="KeyV">Vista</button>
@@ -338,7 +343,11 @@
             </div>
             <div>
               <dt><kbd>F</kbd></dt>
-              <dd>sali, entra</dd>
+              <dd>sali, entra, prendi un'arma</dd>
+            </div>
+            <div>
+              <dt><kbd>Clic</kbd><kbd>X</kbd></dt>
+              <dd>spara, con un'arma dei militari</dd>
             </div>
           </dl>
           <h3>In auto</h3>

@@ -22,7 +22,8 @@ export type VehicleKind =
   | "ape"
   | "trattore"
   | "cannone"
-  | "autobus";
+  | "autobus"
+  | "jeep";
 export const FULL_SIZE: Record<VehicleKind, VehicleSpec> = {
   utilitaria: {
     name: "Utilitaria",
@@ -86,6 +87,15 @@ export const FULL_SIZE: Record<VehicleKind, VehicleSpec> = {
     maxSpeed: 24,
     acceleration: 3.5,
     offRoad: false,
+  },
+  jeep: {
+    name: "Jeep",
+    length: 4,
+    width: 1.8,
+    wheelbase: 2.4,
+    maxSpeed: 34,
+    acceleration: 8,
+    offRoad: true,
   },
 };
 export const SPECS = Object.fromEntries(

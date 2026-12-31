@@ -33,6 +33,8 @@ const lampMaterial = new THREE.MeshBasicMaterial({
 export const PATROL = "carabinieri";
 /** Livery of the armoured van of the special forces. */
 export const SWAT = "gis";
+/** Livery of the jeeps of the air base. */
+export const ARMY = "militari";
 const bodies = new Map<string, THREE.BufferGeometry>();
 
 function lights(b: MeshBuilder, w: number, l: number, y: number) {
@@ -47,7 +49,13 @@ function buildBody(
 ): [MeshBuilder, MeshBuilder] {
   const patrol = livery === PATROL;
   const swat = livery === SWAT;
-  const color = patrol ? "#1c2c4c" : swat ? "#23292e" : livery;
+  const color = patrol
+    ? "#1c2c4c"
+    : swat
+      ? "#23292e"
+      : livery === ARMY
+        ? "#59643f"
+        : livery;
   const b = new MeshBuilder(),
     lamp = new MeshBuilder();
   const { width: w, length: l } = FULL_SIZE[kind];
@@ -185,6 +193,34 @@ function buildBody(
     lamp.box(1.3, 0.14, 0.03, 0, 2.65, l / 2 + 0.02, "#ffb52e");
     lights(lamp, w, l, 0.68);
     plate(0.46);
+  } else if (kind === "jeep") {
+    const CANVAS = "#454d33";
+    b.box(w - 0.3, 0.55, l - 0.1, 0, 0.5, 0, color, 0.02);
+    b.box(w - 0.42, 0.24, 1.35, 0, 1.05, 1.2, color, 0.05);
+    // Square mudguards over the wheels, and the bumpers.
+    for (const z of [-1.2, 1.2]) b.box(w, 0.1, 1.05, 0, 0.86, z, color);
+    for (const x of [-1, 1]) b.box(0.06, 0.1, 1.5, x * 0.86, 0.46, 0, DARK);
+    b.box(w, 0.2, 0.14, 0, 0.44, l / 2 + 0.02, DARK);
+    b.box(w, 0.16, 0.12, 0, 0.46, -l / 2, DARK);
+    for (let k = -3; k <= 3; k++)
+      b.box(0.07, 0.36, 0.03, k * 0.13, 0.78, l / 2 - 0.02, DARK);
+    // Windscreen, canvas top and what holds it up.
+    b.box(w - 0.36, 0.55, 0.07, 0, 1.28, 0.5, GLASS);
+    b.box(w - 0.3, 0.07, 0.1, 0, 1.82, 0.5, color);
+    for (const x of [-1, 1])
+      for (const z of [0.5, -0.45, -1.75])
+        b.box(0.07, 0.8, 0.07, x * 0.73, 1.05, z, color);
+    b.box(w - 0.24, 0.1, 2.4, 0, 1.87, -0.65, CANVAS, 0.04);
+    b.box(w - 0.32, 0.8, 0.06, 0, 1.08, -1.8, CANVAS);
+    for (const x of [-1, 1])
+      b.box(0.05, 0.8, 1.25, x * 0.74, 1.08, -1.13, CANVAS);
+    // White star on the bonnet and the doors, spare wheel at the back.
+    for (const x of [-1, 1])
+      b.box(0.02, 0.24, 0.24, x * 0.755, 0.68, 0, "#e4e4d8");
+    b.box(0.3, 0.02, 0.3, 0, 1.29, 1.2, "#e4e4d8");
+    b.box(0.66, 0.66, 0.2, 0, 0.72, -l / 2 - 0.12, "#262827", 0.1);
+    lights(lamp, w - 0.25, l, 0.86);
+    plate(0.48);
   } else if (kind === "cannone") {
     gun(new Prop({ plain: b } as Layers, [0, 0], 0), color);
   } else {
@@ -284,7 +320,8 @@ function wheelLayout(kind: VehicleKind) {
   if (kind === "cannone") return pair(0, 0.62, 0.2);
   if (kind === "trattore")
     return [...pair(1.3, 0.46, 0.3, 0.68), ...pair(-0.9, 0.8, 0.46, 0.82)];
-  const r = { furgone: 0.38, autobus: 0.48 }[kind as string] ?? 0.32;
+  const r =
+    { furgone: 0.38, autobus: 0.48, jeep: 0.42 }[kind as string] ?? 0.32;
   return [...pair(wheelbase / 2, r, 0.22), ...pair(-wheelbase / 2, r, 0.22)];
 }
 const wheelGeometry = (() => {
@@ -439,7 +476,7 @@ export class Vehicle {
     heading: number,
   ) {
     this.spec = SPECS[kind];
-    this.crewed = livery === PATROL || livery === SWAT;
+    this.crewed = [PATROL, SWAT, ARMY].includes(livery);
     this.motion = {
       position: [...position],
       heading,
@@ -484,7 +521,9 @@ export class Vehicle {
       ? "Auto dei carabinieri"
       : this.livery === SWAT
         ? "Blindato dei GIS"
-        : this.spec.name;
+        : this.livery === ARMY
+          ? "Jeep militare"
+          : this.spec.name;
   }
   get wrecked() {
     return this.damage >= 1;

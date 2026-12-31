@@ -25,6 +25,10 @@ import { fileOf, TOWN_LIST } from "./town-list";
 import { burnt, burntFlying, quote, tankOf } from "./fuel";
 import type { Craft, Stick } from "./craft";
 import { HANGAR } from "./ghedi-airbase";
+import { LANES } from "./ghedi-airbase-ground";
+import { inBase } from "./ghedi-airbase-plan";
+import { Armoury, weaponMesh, WEAPONS, type Weapon } from "./arms";
+import { Suspicion } from "./suspicion";
 import { fly, Helicopter } from "./helicopter";
 import { flyJet, HARD, MODELS, Plane, ROTATE, STALL } from "./plane";
 import { Dashboard } from "./hud";
@@ -33,7 +37,7 @@ import { createMarkets, SQUARE } from "./market";
 import { inBoundary, nearestOnLine, type Point } from "./geo";
 import { MapPainter, type View } from "./map";
 import { Navigation } from "./navigation";
-import { Gunfire } from "./gunfire";
+import { clearShot, Gunfire } from "./gunfire";
 import { Missiles } from "./mortars";
 import { Police } from "./police";
 import { pathLength, RoadGraph } from "./roads";
@@ -296,6 +300,8 @@ async function boot() {
   /** Stars of the carabinieri at the last frame. */
   let wanted = 0;
   let special = false;
+  /** The air base was after the player in the last frame. */
+  let raised = false;
   let goal: Goal | null = null;
   let route: Point[] = [];
 
@@ -363,12 +369,30 @@ async function boot() {
   const police = new Police(traffic, graph, nav, (high, volume) =>
     sound.siren(high, volume),
   );
-  police.onHit = (velocity) => {
+  /** In charge inside the fence of the air base, where no carabiniere goes. */
+  const army = new Police(
+    traffic,
+    graph,
+    nav,
+    (high, volume) => sound.siren(high, volume),
+    true,
+  );
+  const forces = [police, army];
+  const chasing = () => (army.stars ? army : police);
+  /** Reported to whoever is in charge where the player is. */
+  function crime(weight: number) {
+    if (inBase(position)) army.crime(weight * 2);
+    else police.crime(weight);
+  }
+  const suspicion = new Suspicion();
+  const armoury = new Armoury(scene, nav);
+  crowd.onDisarm = (p) => armoury.drop(p);
+  army.onHit = police.onHit = (velocity) => {
     if (car || flying || stunned || swimming) return;
     sound.thud();
     knockDown(velocity, "Investito! Sei stordito");
   };
-  police.onRam = (p, speed) => {
+  army.onRam = police.onRam = (p, speed) => {
     if (!car) return;
     sound.thud();
     wound(p, speed / 190);
@@ -414,18 +438,18 @@ async function boot() {
       wound([at.x, at.z], 0.022);
     } else if (!stunned) {
       unhurt = 0;
-      health -= 0.17;
+      health -= 0.1;
       if (health > 0.01) return;
       if (car) leaveCar(car);
       knockDown([way.x * 5, way.z * 5], "Ti hanno steso!");
     }
   });
-  police.onShot = (from, way) => {
+  army.onShot = police.onShot = (from, way) => {
     gunfire.shoot(from, way);
     effects.smoke(from, 1, 0.14, ["#ffe08a"]);
     sound.shot(0.5 * loudness([from.x, from.z], 140));
   };
-  police.onRocket = (from, way) => missiles.rocket(from, way);
+  army.onRocket = police.onRocket = (from, way) => missiles.rocket(from, way);
   // Each imported boundary also includes the towns imported before it.
   police.airspace = (p) =>
     data.homes?.find((h) => inBoundary(p, h.boundary))?.name === "Asola";
@@ -550,7 +574,9 @@ async function boot() {
       sound.boom(Math.max(0.08, 0.5 - gap([at.x, at.z], position) / 900));
       if (missiles.count === 1)
         notify(
-          guided ? "Missile dalla caserma! Vira!" : "Bazooka dei GIS! Scarta!",
+          guided
+            ? "Missile dalla caserma! Vira!"
+            : `Bazooka dei ${army.stars ? "militari" : "GIS"}! Scarta!`,
         );
     },
     (at, hit) => {
@@ -562,7 +588,7 @@ async function boot() {
       notify(`${craft.name} ${craft.failed ? "abbattuto" : "colpito"}!`);
     },
   );
-  traffic.onKnock = crowd.onKnock = () => police.crime(2);
+  traffic.onKnock = crowd.onKnock = () => crime(2);
   const shots = new Shots(
     scene,
     nav,
@@ -578,9 +604,9 @@ async function boot() {
         damage.burn(p);
         traffic.blast(p, car);
         crowd.blast(p);
-        police.blast(p);
+        for (const force of forces) force.blast(p);
       }
-      police.crime(broken ? 1.2 : 0.5);
+      crime(broken ? 1.2 : 0.5);
     },
   );
   traffic.onExplode = (vehicle) => {
@@ -601,7 +627,7 @@ async function boot() {
     damage.burn(p);
     traffic.blast(p, car, 0.4);
     crowd.blast(p);
-    police.blast(p);
+    for (const force of forces) force.blast(p);
   };
   function splash(p: Point, size = 1) {
     const at = new THREE.Vector3(p[0], bed(p) - WATERLINE + 0.2, p[1]);
@@ -676,6 +702,172 @@ async function boot() {
     const aim = THREE.MathUtils.clamp(0.34 - camPitch, 0.03, 0.6);
     shots.fire(car.muzzle(), car.motion.heading, aim);
     sound.boom();
+  }
+
+  // Weapons stolen from the military
+  /** The mouse button: held down, and pressed since the last frame. */
+  let holding = false,
+    pulled = false;
+  let pause = 0;
+  /** Since the last shot: whoever shoots faces where they aim. */
+  let steady = 9;
+  const guns: Record<Weapon, THREE.Object3D> = {
+    fucile: weaponMesh("fucile"),
+    bazooka: weaponMesh("bazooka"),
+  };
+  guns.fucile.position.set(-0.04, 1.32, 0.55);
+  guns.bazooka.position.set(-0.33, 1.52, 0.1);
+  avatar.body.add(guns.fucile, guns.bazooka);
+  const wielded = () =>
+    !car && !flying && !aboard && !cycling && !swimming && !stunned
+      ? armoury.held
+      : null;
+  function lootNear() {
+    if (car || flying || aboard || stunned || swimming) return null;
+    const loot = armoury.near(position);
+    const others = Math.min(
+      reachable()?.distance(position) ?? REACH,
+      craftGap(position),
+    );
+    return loot && gap(loot.p, position) < others ? loot : null;
+  }
+  const nameOf = (weapon: Weapon) =>
+    weapon === "fucile" ? "il fucile" : "il bazooka";
+  /** Whoever stands closest to where the player looks, and in sight. */
+  function target(from: THREE.Vector3): THREE.Vector3 | null {
+    const found: { at: THREE.Vector3; off: number }[] = [];
+    const add = ([x, z]: Point, y: number) => {
+      const away = Math.hypot(x - from.x, z - from.z);
+      if (away > 75 || away < 0.5) return;
+      const off = Math.abs(
+        angleDelta(camYaw, Math.atan2(x - from.x, z - from.z)),
+      );
+      if (off < 0.05 + 0.6 / away)
+        found.push({ at: new THREE.Vector3(x, y, z), off });
+    };
+    for (const p of crowd.sentries) add(p, elevation(p) + 0.85);
+    for (const force of forces) {
+      for (const t of force.squad.troopers)
+        if (!t.fall) add(t.position, t.person.group.position.y + 0.85);
+      for (const { vehicle: v } of force.units)
+        add(v.position, v.group.position.y + 0.7);
+    }
+    return (
+      found
+        .sort((a, b) => a.off - b.off)
+        .find(({ at }) => clearShot(nav, from, at))?.at ?? null
+    );
+  }
+  /** Where the middle of the screen points at. */
+  function sighted(): THREE.Vector3 {
+    const way = camera.getWorldDirection(new THREE.Vector3());
+    const at = camera.position.clone().addScaledVector(way, camDistance + 1);
+    for (let k = 0; k < 80; k++) {
+      const p: Point = [at.x, at.z];
+      if (at.y < elevation(p, at.y) + nav.heightAt(p)) break;
+      at.add(way);
+    }
+    return at;
+  }
+  const volley = new Gunfire(
+    scene,
+    nav,
+    (at, _, hit) =>
+      effects.smoke(at, hit ? 2 : 1, 0.16, hit ? ["#ffd76b"] : ["#cbbd9d"]),
+    130,
+  );
+  /** Whatever a bullet of the player's gets. */
+  function pierced(at: THREE.Vector3, way: THREE.Vector3): boolean {
+    for (const force of forces) {
+      const trooper = force.squad.shoot(at, way);
+      if (!trooper) continue;
+      armoury.drop(trooper.position);
+      crime(1);
+      return true;
+    }
+    if (crowd.shoot(at, way) || traffic.shoot(at, way)) return true;
+    const p: Point = [at.x, at.z];
+    const v = traffic.vehicles.find(
+      (v) =>
+        v !== car &&
+        Math.abs(at.y - v.group.position.y - 0.6) < 0.7 &&
+        v.distance(p) < 0.05,
+    );
+    if (!v) return false;
+    traffic.strike(v, p, [0, 0], 0.045);
+    crime(0.3);
+    return true;
+  }
+  const reticle = element("reticle");
+  function updateWeapon(dt: number) {
+    pause -= dt;
+    steady += dt;
+    armoury.update(dt, position);
+    volley.update(dt, pierced);
+    const held = wielded();
+    for (const [name, mesh] of Object.entries(guns))
+      mesh.visible = held?.weapon === name;
+    document.body.classList.toggle("weapon", !!held);
+    reticle.hidden = !held;
+    const trigger = holding || pulled || !!down("KeyX");
+    pulled = false;
+    if (!held) return;
+    avatar.aim();
+    const [dx, dz] = direction(camYaw);
+    const muzzle = new THREE.Vector3(
+      position[0] + dx * 0.75,
+      avatar.group.position.y + 0.9,
+      position[1] + dz * 0.75,
+    );
+    const aimed = target(muzzle);
+    const spot = aimed?.clone().project(camera);
+    reticle.classList.toggle("on", !!aimed);
+    reticle.style.translate = spot
+      ? `${(spot.x * innerWidth) / 2}px ${(-spot.y * innerHeight) / 2}px`
+      : "0px 0px";
+    if (steady < 0.6) heading = avatar.group.rotation.y = camYaw;
+    if (!trigger || pause > 0) return;
+    const { weapon } = held;
+    pause = WEAPONS[weapon].pause;
+    steady = 0;
+    lookIdle = 0;
+    const way = (aimed ?? sighted()).sub(muzzle);
+    const flat = Math.hypot(way.x, way.z);
+    const yaw = Math.atan2(way.x, way.z);
+    if (weapon === "bazooka") {
+      // High enough for the shell to come down where it is wanted.
+      const climb =
+        Math.atan2(way.y, flat) +
+        0.5 * Math.asin(Math.min(1, (13 * flat) / 42 ** 2));
+      shots.fire([muzzle.x, muzzle.y + 0.15, muzzle.z], yaw, climb);
+      sound.boom(0.6);
+    } else {
+      way.normalize();
+      way.x += (Math.random() - 0.5) * 0.015;
+      way.z += (Math.random() - 0.5) * 0.015;
+      volley.shoot(muzzle, way.normalize());
+      effects.smoke(muzzle, 1, 0.12, ["#ffe08a"]);
+      sound.shot(0.4);
+    }
+    // One shot is enough inside the base; in town it takes a few.
+    if (inBase(position)) army.crime(army.stars ? 0.1 : 3);
+    else crime(0.25);
+    if (--held.rounds > 0) return;
+    armoury.held = null;
+    notify("Munizioni finite");
+  }
+  /** Soldiers wonder about whoever stays in their base for long. */
+  function updateSuspicion(dt: number) {
+    const inside = inBase(position) && !flying && !aboard;
+    const news = suspicion.update(army.stars ? 0 : dt, {
+      inside,
+      seen: inside && crowd.people.some((p) => gap(p, position) < 40),
+      armed: !!wielded(),
+    });
+    if (news === "warning") {
+      crowd.challenge(position, "Ehi, lei! Cosa ci fa qui?");
+      notify("I militari si insospettiscono: esci dalla base");
+    } else if (news === "alarm") army.crime(3);
   }
 
   const beacon = new THREE.Group();
@@ -1085,6 +1277,15 @@ async function boot() {
     }
     const office = officeNear();
     if (office) return enterOffice(office);
+    const loot = lootNear();
+    if (loot) {
+      armoury.take(loot);
+      if (cycling) toggleBike();
+      notify(
+        `Hai preso ${nameOf(loot.weapon)}${coarse ? "" : " · Clic o X per sparare"}`,
+      );
+      return updateHud();
+    }
     const near = !car && !flying && craftNear();
     if (flying) alight();
     else if (near) board(near);
@@ -1120,8 +1321,8 @@ async function boot() {
       const vehicle = reachable();
       if (!vehicle) return notify("Nessun veicolo vicino");
       if (cycling) toggleBike();
-      if (vehicle.crewed) police.crime(4);
-      police.lose(vehicle);
+      if (vehicle.crewed) crime(4);
+      for (const force of forces) force.lose(vehicle);
       traffic.claim(vehicle);
       vehicle.push = [0, 0];
       vehicle.motion.travel = vehicle.motion.heading;
@@ -1160,7 +1361,7 @@ async function boot() {
     pace = height = lift = 0;
     footing = Infinity;
     traffic.reset();
-    police.recall();
+    for (const force of forces) force.recall();
     updateHud();
   }
 
@@ -1282,6 +1483,7 @@ async function boot() {
     "KeyQ",
     "KeyE",
     "KeyH",
+    "KeyX",
     "ArrowUp",
     "ArrowDown",
     "ArrowLeft",
@@ -1310,7 +1512,10 @@ async function boot() {
     if (!event.repeat) actions[event.code]?.();
   });
   window.addEventListener("keyup", (event) => keys.delete(event.code));
-  window.addEventListener("blur", () => keys.clear());
+  window.addEventListener("blur", () => {
+    keys.clear();
+    holding = false;
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && started) openMenu();
   });
@@ -1331,9 +1536,13 @@ async function boot() {
   canvas.addEventListener("pointerdown", (event) => {
     if (paused) return;
     canvas.focus({ preventScroll: true });
+    if (document.pointerLockElement === canvas) {
+      fire();
+      holding = pulled = true;
+      return;
+    }
     canvas.setPointerCapture(event.pointerId);
     dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    if (document.pointerLockElement === canvas) fire();
     if (event.pointerType === "mouse") void lockPointer();
   });
   canvas.addEventListener("pointermove", (event) => {
@@ -1348,6 +1557,7 @@ async function boot() {
   });
   for (const type of ["pointerup", "pointercancel"] as const)
     canvas.addEventListener(type, (event) => {
+      holding = false;
       if (dragging?.id === event.pointerId) dragging = null;
     });
   for (const button of document.querySelectorAll<HTMLButtonElement>(
@@ -1538,11 +1748,13 @@ async function boot() {
   /** Whatever is after the player, as far as it is worth knowing about. */
   function dangers(): Danger[] {
     const found: Danger[] = [];
-    if (police.stars)
-      for (const { vehicle } of police.units)
-        found.push({ point: vehicle.position, kind: "patrol" });
-    for (const { position: point } of police.squad.troopers)
-      found.push({ point, kind: "patrol" });
+    for (const force of forces) {
+      if (force.stars)
+        for (const { vehicle } of force.units)
+          found.push({ point: vehicle.position, kind: "patrol" });
+      for (const { position: point } of force.squad.troopers)
+        found.push({ point, kind: "patrol" });
+    }
     if (police.chopper.active)
       found.push({
         point: police.chopper.heli.flight.position,
@@ -1722,6 +1934,7 @@ async function boot() {
     if (aboard) return "Scendi";
     if (!car && !flying && trainNear()) return "Sali";
     if (officeNear()) return "Entra";
+    if (lootNear()) return "Prendi";
     if (flying)
       return height > 0.2 || Math.abs(craft.flight.speed) > 3 ? "" : "Scendi";
     if (car) return inWater() ? "Esci" : "Scendi";
@@ -1804,6 +2017,8 @@ async function boot() {
     }
     if (trainNear()) return [main("Sali: Treno")];
     if (officeNear()) return [main("Entra: Poste Italiane")];
+    const loot = lootNear();
+    if (loot) return [main(`Prendi ${nameOf(loot.weapon)}`)];
     const ready = craftNear();
     if (ready) return [main(`Sali: ${ready.name}`)];
     const near = reachable();
@@ -1885,7 +2100,15 @@ async function boot() {
     const left = Math.max(0, Math.ceil(delivery?.timeLeft ?? 0));
     const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     setText("money", `€ ${money}`);
-    setText("wanted", "★".repeat(police.stars));
+    setText("wanted", "★".repeat(chasing().stars));
+    element("wanted").classList.toggle("army", !!army.stars);
+    const { held } = armoury;
+    setText(
+      "ammo",
+      held
+        ? `${held.weapon === "fucile" ? "Fucile" : "Bazooka"} ${held.rounds}`
+        : "",
+    );
     element("wanted").classList.toggle("blue", police.blue);
     const energy = Math.round((stunned ? 0 : health) * 100);
     if (healthBar.value !== energy) healthBar.value = energy;
@@ -2090,10 +2313,10 @@ async function boot() {
         damage.burn(p);
         traffic.blast(p, null);
         crowd.blast(p);
-        police.blast(p);
+        for (const force of forces) force.blast(p);
         sound.boom(Math.max(0.1, 1 - gap(p, position) / 160));
       }
-      police.crime(2);
+      crime(2);
       notify("Pompa di benzina esplosa! Allontanati!");
       return;
     }
@@ -2110,7 +2333,7 @@ async function boot() {
     let blow = (impact - 3) / 38;
     if (other) {
       traffic.strike(other, front, [dx * impact, dz * impact], impact / 24);
-      police.crime(0.4 + impact / 12);
+      crime(0.4 + impact / 12);
       m.speed = was * 0.3;
     } else if (impact > 7) {
       const at = new THREE.Vector3(
@@ -2121,8 +2344,7 @@ async function boot() {
       const travel = new THREE.Vector3(dx, 0, dz);
       const house = nav.heightAt([front[0] + dx * 0.5, front[1] + dz * 0.5]);
       const opened = !house && nav.breach(front, 1.25, vehicle.ground);
-      if (damage.strike(at, house ? 0.95 : 1.6, travel) || opened)
-        police.crime(1);
+      if (damage.strike(at, house ? 0.95 : 1.6, travel) || opened) crime(1);
       if (opened) {
         m.speed = was * 0.6;
         blow *= 0.6;
@@ -2134,13 +2356,25 @@ async function boot() {
   }
   /** Taken to the station, with a fine to pay. */
   function arrest() {
-    const fine = Math.min(money, police.blue ? 200 : 20 * police.stars);
+    const military = !!army.stars;
+    const fine = Math.min(money, police.blue ? 200 : 20 * chasing().stars);
     money -= fine;
-    police.forgive();
+    for (const force of forces) force.forgive();
+    armoury.held = null;
+    suspicion.level = 0;
     setGoal(null);
-    teleport(nav.safeDestination(STATION) ?? position);
+    // The military only throw people out, by the one gate on the outer fence.
+    const { at, heading: out } = LANES[3];
+    const gate: Point = [
+      at[0] + Math.sin(out) * 25,
+      at[1] + Math.cos(out) * 25,
+    ];
+    teleport(nav.safeDestination(military ? gate : STATION) ?? position);
     resetCannons();
-    notify(fine ? `Arrestato! Multa di € ${fine}` : "Arrestato!");
+    const text = military
+      ? "Fermato dai militari e messo alla porta!"
+      : "Arrestato!";
+    notify(fine ? `${text} Multa di € ${fine}` : text);
   }
   function followTrain(dt: number) {
     const turned = angleDelta(heading, railway.heading ?? heading);
@@ -2399,6 +2633,11 @@ async function boot() {
       position[1],
     );
     const [dx, dz] = direction(camYaw);
+    if (wielded()) {
+      // Over the shoulder, to see what is being aimed at.
+      const p: Point = [pivot.x - dz * 0.5, pivot.z + dx * 0.5];
+      if (!nav.heightAt(p)) pivot.set(p[0], pivot.y + 0.2, p[1]);
+    }
     const flat = Math.cos(camPitch);
     const rise = Math.sin(camPitch);
     // Pull in when a building, or the ground, is in the way.
@@ -2535,12 +2774,22 @@ async function boot() {
           position,
           speed: car?.motion.speed ?? pace,
           grounded: !flying && !aboard,
-          wanted: police.stars > 0,
+          wanted: chasing().stars > 0,
         },
         traffic.vehicles
           .filter((v) => v !== car && Math.abs(v.motion.speed) > 0.5)
           .map((v) => v.position),
       );
+      crowd.alarm = army.stars
+        ? (gun, [x, z]) =>
+            army.fire(
+              gun,
+              new THREE.Vector3(x, elevation([x, z]) + 0.9, z),
+              dt,
+              threat,
+              false,
+            )
+        : null;
       crowd.update(
         dt,
         position,
@@ -2548,20 +2797,33 @@ async function boot() {
         traffic.vehicles,
         car,
       );
-      const stars = police.stars,
+      const stars = wanted,
         blue = special,
         hunted = police.chopper.active;
       unhurt += dt;
       if (unhurt > 5) health = Math.min(1, health + dt * 0.12);
-      if (police.update(dt, threat)) arrest();
-      else if (stars && !police.stars) notify("Ti hanno perso di vista");
+      updateWeapon(dt);
+      updateSuspicion(dt);
+      // Whoever is on the other side of the fence takes over.
+      const inside = inBase(position);
+      if (inside && police.stars) army.inherit(police);
+      else if (!inside && army.stars) police.inherit(army);
+      const caught = forces.map((f) => f.update(dt, threat)).some(Boolean);
+      if (caught) arrest();
+      else if (army.stars && !raised)
+        notify("Allarme alla base: arrivano i militari!");
+      else if (raised && police.stars)
+        notify("Fuori dalla base: ora ti cercano i carabinieri");
+      else if ((stars || raised) && !chasing().stars)
+        notify("Ti hanno perso di vista");
       else if (police.blue && !blue) notify("Stella blu: arrivano i GIS!");
       else if (police.chopper.active && !hunted)
         notify("Arriva l'elicottero dei carabinieri!");
       else if (stars && !wanted) notify("Arrivano i carabinieri!");
-      else if (blue && !police.blue) notify("I GIS si ritirano");
+      else if (blue && !police.blue && !army.stars) notify("I GIS si ritirano");
       else if (police.stars > 1 && wanted === 1) notify("Ora sparano!");
       wanted = police.stars;
+      raised = army.stars > 0;
       special = police.blue;
       gunfire.update(dt, struck);
       const { chopper } = police;
@@ -2690,18 +2952,25 @@ async function boot() {
       delivered,
       crashes,
       holes: damage.holes,
-      wanted: police.stars,
+      wanted: chasing().stars,
+      army: army.stars,
+      suspicion: suspicion.level,
+      weapon: armoury.held,
       blue: police.blue,
       health,
       craft: flying ? craft.name : null,
       planes: planes.map((p) => [...p.flight.position]),
       fuel: flying ? craft.fuel : (car?.fuel ?? null),
       bullets: { fired: gunfire.fired, hits: gunfire.hits },
-      troopers: police.squad.troopers.map((t) => [...t.position]),
+      troopers: forces
+        .flatMap((f) => f.squad.troopers)
+        .map((t) => [...t.position]),
       chopper: police.chopper.active
         ? [...police.chopper.heli.flight.position, police.chopper.heli.flight.y]
         : null,
-      patrols: police.units.map((u) => [...u.vehicle.position]),
+      patrols: forces
+        .flatMap((f) => f.units)
+        .map((u) => [...u.vehicle.position]),
       damage: car?.damage ?? 0,
       missiles: { fired: missiles.fired, hits: missiles.hits },
       helicopterDamage: heli.damage,
@@ -2747,6 +3016,11 @@ async function boot() {
       __gambaraDev: {
         traffic,
         police,
+        army,
+        armoury,
+        suspicion,
+        crowd,
+        volley,
         heli,
         planes,
         railway,

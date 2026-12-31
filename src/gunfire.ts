@@ -23,7 +23,7 @@ export function clearShot(
   return true;
 }
 
-/** Tracers on their way to the player. */
+/** Tracers in the air. */
 export class Gunfire {
   fired = 0;
   hits = 0;
@@ -39,6 +39,7 @@ export class Gunfire {
       way: THREE.Vector3,
       hit: boolean,
     ) => void,
+    private speed = BULLET,
   ) {}
   clear() {
     for (const { mesh } of this.flying) this.scene.remove(mesh);
@@ -52,16 +53,19 @@ export class Gunfire {
     this.flying.push({ mesh, way: way.clone(), age: 0 });
     this.fired++;
   }
-  update(dt: number, touches: (at: THREE.Vector3) => boolean) {
-    const steps = Math.max(1, Math.ceil((BULLET * dt) / 0.4));
+  update(
+    dt: number,
+    touches: (at: THREE.Vector3, way: THREE.Vector3) => boolean,
+  ) {
+    const steps = Math.max(1, Math.ceil((this.speed * dt) / 0.4));
     const over: { at: THREE.Vector3; way: THREE.Vector3; hit: boolean }[] = [];
     this.flying = this.flying.filter((b) => {
       b.age += dt;
       const at = b.mesh.position;
       for (let k = 0; k < steps; k++) {
-        at.addScaledVector(b.way, (BULLET * dt) / steps);
+        at.addScaledVector(b.way, (this.speed * dt) / steps);
         const p: Point = [at.x, at.z];
-        const hit = touches(at);
+        const hit = touches(at, b.way);
         if (!hit && at.y > elevation(p, at.y) + this.nav.heightAt(p)) continue;
         if (hit) this.hits++;
         over.push({ at, way: b.way, hit });

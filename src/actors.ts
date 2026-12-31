@@ -101,8 +101,6 @@ export function createPerson(look: Look) {
       b.box(0.04, 0.05, 0.02, x, 1.64, 0.135, "#2b2b2b");
     if (look.armed) {
       b.box(0.54, 0.4, 0.34, 0, 1, 0, "#4a5438", 0.03);
-      b.box(0.62, 0.09, 0.08, 0.04, 1.14, 0.24, "#17191a");
-      b.box(0.08, 0.2, 0.07, -0.06, 0.98, 0.24, "#17191a");
     }
   });
   const limb = (x: number, y: number, draw: (b: MeshBuilder) => void) => {
@@ -122,6 +120,23 @@ export function createPerson(look: Look) {
   const legs = [limb(-0.125, 0.8, leg), limb(0.125, 0.8, leg)];
   const arms = [limb(-0.32, 1.42, arm), limb(0.32, 1.42, arm)];
   body.add(torso);
+  const rifle = look.armed
+    ? part((b) => {
+        b.box(0.62, 0.09, 0.08, 0, 0, 0, "#17191a");
+        b.box(0.08, 0.2, 0.07, -0.1, -0.16, 0, "#17191a");
+      })
+    : null;
+  /** Across the chest, or levelled at somebody. */
+  const carry = (levelled: boolean) => {
+    rifle?.position.set(
+      levelled ? 0 : 0.04,
+      levelled ? 1.3 : 1.14,
+      levelled ? 0.6 : 0.24,
+    );
+    if (rifle) rifle.rotation.y = levelled ? -Math.PI / 2 : 0;
+  };
+  carry(false);
+  if (rifle) body.add(rifle);
   group.add(body);
   group.scale.setScalar(SCALE);
   let phase = 0;
@@ -131,8 +146,10 @@ export function createPerson(look: Look) {
     /** Both hands on something held in front, after animate. */
     aim() {
       for (const a of arms) a.rotation.x = -1.3;
+      carry(true);
     },
     animate(dt: number, speed: number, cycling = false) {
+      carry(false);
       phase += dt * (cycling ? speed * 1.1 : 2.2 + speed * 2.1);
       const swing =
         Math.sin(phase) * Math.min(1, speed / 4 + (speed > 0.1 ? 0.25 : 0));
