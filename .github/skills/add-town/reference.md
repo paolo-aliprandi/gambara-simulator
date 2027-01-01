@@ -30,7 +30,8 @@ order.
 | `grass`, to look | look at the orthophoto. Asphalt there: add the id to `scripts/road-holes.json` and run `npm run ditches`. An island there: review it                                     |
 | `tall`           | compare its shadow on the orthophoto with the neighbours'. A tower: model it. A wrong height: `HEIGHTS`                                                                  |
 | `handmade`       | the id is gone after an import: find the new one                                                                                                                         |
-| `unseen`         | run `town:look` on it, open the image, write in `scripts/town-seen.json` what it shows                                                                                   |
+| `unseen`         | run `town:look` on it, open the image, save the note with `--saw` (step 3 of the skill). "Made up" or "repeats": throw the note away and look again                      |
+| `generic`        | a service on a plain house: step 4 of the skill                                                                                                                          |
 
 ## Pictures from another point
 
@@ -66,6 +67,63 @@ python3 .github/skills/add-town/scripts/compare.py /tmp/sv /tmp/game /tmp/both.p
   the speed test fails when one is left out.
 - Give each place in `PLACES` a point outdoors where one can stand.
 - Give solid things an obstacle, and leave doors, gates and paths open.
+
+### Recipe
+
+Every call you need for a front; do not go looking for others. The names in
+capitals are blanks: `tsc` refuses them until each has what your note says.
+Keep the arguments of the function as they are. The colour of the walls goes in
+`HANDMADE`: `"xx-v1": { wall: "#…", windows: "none" }`. Near enough, to correct
+on the second look: salmon `#dd9a86`, pink `#e3b5a4`, ochre `#d9a441`, yellow
+`#ead08a`, cream `#efe3c8`, grey `#b9b6ae`, brick `#a5563f`, brown `#5a3d2b`,
+dark green `#2f6b47`, white `#f2f0e8`, glass `#3b474e`.
+
+```ts
+import { arched } from "./gottolengo-square";
+import { cashMachine, postMarks } from "./postal"; // bank, post office
+import { dress, pane, Site } from "./site";
+import { pharmacyCross } from "./street";
+import type { Works } from "./town-code";
+
+function chemist({ data, at, nav, signs }: Works) {
+  const site = new Site(data, at, "xx-v1"); // id and wall from town:look
+  const w = site.wall(WALL_WITH_THE_DOOR),
+    L = w.length, // t goes from 0, at the right of who looks, to L
+    door = L * DOOR_FROM_THE_RIGHT; // 0.5 in the middle
+  // The other sides: windows at regular distance, y above the ground.
+  dress(site, nav, {
+    pitch: 3.4,
+    rows: [{ y: 4.6, w: 1, h: 1.6, pane: { frame: "#fff", leaves: SHUTTERS } }],
+    except: [WALL_WITH_THE_DOOR],
+  });
+  // The front, piece by piece: [t, y, width, height].
+  for (const t of WINDOWS_OF_THE_FRONT)
+    pane(w, [t, 4.6, 1, 1.6], { frame: "#fff", leaves: SHUTTERS });
+  w.slab([0, L, 0, 0.8], 0.06, PLINTH); // plinth: [t0, t1, y0, y1], out
+  arched(w, [door, 0, 1.9, 3.1], 0.08, FRAME); // frame of an arched door
+  arched(w, [door, 0, 1.5, 2.9], 0.11, "#3b474e"); // its glass, further out
+  // Text, wall, t, y, width, floor, colour of the board, out, height, ink.
+  signs.add(
+    TEXT_ON_THE_SIGN,
+    w,
+    door,
+    3.3,
+    3,
+    site.floor,
+    SIGN_BOARD,
+    0.1,
+    0.5,
+    SIGN_LETTERS,
+  );
+  pharmacyCross(w, door + 2, 3); // only a pharmacy
+}
+```
+
+Walls and roof get their colour in `HANDMADE`, in `src/<town>.ts`:
+`"xx-v1": { wall: "#dd9a86", roof: "#a5694a", windows: "none" }`. Never paint a
+wall with a `slab`: it hides the windows. No `y` above the height printed by
+`town:look`; a storey is about 3 m. What is further `out` covers the rest. If an
+automatic sign shows too, add the name to `MODELLED` in `src/places.ts`.
 
 The check does not see everything. Look also for:
 

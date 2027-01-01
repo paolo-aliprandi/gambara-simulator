@@ -6,7 +6,7 @@ import { addIsorellaCemetery } from "./isorella-cemetery";
 import { addSpeedCamera } from "./madonnina";
 import { BRONZE, Prop } from "./monuments";
 import { losioIsorella } from "./pharmacies";
-import { bench, dress, onWall, pane, Site } from "./site";
+import { bench, dress, onWall, pane, type Pane, Site } from "./site";
 import { fence, outward, shrub } from "./street";
 import { elevation } from "./terrain";
 import type { Works } from "./town-code";
@@ -437,7 +437,21 @@ function gunBed({ at }: Works) {
   }
 }
 
+/** Flats over the porticoes of Via Tita Secchi, with the post office below. */
+function postOffice({ data, at, nav }: Works) {
+  const shut: Pane = { frame: WHITE, glass: "#24453a", border: 0.16 };
+  const row = (y: number) => ({ y, w: 1.15, h: 1.6, pane: shut });
+  for (const [id, rows] of [
+    ["is-v2840", [3.75]],
+    ["is-v2346", [3.75, 6.7]],
+    ["is-v2258", [3.75]],
+    ["is-v2528", [3.75, 6.7]],
+  ] as [string, number[]][])
+    dress(new Site(data, at, id), nav, { pitch: 3.2, rows: rows.map(row) });
+}
+
 export function addIsorellaExtras(works: Works) {
+  postOffice(works);
   const { at, nav } = works;
   addIsorellaBridges(at, nav);
   italmark(works);

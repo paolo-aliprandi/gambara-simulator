@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { BREAKS, SIDINGS, TRACK } from "../src/earthworks";
 import { inBoundary, nearestOnLine, type Point, project } from "../src/geo";
 import { buildingHeight, type Navigation } from "../src/navigation";
-import { START } from "../src/places";
+import { MODELLED, START } from "../src/places";
 import { RoadGraph } from "../src/roads";
 import { roundabouts } from "../src/roundabouts";
 import { OTHER_STOPS, STOPS } from "../src/stops";
@@ -29,18 +29,38 @@ type Element = {
   tags?: Record<string, string>;
 };
 
-/** By town and main building: its pieces, and what the pictures show. */
+/** What a picture shows, after the code printed on it, which only who opens it
+ * can read; here is its digest. */
+type Note = { saw: string; code?: string };
+/** By town and main building: its pieces, the note of the real one, and that of
+ * what still differs once it was modelled. */
 export type Seen = Record<
   string,
-  Record<string, { parts: string[]; saw: string }>
+  Record<string, Note & { parts: string[]; again?: Note }>
 >;
-/** Written on the pictures of town:look, to prove that they were opened. */
-export const lookCode = (building: string) =>
-  createHash("sha256")
-    .update(`look ${building}`)
-    .digest("hex")
-    .slice(0, 5)
-    .toUpperCase();
+export const digest = (building: string, code: string) =>
+  createHash("sha256").update(`${building} ${code}`).digest("hex").slice(0, 16);
+/** The code a note begins with, if it is the one on the picture. */
+export const codeOf = (main: string, entry?: Note) => {
+  const code = entry?.saw.split(":")[0].trim() ?? "";
+  return entry?.code && digest(main, code) === entry.code ? code : undefined;
+};
+const wordsOf = (saw: string) =>
+  new Set(
+    saw
+      .slice(saw.indexOf(":") + 1)
+      .toLowerCase()
+      .match(/\p{L}{3,}/gu),
+  );
+/** Whether two notes say nearly the same, as made-up ones do. */
+function alike(a: string, b: string) {
+  const [one, two] = [wordsOf(a), wordsOf(b)];
+  const both = [...one].filter((w) => two.has(w)).length;
+  return both / (one.size + two.size - both) > 0.7;
+}
+/** Two pieces of one building may well share their note. */
+export const repeats = (a: Seen[string][string], b: Seen[string][string]) =>
+  !a.parts.some((p) => b.parts.includes(p)) && alike(a.saw, b.saw);
 /** Towns made before there was town:look. */
 export const TRUSTED = [
   "gambara",
@@ -50,31 +70,57 @@ export const TRUSTED = [
   "remedello",
 ];
 
-/** Buildings made by hand by who has not opened their picture, and why. */
+/** Towns made before the second look had to be noted. */
+const ONE_LOOK = ["isorella", "ghedi"];
+
+/** Buildings made by hand, or described, without opening their picture. */
 export function unlooked(id: string, handmade: string[], seen: Seen) {
   if (TRUSTED.includes(id)) return [];
   const looks = Object.entries(seen[id] ?? {});
-  return handmade.flatMap((key): [string, string][] => {
-    const mine = looks.filter(([, { parts }]) => parts.includes(key));
-    if (
-      mine.some(
-        ([main, { saw }]) => saw.includes(lookCode(main)) && saw.length > 40,
+  const wrong: [string, string][] = [];
+  const good = new Set<string>();
+  for (const [i, [main, entry]] of looks.entries()) {
+    if (!entry.saw) continue;
+    const twin = looks.slice(0, i).find(([, o]) => repeats(o, entry));
+    if (!codeOf(main, entry))
+      wrong.push([main, "its note lacks the code on the picture: made up?"]);
+    else if (twin) wrong.push([main, `its note repeats that of ${twin[0]}`]);
+    else if (entry.saw.length > 40) {
+      for (const p of entry.parts) good.add(p);
+      if (
+        !ONE_LOOK.includes(id) &&
+        entry.parts.some((p) => handmade.includes(p)) &&
+        !codeOf(main, entry.again)
       )
-    )
-      return [];
-    return [
-      [
+        wrong.push([
+          main,
+          `modelled, but not looked at since: npm run town:look -- ${id} ${main}, open the picture, note what differs`,
+        ]);
+    }
+  }
+  for (const key of handmade)
+    if (!good.has(key))
+      wrong.push([
         key,
-        mine.length
-          ? '"saw" in scripts/town-seen.json lacks the code at the top of the picture, or a description: open the picture'
-          : `made by hand without looking at it: npm run town:look -- ${id} ${key}`,
-      ],
-    ];
-  });
+        `made by hand without a note of its picture: npm run town:look -- ${id} ${key}`,
+      ]);
+  return wrong;
 }
 
 /** What everybody needs in a town, by type of place. */
 export const SERVICES = ["bank", "pharmacy", "fuel", "post"];
+/** Whether a service has a building made by hand, or is built elsewhere. */
+export const drawn = (
+  { name, point, type }: WorldData["places"][number],
+  buildings: Feature[],
+  handmade: Record<string, unknown>,
+) =>
+  type === "fuel" ||
+  MODELLED.has(name) ||
+  buildings.some(
+    (f) =>
+      handmade[f.id] && nearestOnLine(point, f.polygons![0][0]).distance < 8,
+  );
 const TALL = 16;
 /** Things somebody who lives there would look for. */
 const NOTABLE: Record<string, string[]> = {
@@ -165,6 +211,7 @@ export function checkTown(
   const own = data.features.filter((f) => prefixOf(f.id) === town.prefix);
   const code = id === "gambara" ? undefined : TOWN_CODE[id as "remedello"];
   const handmade = code?.handmade ?? {};
+  const strict = !TRUSTED.includes(id);
 
   const rails = [TRACK, ...SIDINGS];
   for (const f of own) {
@@ -261,12 +308,29 @@ export function checkTown(
   for (const type of SERVICES)
     if (!places.some((p) => p.type === type))
       add(
-        false,
+        strict,
         "service",
         type,
         undefined,
         "none on the map: find it on Street View or a site, or review it saying where you looked",
       );
+  if (strict)
+    for (const p of places)
+      if (
+        SERVICES.includes(p.type) &&
+        !drawn(
+          p,
+          own.filter((f) => f.kind === "building"),
+          handmade,
+        )
+      )
+        add(
+          true,
+          "generic",
+          p.name,
+          p.point,
+          `${p.type} on a plain house: npm run town:look -- ${id} "${p.name}". Once modelled, its id goes in HANDMADE in src/${id}.ts; if it is there, move the point of the place within 8 m of the building`,
+        );
   const graph = new RoadGraph(data.features);
   const listed = new Set<string>((code?.places ?? []).map(([name]) => name));
   for (const { name, point } of places) {
@@ -324,7 +388,7 @@ export function checkTown(
   });
   if (stops.length && ![...STOPS, ...OTHER_STOPS].some(({ p }) => home(p)))
     add(
-      false,
+      strict,
       "service",
       "bus_stop",
       locate(stops[0])!,

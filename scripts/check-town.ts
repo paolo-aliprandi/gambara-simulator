@@ -3,15 +3,14 @@
 // pharmacies, fuel, post, stops and stations, and which are still plain.
 import { readFile } from "node:fs/promises";
 import { addDitches } from "../src/ditches";
-import { inBoundary, nearestOnLine, type Point, project } from "../src/geo";
+import { inBoundary, type Point, project } from "../src/geo";
 import { Navigation } from "../src/navigation";
-import { MODELLED } from "../src/places";
 import { OTHER_STOPS, STOPS } from "../src/stops";
 import { loadTerrain } from "../src/terrain";
 import { fileOf, TOWN_LIST } from "../src/town-list";
 import { TOWN_CODE } from "../src/town-code";
 import { assemble } from "../src/towns";
-import { checkTown, type Finding, SERVICES } from "./town-checks";
+import { checkTown, drawn, type Finding, SERVICES } from "./town-checks";
 
 const [id = "", ...flags] = process.argv.slice(2);
 const ids = TOWN_LIST.map((t) => t.id as string);
@@ -58,19 +57,10 @@ if (flags.includes("--services")) {
   for (const type of SERVICES) {
     const list = own.filter((p) => p.type === type);
     console.log(`${type}: ${list.length || "NONE"}`);
-    for (const { name, point } of list) {
-      const drawn =
-        type === "fuel" ||
-        MODELLED.has(name) ||
-        buildings.some(
-          (f) =>
-            handmade[f.id] &&
-            nearestOnLine(point, f.polygons![0][0]).distance < 8,
-        );
+    for (const place of list)
       console.log(
-        `  ${name}  ${point.map(Math.round).join(",")}  ${drawn ? "" : "no building made by hand beside it"}`,
+        `  ${place.name}  ${place.point.map(Math.round).join(",")}  ${drawn(place, buildings, handmade) ? "" : "no building made by hand beside it"}`,
       );
-    }
   }
   const here = (p: Point) =>
     data.homes?.find((h) => inBoundary(p, h.boundary))?.name === town.name;
@@ -126,8 +116,15 @@ console.log(`Already reviewed: ${used.size}`);
 const stale = Object.keys(accepted).filter(
   (key) => !used.has(key) && (mapped.length || !key.startsWith("missing:")),
 );
-if (stale.length) console.log(`Reviewed but gone: ${stale.join(", ")}`);
-if (!open.length)
+if (stale.length)
+  console.log(
+    `In town-reviewed.json, but they answer no line of this check: remove ${stale.join(", ")}`,
+  );
+if (open.length)
+  console.log(
+    `NOT FINISHED: ${open.length} lines open, "To look at" included. Do not call this town done.`,
+  );
+else
   console.log(
     "This says nothing of how it looks: run town:look on each landmark and service (add-town skill, steps 3 and 4).",
   );

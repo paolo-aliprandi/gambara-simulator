@@ -11,39 +11,48 @@
         "is-v2274",
         "is-v2523"
       ],
-      "saw": "4AF03: cream front with two orders of white pilasters, brown door with a white baroque pediment, big window between two statue niches; beige side; tower with white clock, balustraded belfry, lantern and ochre ribbed dome"
+      "saw": "4AF03: cream front with two orders of white pilasters, brown door with a white baroque pediment, big window between two statue niches; beige side; tower with white clock, balustraded belfry, lantern and ochre ribbed dome",
+      "code": "fc8c3e34965fbabc"
     },
     "is-v3159": {
       "parts": ["is-v3159", "is-v68", "is-v1028", "is-v1635"],
-      "saw": "B50C9: white old town hall on Piazza Roma, tall first-floor windows, small attic windows, green door with balcony and flags, two round arches at the right; beige house behind"
+      "saw": "B50C9: white old town hall on Piazza Roma, tall first-floor windows, small attic windows, green door with balcony and flags, two round arches at the right; beige house behind",
+      "code": "4f6523211d2dfdfd"
     },
     "is-v2039": {
       "parts": ["is-v2039", "is-v19", "is-v1376"],
-      "saw": "638D7: dark stone ground floor with the signs MUNICIPIO and BIBLIOTECA, glass band, thin overhanging roof; long white building with dark-framed windows and pierced white panels"
+      "saw": "638D7: dark stone ground floor with the signs MUNICIPIO and BIBLIOTECA, glass band, thin overhanging roof; long white building with dark-framed windows and pierced white panels",
+      "code": "689fb38308cfa493"
     },
     "is-v671": {
       "parts": ["is-v671", "is-v1902"],
-      "saw": "FFBF3: orange lower wall, white band, ochre upper wall with one barred window per bay, low octagonal drum, bell gable, brick rear, white two-order front with pediment"
+      "saw": "FFBF3: orange lower wall, white band, ochre upper wall with one barred window per bay, low octagonal drum, bell gable, brick rear, white two-order front with pediment",
+      "code": "d8f17e9318ca4172"
     },
     "is-v205": {
       "parts": ["is-v205"],
-      "saw": "12360: old white and grey concrete mill with lattice windows and green corrugated sheet, taller than the houses around it"
+      "saw": "12360: old white and grey concrete mill with lattice windows and green corrugated sheet, taller than the houses around it",
+      "code": "17be8a989e00a642"
     },
     "is-v1239": {
       "parts": ["is-v1239", "is-v33"],
-      "saw": "F8DB3: low one-storey brick hall with a lunette, five slits, small square holes in grids and a strip window"
+      "saw": "F8DB3: low one-storey brick hall with a lunette, five slits, small square holes in grids and a strip window",
+      "code": "fea6da680383cd15"
     },
     "is-v1373": {
       "parts": ["is-v1373"],
-      "saw": "CE923: tiny white shrine with a big arch in front, two brick-edged arches a side, tiled roof, medallion and iron cross"
+      "saw": "CE923: tiny white shrine with a big arch in front, two brick-edged arches a side, tiled roof, medallion and iron cross",
+      "code": "7bd73ce646b1051e"
     },
     "is-v751": {
       "parts": ["is-v751", "is-v415", "is-v3108"],
-      "saw": "94D8B: grey apartment block of four to five storeys with red pillars and solar panels on the roof"
+      "saw": "94D8B: grey apartment block of four to five storeys with red pillars and solar panels on the roof",
+      "code": "da55f459412138f5"
     },
     "is-v2735": {
       "parts": ["is-v2735"],
-      "saw": "0982C: red brick school with a strip of red-framed windows, white above, central glass turret and red pitched canopy; the side is white with a steel stair"
+      "saw": "0982C: red brick school with a strip of red-framed windows, white above, central glass turret and red pitched canopy; the side is white with a steel stair",
+      "code": "3e59863685531888"
     },
     "is-v1764": {
       "parts": [
@@ -55,61 +64,80 @@
         "is-v1114",
         "is-v2017"
       ],
-      "saw": "D8FEA: grey concrete school with yellow bands and ribbon windows; gym white and pale yellow with high windows"
+      "saw": "D8FEA: grey concrete school with yellow bands and ribbon windows; gym white and pale yellow with high windows",
+      "code": "a893545e6163644a"
     },
     "is-italmark": {
       "parts": ["is-italmark"],
-      "saw": "16E02: supermarket in white and pale grey concrete panels, flat roof, a row of small square windows high on the back wall, metal stair at one end"
+      "saw": "16E02: supermarket in white and pale grey concrete panels, flat roof, a row of small square windows high on the back wall, metal stair at one end",
+      "code": "370aa5bfdc4d7347"
     },
     "is-italmark-front": {
       "parts": ["is-italmark-front"],
-      "saw": "31595: fully glazed shop front in a grey frame with two entrances, under a deep pale grey band carrying the red Italmark sign on the right; trolley shelter in the car park. The band is darker in the game"
+      "saw": "31595: fully glazed shop front in a grey frame with two entrances, under a deep pale grey band carrying the red Italmark sign on the right; trolley shelter in the car park. The band is darker in the game",
+      "code": "f34e741f49af65d1"
     },
     "is-v888": {
       "parts": ["is-v888"],
-      "saw": "3D681: Bar Grandi, light blue house of two storeys with white window surrounds, sign between the upper windows, deep blue awning over a terrace with a white picket fence, wooden door and wide chamfered opening. The game has no picket fence and a striped awning"
+      "saw": "3D681: Bar Grandi, light blue house of two storeys with white window surrounds, sign between the upper windows, deep blue awning over a terrace with a white picket fence, wooden door and wide chamfered opening. The game has no picket fence and a striped awning",
+      "code": "b1686dcba223f6f2"
     },
     "is-v755": {
       "parts": ["is-v755"],
-      "saw": "5A754: rear part of Bar Grandi, hidden from Piazza Mazzini by a garden with a gazebo behind a concrete wall and mesh fence; only the pale rear roofs show, so its walls follow the blue front"
+      "saw": "5A754: rear part of Bar Grandi, hidden from Piazza Mazzini by a garden with a gazebo behind a concrete wall and mesh fence; only the pale rear roofs show, so its walls follow the blue front",
+      "code": "a231ddcc43efc3da"
     },
     "is-v2917": {
       "parts": ["is-v2917", "is-v393", "is-v1783"],
-      "saw": "D5910: Casa degli Alpini, ochre house of one storey with dark window grilles, brown tiled pitched roof, chimney, porch with stone pillars, flagpole and monument in front, tall hedge along the road"
+      "saw": "D5910: Casa degli Alpini, ochre house of one storey with dark window grilles, brown tiled pitched roof, chimney, porch with stone pillars, flagpole and monument in front, tall hedge along the road",
+      "code": "3fd1640d00388c20"
     },
     "is-v1783": {
       "parts": ["is-v1783", "is-v393", "is-v2917"],
-      "saw": "1FA7B: side part of the Casa degli Alpini, one storey, ochre walls under the same brown tiled roof, mostly hidden by hedge and trees"
+      "saw": "1FA7B: side part of the Casa degli Alpini, one storey, ochre walls under the same brown tiled roof, mostly hidden by hedge and trees",
+      "code": "c4ff16854d1aa8e3"
     },
     "is-v393": {
       "parts": ["is-v393", "is-v1783", "is-v2917"],
-      "saw": "06E49: rear part of the Casa degli Alpini, one storey, ochre walls and brown tiles, seen only from above and between the trees"
+      "saw": "06E49: rear part of the Casa degli Alpini, one storey, ochre walls and brown tiles, seen only from above and between the trees",
+      "code": "ce5490d68b16a610"
     },
     "is-v1488": {
       "parts": ["is-v1488", "is-v1086"],
-      "saw": "125FE: Farmacia Losio, 62 Via V. Emanuele II, seen on Street View apart from this sheet: long low slate-grey building with dark tiled roof, big low-arched shop windows, raised pavement with railing and steps, central blue portal taller than the eaves with FARMACIA LOSIO and CEF, orange upper storey behind. The projecting green cross is not clear in the photograph"
+      "saw": "125FE: Farmacia Losio, 62 Via V. Emanuele II, seen on Street View apart from this sheet: long low slate-grey building with dark tiled roof, big low-arched shop windows, raised pavement with railing and steps, central blue portal taller than the eaves with FARMACIA LOSIO and CEF, orange upper storey behind. The projecting green cross is not clear in the photograph",
+      "code": "d5351c077ed7b269"
     },
     "is-v204": {
       "parts": ["is-v204"],
-      "saw": "F473C: orange upper storey behind Farmacia Losio, seen on Street View over the grey front from Via V. Emanuele II: plain orange plaster, small dark windows, low tiled roof; its rear walls are not visible from the street"
+      "saw": "F473C: orange upper storey behind Farmacia Losio, seen on Street View over the grey front from Via V. Emanuele II: plain orange plaster, small dark windows, low tiled roof; its rear walls are not visible from the street",
+      "code": "0efd3d24637594d1"
     },
     "is-v968": {
       "parts": ["is-v968"],
-      "saw": "97EA5: yellow, tiled roof, wide concrete balcony with the bank's blue sign, dark glazed ground floor"
+      "saw": "97EA5: yellow, tiled roof, wide concrete balcony with the bank's blue sign, dark glazed ground floor",
+      "code": "52efd65d3ec0d400"
     },
     "is-v82": {
       "parts": ["is-v82"],
-      "saw": "6007B: grey stone ground floor, beige above with red-brown blinds, balcony, flat roof, Intesa Sanpaolo letters"
+      "saw": "6007B: grey stone ground floor, beige above with red-brown blinds, balcony, flat roof, Intesa Sanpaolo letters",
+      "code": "792c788a67c6e24b"
     },
     "is-v2353": {
       "parts": ["is-v2353", "is-v1831", "is-v2436"],
-      "saw": "173DA: cream corner building with recessed glass at the cut corner, dark ribbon window, blue cash machine sign"
+      "saw": "173DA: cream corner building with recessed glass at the cut corner, dark ribbon window, blue cash machine sign",
+      "code": "ff1510a98a01873a"
+    },
+    "is-v2840": {
+      "parts": ["is-v2840", "is-v2258", "is-v2346", "is-v2528"],
+      "saw": "EXPUHVU: grey-beige flats over a deep portico with square pale pillars; dark green shutters in white surrounds, two floors at the south end and one over the post; glazed post office with black frames, yellow Poste Italiane strips, yellow flag and red letter box",
+      "code": "45f02e8b4da3f1ee"
     }
   },
   "ghedi": {
     "gh-v3392": {
       "parts": ["gh-v3392", "gh-v8713", "gh-v8553", "gh-v8156"],
-      "saw": "1E766: yellow plaster on a cream banded ground floor with arched green doors, an orange band with MUNICIPIO and the flags"
+      "saw": "1E766: yellow plaster on a cream banded ground floor with arched green doors, an orange band with MUNICIPIO and the flags",
+      "code": "d9270cecaac2a415"
     },
     "gh-v8042": {
       "parts": [
@@ -122,7 +150,8 @@
         "gh-v4621",
         "gh-v3109"
       ],
-      "saw": "F71D1: ochre front with two orders of cream pilasters, a three-part window, statues in niches, a gable with pinnacles; brick sides and a brick belfry with a clock"
+      "saw": "F71D1: ochre front with two orders of cream pilasters, a three-part window, statues in niches, a gable with pinnacles; brick sides and a brick belfry with a clock",
+      "code": "32ac4bfe3c9b6fd5"
     },
     "gh-v8601": {
       "parts": [
@@ -134,47 +163,58 @@
         "gh-v7238",
         "gh-v6819"
       ],
-      "saw": "0EAAA: cream front, portal with a broken pediment, barred window above, small belfry behind"
+      "saw": "0EAAA: cream front, portal with a broken pediment, barred window above, small belfry behind",
+      "code": "03db85da617bd3f3"
     },
     "gh-v5065": {
       "parts": ["gh-v5065", "gh-v5093", "gh-v7557"],
-      "saw": "5E161: white front with a curved gable and pinnacles, brown arched door, window above, two small windows at the sides, a low wing with its own door"
+      "saw": "5E161: white front with a curved gable and pinnacles, brown arched door, window above, two small windows at the sides, a low wing with its own door",
+      "code": "5c7f9e78a3d1aed7"
     },
     "gh-v5905": {
       "parts": ["gh-v5905", "gh-v2277"],
-      "saw": "4AD1F: red brick between concrete ribs, windows under the roof, a gabled roof on four pillars with a crucifix, glazed doors"
+      "saw": "4AD1F: red brick between concrete ribs, windows under the roof, a gabled roof on four pillars with a crucifix, glazed doors",
+      "code": "ea780ab8313fbe49"
     },
     "gh-v1356": {
       "parts": ["gh-v1356"],
-      "saw": "AF174: yellow plaster over a grey stone base, arched doors, the blue station sign"
+      "saw": "AF174: yellow plaster over a grey stone base, arched doors, the blue station sign",
+      "code": "96228a064a804b5d"
     },
     "gh-v8957": {
       "parts": ["gh-v8957"],
-      "saw": "658FE: yellow school with painted murals and rows of wide windows"
+      "saw": "658FE: yellow school with painted murals and rows of wide windows",
+      "code": "f5ec98edf040e3bf"
     },
     "gh-v9147": {
       "parts": ["gh-v9147", "gh-v5776"],
-      "saw": "1BF2F: a plain salmon box with two grey rolling shutters and the sign of the theatre"
+      "saw": "1BF2F: a plain salmon box with two grey rolling shutters and the sign of the theatre",
+      "code": "89bb1e71d7bbc35f"
     },
     "gh-v7703": {
       "parts": ["gh-v7703", "gh-v3369"],
-      "saw": "C081E: yellow plaster, dark-green shutters with shells and ovals above, barred windows below, arched portal at the corner, white turret with arches"
+      "saw": "C081E: yellow plaster, dark-green shutters with shells and ovals above, barred windows below, arched portal at the corner, white turret with arches",
+      "code": "9a3123abd2d49ca4"
     },
     "gh-v4060": {
       "parts": ["gh-v4060"],
-      "saw": "4D0B1: green apartment block of six storeys with pale bands, orange blinds and shops at the ground floor"
+      "saw": "4D0B1: green apartment block of six storeys with pale bands, orange blinds and shops at the ground floor",
+      "code": "5a7354bb1f948860"
     },
     "gh-ab-row0": {
       "parts": ["gh-ab-row0", "gh-ab-row1", "gh-ab-row2"],
-      "saw": "34E92: only from above, long row of new light-roofed shelters among building works; the openings are estimated"
+      "saw": "34E92: only from above, long row of new light-roofed shelters among building works; the openings are estimated",
+      "code": "9acd6776c8d75e55"
     },
     "gh-ab-dark0": {
       "parts": ["gh-ab-dark0", "gh-ab-dark1"],
-      "saw": "98F63: only from above, dark green ribbed shelter with cut corners"
+      "saw": "98F63: only from above, dark green ribbed shelter with cut corners",
+      "code": "c2d1d01dc8cf04d6"
     },
     "gh-ab-tower": {
       "parts": ["gh-ab-tower"],
-      "saw": "94047: only from above, octagonal tower with a grey roof and a pale gallery; height estimated by its shadow"
+      "saw": "94047: only from above, octagonal tower with a grey roof and a pale gallery; height estimated by its shadow",
+      "code": "27e5307c1d0e7a97"
     },
     "gh-ab-bunker0": {
       "parts": [
@@ -192,7 +232,8 @@
         "gh-ab-bunker11",
         "gh-ab-bunker12"
       ],
-      "saw": "822B4: only from above, stores under grassed earth"
+      "saw": "822B4: only from above, stores under grassed earth",
+      "code": "54fe28d7d8eec6d6"
     },
     "gh-v1210": {
       "parts": [
@@ -203,7 +244,8 @@
         "gh-v963",
         "gh-v9297"
       ],
-      "saw": "52044: only from above, light flat sunshades on the apron"
+      "saw": "52044: only from above, light flat sunshades on the apron",
+      "code": "730305d120687f03"
     },
     "gh-v7423": {
       "parts": [
@@ -219,7 +261,8 @@
         "gh-v4031",
         "gh-v8796"
       ],
-      "saw": "CE997: only from above, grey hardened shelter with a ridge, opening on the hardstand"
+      "saw": "CE997: only from above, grey hardened shelter with a ridge, opening on the hardstand",
+      "code": "96fccab037a186a9"
     },
     "gh-v4953": {
       "parts": [
@@ -232,99 +275,123 @@
         "gh-v1070",
         "gh-v8825"
       ],
-      "saw": "270D2: only from above, mounds covered with grass along the taxiway"
+      "saw": "270D2: only from above, mounds covered with grass along the taxiway",
+      "code": "a28f54d70aad4aac"
     },
     "gh-mcdonalds": {
       "parts": ["gh-mcdonalds"],
-      "saw": "5C708: one storey, dark green fascia leaning back over wood cladding, brown slats at the corners, white DRIVE panels with the arches, two yellow serving windows, terrace with a green awning, play house with a black tube slide"
+      "saw": "5C708: one storey, dark green fascia leaning back over wood cladding, brown slats at the corners, white DRIVE panels with the arches, two yellow serving windows, terrace with a green awning, play house with a black tube slide",
+      "code": "b216fba2305aece8"
     },
     "gh-retail": {
       "parts": ["gh-retail"],
-      "saw": "63F29: long charcoal shed, on the provincial road the signs of italmark, BRICO OK, HAPPY CASA, CVG, KiK and others in two rows above pale doors. The fronts on the car park are not visible: glazing and orange band are a guess"
+      "saw": "63F29: long charcoal shed, on the provincial road the signs of italmark, BRICO OK, HAPPY CASA, CVG, KiK and others in two rows above pale doors. The fronts on the car park are not visible: glazing and orange band are a guess",
+      "code": "ca7450c4210e5c4c"
     },
     "gh-v2692": {
       "parts": ["gh-v2692", "gh-v4171", "gh-v8811"],
-      "saw": "0FEC6: trees hide it from the street; photographs of the school show orange plaster with yellow recesses in concrete frames, three storeys, white flat roof. Its north side is a guess"
+      "saw": "0FEC6: trees hide it from the street; photographs of the school show orange plaster with yellow recesses in concrete frames, three storeys, white flat roof. Its north side is a guess",
+      "code": "79ca9c781a683d15"
     },
     "gh-v4171": {
       "parts": ["gh-v4171", "gh-v2692", "gh-v8811"],
-      "saw": "C0170: hidden by trees in this sheet; photographs of the entrance show orange walls, yellow recesses framed in concrete, CAPIROLA between the windows, flags, steps and a glazed canopy on steel posts"
+      "saw": "C0170: hidden by trees in this sheet; photographs of the entrance show orange walls, yellow recesses framed in concrete, CAPIROLA between the windows, flags, steps and a glazed canopy on steel posts",
+      "code": "2ac7025c725a9768"
     },
     "gh-v8811": {
       "parts": ["gh-v8811", "gh-v4171", "gh-v2692"],
-      "saw": "B3D48: lower wing of two storeys and a basement beside the entrance, orange with yellow recesses and concrete frames, dark edge of the flat roof. Its south side is a guess"
+      "saw": "B3D48: lower wing of two storeys and a basement beside the entrance, orange with yellow recesses and concrete frames, dark edge of the flat roof. Its south side is a guess",
+      "code": "4604aa5c27be196c"
     },
     "gh-v5172": {
       "parts": ["gh-v5172"],
-      "saw": "D718A: hidden by trees from the road; photographs from the courtyard show two storeys, orange and yellow bands, dark downpipes and a curved end of glass blocks"
+      "saw": "D718A: hidden by trees from the road; photographs from the courtyard show two storeys, orange and yellow bands, dark downpipes and a curved end of glass blocks",
+      "code": "70df96ffdeb7b8db"
     },
     "gh-v1700": {
       "parts": ["gh-v1700"],
-      "saw": "8B340: the gym, only glimpses of ochre yellow walls between the trees and a white flat roof from above; the high windows are a guess"
+      "saw": "8B340: the gym, only glimpses of ochre yellow walls between the trees and a white flat roof from above; the high windows are a guess",
+      "code": "39a76aabf669bdbe"
     },
     "gh-v1622": {
       "parts": ["gh-v1622", "gh-v5263"],
-      "saw": "3E0B3: arched hangar, pale grey-green roof seen from above, low grey-roofed annexes on three sides, apron with yellow lines to the east; no street photos"
+      "saw": "3E0B3: arched hangar, pale grey-green roof seen from above, low grey-roofed annexes on three sides, apron with yellow lines to the east; no street photos",
+      "code": "cd897ce99a82a511"
     },
     "gh-v2447": {
       "parts": ["gh-v2447", "gh-v5751"],
-      "saw": "0B463: arched hangar, pale green roof with skylights, low green-roofed annexes round three sides; no street photos"
+      "saw": "0B463: arched hangar, pale green roof with skylights, low green-roofed annexes round three sides; no street photos",
+      "code": "0a3fe63f3ad0ee42"
     },
     "gh-v711": {
       "parts": ["gh-v711", "gh-v840", "gh-v1992"],
-      "saw": "1ECDF: hangar with alternating pale and dark green roof bands, flat grey annexes at both ends, apron to the east; no street photos"
+      "saw": "1ECDF: hangar with alternating pale and dark green roof bands, flat grey annexes at both ends, apron to the east; no street photos",
+      "code": "c6380720395c4fdf"
     },
     "gh-v4137": {
       "parts": ["gh-v4137"],
-      "saw": "B0E3B: long store, white ribbed roof with ten pale bands; no street photos"
+      "saw": "B0E3B: long store, white ribbed roof with ten pale bands; no street photos",
+      "code": "4395c8ae29a7f7cb"
     },
     "gh-v2453": {
       "parts": ["gh-v2453", "gh-v2049"],
-      "saw": "D00A4: Iper Famila hall, terracotta panels with horizontal joints and a white cap, barred windows and grey double doors on the north, red hydrant boxes, yellow bollards; green and red 'iper famila' letters on the roof, blue mirror-glass cube over the entrance, tiled arcade with dark glass under white blinds"
+      "saw": "D00A4: Iper Famila hall, terracotta panels with horizontal joints and a white cap, barred windows and grey double doors on the north, red hydrant boxes, yellow bollards; green and red 'iper famila' letters on the roof, blue mirror-glass cube over the entrance, tiled arcade with dark glass under white blinds",
+      "code": "a23d6ec31ef7bb66"
     },
     "gh-v2049": {
       "parts": ["gh-v2049", "gh-v2453"],
-      "saw": "21C42: Iper Famila arcade, green and red 'iper famila' letters on the roof, blue mirror-glass cube over the entrance, tiled arcade with dark glass under white blinds; the hall behind has terracotta panels with horizontal joints and a white cap, barred windows and grey double doors on the north, red hydrant boxes, yellow bollards"
+      "saw": "21C42: Iper Famila arcade, green and red 'iper famila' letters on the roof, blue mirror-glass cube over the entrance, tiled arcade with dark glass under white blinds; the hall behind has terracotta panels with horizontal joints and a white cap, barred windows and grey double doors on the north, red hydrant boxes, yellow bollards",
+      "code": "e920051b4287a2a8"
     },
     "gh-v9060": {
       "parts": ["gh-v9060"],
-      "saw": "9BDD7: Lidl, one long low hall, white below and silver metal panels above, blue and yellow logo and fruit poster at the south end of the car park side, dark louvre band beyond, glass front towards Via Brescia, blind north wall, flat white roof with solar panels"
+      "saw": "9BDD7: Lidl, one long low hall, white below and silver metal panels above, blue and yellow logo and fruit poster at the south end of the car park side, dark louvre band beyond, glass front towards Via Brescia, blind north wall, flat white roof with solar panels",
+      "code": "9e6762f7ffd61a6d"
     },
     "gh-v8134": {
       "parts": ["gh-v8134"],
-      "saw": "8D8E4: low white annex of the Lidl on Via Vivaldi, louvred grille, flat roof with machinery, caged ladder up the hall beside it"
+      "saw": "8D8E4: low white annex of the Lidl on Via Vivaldi, louvred grille, flat roof with machinery, caged ladder up the hall beside it",
+      "code": "d3db603aeedcd42d"
     },
     "gh-v1978": {
       "parts": ["gh-v1978", "gh-v1509"],
-      "saw": "2981A: Carabinieri, brick block of three storeys on a white stone base with barred cellar windows, white bands between the floors, white stone centre with two wooden doors under a canopy on Via Piave, corner balconies on both upper floors, three windows a floor on Via Cesare Battisti, wide flat eaves"
+      "saw": "2981A: Carabinieri, brick block of three storeys on a white stone base with barred cellar windows, white bands between the floors, white stone centre with two wooden doors under a canopy on Via Piave, corner balconies on both upper floors, three windows a floor on Via Cesare Battisti, wide flat eaves",
+      "code": "0519ae50cf85bbbc"
     },
     "gh-v1509": {
       "parts": ["gh-v1509", "gh-v1978"],
-      "saw": "BE0B8: eastern end of the Carabinieri, brick block of three storeys on a white stone base with barred cellar windows, white bands between the floors, white stone centre with two wooden doors under a canopy on Via Piave, corner balconies on both upper floors, three windows a floor on Via Cesare Battisti, wide flat eaves"
+      "saw": "BE0B8: eastern end of the Carabinieri, brick block of three storeys on a white stone base with barred cellar windows, white bands between the floors, white stone centre with two wooden doors under a canopy on Via Piave, corner balconies on both upper floors, three windows a floor on Via Cesare Battisti, wide flat eaves",
+      "code": "03044b118ae30410"
     },
     "gh-v6813": {
       "parts": ["gh-v6813"],
-      "saw": "7FC6E: swimming pool, long low concrete hall behind trees, deep pale fascia, dark pillars, glazed band, gabled concrete porch with tall glazing on Via Fratelli Cervi behind a green gate; white panels and narrow windows on the car park side"
+      "saw": "7FC6E: swimming pool, long low concrete hall behind trees, deep pale fascia, dark pillars, glazed band, gabled concrete porch with tall glazing on Via Fratelli Cervi behind a green gate; white panels and narrow windows on the car park side",
+      "code": "bb1f940dd0369fbf"
     },
     "gh-v2625": {
       "parts": ["gh-v2625"],
-      "saw": "70161: cream bank, tiled roof, orange-brown shutters, big low-arched shop window at the east end, cash machine under an arch"
+      "saw": "70161: cream bank, tiled roof, orange-brown shutters, big low-arched shop window at the east end, cash machine under an arch",
+      "code": "944caf479bed0d04"
     },
     "gh-v8953": {
       "parts": ["gh-v8953"],
-      "saw": "E0897: long brown brick bank with dark windows on two floors; pinkish tower with a strip of glass and the cash machine"
+      "saw": "E0897: long brown brick bank with dark windows on two floors; pinkish tower with a strip of glass and the cash machine",
+      "code": "098eb2bd2d164493"
     },
     "gh-v7740": {
       "parts": ["gh-v7740", "gh-v9389"],
-      "saw": "28EED: orange building with white windows and small balconies over an arcade, bank behind it"
+      "saw": "28EED: orange building with white windows and small balconies over an arcade, bank behind it",
+      "code": "450262a38cfbf7e1"
     },
     "gh-v6346": {
       "parts": ["gh-v6346", "gh-v3124"],
-      "saw": "6092D: grey upper floor with green shutters, white stone below, three tall openings, blue BCC Brescia signs"
+      "saw": "6092D: grey upper floor with green shutters, white stone below, three tall openings, blue BCC Brescia signs",
+      "code": "76698d69f9faffe5"
     },
     "gh-v7689": {
       "parts": ["gh-v7689"],
-      "saw": "B578C: yellow half with two low arches and UniCredit signs, older grey-beige half beside it"
+      "saw": "B578C: yellow half with two low arches and UniCredit signs, older grey-beige half beside it",
+      "code": "452049651835ce04"
     },
     "gh-v5028": {
       "parts": [
@@ -335,27 +402,33 @@
         "gh-v7738",
         "gh-v7506"
       ],
-      "saw": "7FFCD: yellow plaster over an arcade with white surrounds, green shutters, corner tower, green sign and cross"
+      "saw": "7FFCD: yellow plaster over an arcade with white surrounds, green shutters, corner tower, green sign and cross",
+      "code": "b31708ee1bb0305a"
     },
     "gh-v6366": {
       "parts": ["gh-v6366", "gh-v2909"],
-      "saw": "D00CE: beige, three storeys over an arcade, white cornice and shutters, green letters"
+      "saw": "D00CE: beige, three storeys over an arcade, white cornice and shutters, green letters",
+      "code": "6ea87c82e7d123e7"
     },
     "gh-v7676": {
       "parts": ["gh-v7676"],
-      "saw": "7572F: terracotta block with concrete balcony bands, dark eaves, glazed ground floor, green sign"
+      "saw": "7572F: terracotta block with concrete balcony bands, dark eaves, glazed ground floor, green sign",
+      "code": "86cdf0c0d9c1239d"
     },
     "gh-v8645": {
       "parts": ["gh-v8645"],
-      "saw": "85F8D: white, two storeys, flat, glazed bay in the middle, green letters on the parapet"
+      "saw": "85F8D: white, two storeys, flat, glazed bay in the middle, green letters on the parapet",
+      "code": "591099513da641bb"
     },
     "gh-v9546": {
       "parts": ["gh-v9546"],
-      "saw": "DF8F9: low ribbed beige concrete, flat roof, deep porch, strip of barred windows"
+      "saw": "DF8F9: low ribbed beige concrete, flat roof, deep porch, strip of barred windows",
+      "code": "c70c916d55948d36"
     },
     "gh-v4385": {
       "parts": ["gh-v4385"],
-      "saw": "9B58D: pinkish plaster tower, rounded towards the square, tall strip of glass, cash machine under a small cream awning"
+      "saw": "9B58D: pinkish plaster tower, rounded towards the square, tall strip of glass, cash machine under a small cream awning",
+      "code": "683a7eda4a56f47a"
     }
   }
 }

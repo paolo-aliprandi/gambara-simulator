@@ -1,22 +1,30 @@
 // Shows a place as it is and as the game has it, side by side:
 // npm run town:look -- <town> <name of a place | id of a building | x,z>
+// Once the picture is open: the same with --saw "<its code>: <what it shows>",
+// and after modelling it with --differs "<its code>: <what is still different>".
 import { chromium } from "@playwright/test";
 import { spawnSync } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { format } from "prettier";
 import { createServer } from "vite";
 import type { Layers, Wall } from "../src/buildings";
 import { nearestOnLine, type Point, pointInPolygon } from "../src/geo";
 import { buildingHeight, Navigation } from "../src/navigation";
 import { Site } from "../src/site";
 import { loadTerrain } from "../src/terrain";
+import { TOWN_CODE } from "../src/town-code";
 import { fileOf, TOWN_LIST } from "../src/town-list";
 import { assemble } from "../src/towns";
 import type { Feature } from "../src/types";
-import { lookCode, type Seen, TRUSTED } from "./town-checks";
+import { codeOf, digest, repeats, type Seen, TRUSTED } from "./town-checks";
 
 const [id = "", ...words] = process.argv.slice(2);
+const second = words.includes("--differs");
+const flag = words.indexOf(second ? "--differs" : "--saw");
+const note = flag < 0 ? "" : words.splice(flag).slice(1).join(" ").trim();
 const asked = words.join(" ").trim();
 const ids = TOWN_LIST.map((t) => t.id as string);
 const town = TOWN_LIST.find((t) => t.id === id);
@@ -89,6 +97,78 @@ for (const part of parts)
     )
       parts.push(f);
 
+const seenFile = join(root, "scripts/town-seen.json");
+const seen: Seen = JSON.parse(await readFile(seenFile, "utf8"));
+/** Only its own entry: others may be looking at the same time. */
+const save = async (entry: Seen[string][string]) => {
+  const now: Seen = JSON.parse(await readFile(seenFile, "utf8"));
+  (now[id] ??= {})[main.id] = entry;
+  await writeFile(
+    seenFile,
+    await format(JSON.stringify(now), { parser: "json" }),
+  );
+};
+const folder = join(root, "test-results/look", main.id);
+const recorded = !TRUSTED.includes(id);
+const before = seen[id]?.[main.id];
+/** Modelled after a first note: now it is the game that has to be looked at. */
+const made =
+  !!codeOf(main.id, before) &&
+  parts.some((f) => TOWN_CODE[id as "remedello"]?.handmade?.[f.id]);
+if (flag >= 0) {
+  const entry = before;
+  const code = second ? entry?.again?.code : entry?.code;
+  if (!entry || !code)
+    throw new Error(
+      second
+        ? "First --saw, then model it and put it in HANDMADE, then look again"
+        : "Run it without --saw first",
+    );
+  if (!codeOf(main.id, { code, saw: note }))
+    throw new Error(
+      "That is not the code on the picture, so you have not seen it. Open sheet.jpg with the tool that views images. If that shows you nothing, STOP modelling and tell the user.",
+    );
+  if (second) {
+    if (note.length < 60)
+      throw new Error(
+        "Compare the halves: colours, windows, door, signs, height. What differs?",
+      );
+    await save({ ...entry, again: { code, saw: note } });
+    console.log(
+      "Noted. Fix in the code what a resident would notice, then look again.",
+    );
+    process.exit();
+  }
+  const twin = Object.entries(seen[id]).find(
+    ([key, o]) =>
+      key !== main.id && o.saw && repeats(o, { ...entry, saw: note }),
+  );
+  if (twin) throw new Error(`The same as the note of ${twin[0]}: look again`);
+  if (note.length < 90)
+    throw new Error("Say more: storeys, windows, colours, door, roof, signs");
+  await save({ ...entry, saw: note });
+  const guide = await readFile(
+    join(root, ".github/skills/add-town/reference.md"),
+    "utf8",
+  );
+  const recipe = guide.split("### Recipe\n")[1].split(/\n##+ /)[0];
+  const walls = await readFile(join(folder, "walls.txt"), "utf8").catch(
+    () => "",
+  );
+  // All it needs from here, as a small model has forgotten the rest by now.
+  console.log(`Noted for ${main.id}: ${note}
+${walls}
+HOW TO MODEL IT. No need to read other towns.
+${recipe.trim()}
+
+NOW, in this order:
+1. write its function in src/${id}-sites.ts or src/${id}-services.ts, and call it from the one exported there;
+2. add "${main.id}" to HANDMADE in src/${id}.ts;
+3. npx tsc --noEmit, until it prints nothing;
+4. npm run town:look -- ${id} ${main.id}, and open the new picture.`);
+  process.exit();
+}
+
 type Side = {
   wall: Wall;
   part: Feature;
@@ -159,7 +239,6 @@ for (const s of sides)
   )
     shown.push(s);
 
-const folder = join(root, "test-results/look", main.id);
 await rm(folder, { recursive: true, force: true });
 await mkdir(folder, { recursive: true });
 const tools = join(root, ".github/skills/add-town/scripts");
@@ -234,14 +313,25 @@ if (shown.length) {
 }
 
 // One sheet, with a code that only who opens it can read.
-const sheet = join(folder, "sheet.png");
+const SIGNS = "ACDEFHJKLMNPRTUVWXY3479";
+const code =
+  (!made && codeOf(main.id, before)) ||
+  Array.from({ length: 7 }, () => SIGNS[randomInt(SIGNS.length)]).join("");
+const sheet = join(folder, "sheet.jpg");
 const page = join(folder, "sheet.html");
+/** What to do once it is open: on the picture too, where it cannot be lost. */
+const next = made
+  ? `npm run town:look -- ${id} ${main.id} --differs "${code}: what is still different in the game: colours, windows, door, signs, height"`
+  : codeOf(main.id, before)
+    ? `noted already. If it is modelled, add "${main.id}" to HANDMADE in src/${id}.ts and run this again`
+    : `npm run town:look -- ${id} ${main.id} --saw "${code}: storeys, windows, colours, door, roof, signs of the real one"`;
 const letter = (i: number) => String.fromCharCode(65 + i);
 await writeFile(
   page,
   `<body style="margin:0;width:1400px;font:bold 22px sans-serif;background:#fff">
 <style>img{width:690px;height:460px;object-fit:cover;display:block;background:#ccc}td{padding:0 4px 6px}</style>
-<div style="padding:8px;font-size:30px">${main.tags.name ?? main.id} — code ${lookCode(main.id)}</div>
+<div style="padding:8px;font-size:30px">${main.tags.name ?? main.id} — code ${code}</div>
+${recorded ? `<div style="padding:0 8px 8px;font-size:20px">NEXT: ${next}</div>` : ""}
 <table cellspacing=0>${shown
     .map(
       (s, i) =>
@@ -253,21 +343,19 @@ await writeFile(
 const browser = await chromium.launch({ channel: "msedge" });
 const tab = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 await tab.goto(pathToFileURL(page).href);
-await tab.screenshot({ path: sheet, fullPage: true });
+await tab.screenshot({ path: sheet, fullPage: true, quality: 80 });
 await browser.close();
 await rm(page);
 
-const recorded = !TRUSTED.includes(id);
-if (recorded) {
-  const seenFile = join(root, "scripts/town-seen.json");
-  const seen: Seen = JSON.parse(await readFile(seenFile, "utf8"));
-  const entry = (seen[id] ??= {});
-  entry[main.id] = {
+if (recorded)
+  await save({
+    ...before,
     parts: parts.map((f) => f.id),
-    saw: entry[main.id]?.saw ?? "",
-  };
-  await writeFile(seenFile, `${JSON.stringify(seen, null, 2)}\n`);
-}
+    saw: before?.saw ?? "",
+    ...(made
+      ? { again: { saw: "", code: digest(main.id, code) } }
+      : { code: digest(main.id, code) }),
+  });
 
 const near = (p: Point) => `[${p.map((v) => v.toFixed(1)).join(", ")}]`;
 console.log(`\n${main.tags.name ?? main.id}: ${parts.length} building(s)`);
@@ -275,20 +363,28 @@ for (const f of parts)
   console.log(
     `  ${f.id}  ${buildingHeight(f).toFixed(1)} m tall  ${f.tags.building ?? ""}`,
   );
-console.log("\nIts walls, those towards a street first:");
-for (const s of sides.slice(0, 12)) {
-  const i = shown.indexOf(s);
-  console.log(
-    `  new Site(data, at, "${s.part.id}").wall(${near(s.middle)})  ${s.wall.length.toFixed(1)} m long, looks ${s.faces}°${i < 0 ? "" : `, picture ${letter(i)}`}`,
-  );
-}
+const walls = `
+Its walls, those towards a street first:
+${sides
+  .slice(0, 12)
+  .map((s) => {
+    const i = shown.indexOf(s);
+    return `  new Site(data, at, "${s.part.id}").wall(${near(s.middle)})  ${s.wall.length.toFixed(1)} m long, ${buildingHeight(s.part).toFixed(1)} m tall, looks ${s.faces}°${i < 0 ? "" : `, picture ${letter(i)}`}`;
+  })
+  .join("\n")}`;
+await writeFile(join(folder, "walls.txt"), walls);
+const noted = !recorded || !!codeOf(main.id, before);
+if (noted) console.log(walls);
 if (!shown.length)
   console.log("\nNo street runs past it: only the view from above.");
 console.log(`
-NOW OPEN THIS IMAGE, before writing any code:
+NOW OPEN THIS IMAGE with the tool that views images (view, not cat), before
+writing any code:
   ${sheet}`);
-if (recorded)
-  console.log(`Then write in scripts/town-seen.json, "${id}" > "${main.id}" > "saw", the code at
-the top of the image and what the real one looks like: storeys, windows, colours,
-door, roof. The check refuses buildings made by hand without it.`);
+if (recorded) {
+  if (noted) console.log(`Your note of the real one: ${before!.saw}`);
+  console.log(
+    `${noted ? "Then" : "Its walls and the recipe to model it are printed once you have said what\nit shows. Your very next command after opening it"}, with the 7 signs at its top in place of CODE:\n  ${next.replace(code, "CODE")}`,
+  );
+}
 process.exit();

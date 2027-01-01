@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { checkTown, lookCode, unlooked } from "../scripts/town-checks";
+import { checkTown, digest, unlooked } from "../scripts/town-checks";
 import { addDitches } from "../src/ditches";
 import { TRACK } from "../src/earthworks";
 import type { Point } from "../src/geo";
@@ -104,16 +104,33 @@ test("the check of a town finds what usually goes wrong", () => {
 });
 
 test("a building made by hand in a new town has to have been looked at", () => {
-  const unseen = (saw?: string) =>
+  const text = "two storeys, orange walls, five windows in a row, green band";
+  const unseen = (saw?: string, other = "", differs = "DEF: nothing") =>
     unlooked(
       "new",
       ["n-1"],
       saw === undefined
         ? {}
-        : { new: { "n-0": { parts: ["n-0", "n-1"], saw } } },
+        : {
+            new: {
+              "n-9": {
+                parts: ["n-9"],
+                saw: other,
+                code: digest("n-9", "XYZ"),
+              },
+              "n-0": {
+                parts: ["n-0", "n-1"],
+                saw,
+                code: digest("n-0", "ABC"),
+                again: { saw: differs, code: digest("n-0", "DEF") },
+              },
+            },
+          },
     ).length;
-  const text = "two storeys, orange walls, five windows in a row, green band";
-  assert.equal(unseen(), 1);
-  assert.equal(unseen(text), 1);
-  assert.equal(unseen(`${lookCode("n-0")}: ${text}`), 0);
+  assert.ok(unseen());
+  assert.ok(unseen(text));
+  assert.ok(unseen(`ABD: ${text}`), "a code that was not on the picture");
+  assert.ok(unseen(`ABC: ${text}`, `XYZ: ${text}`), "the same note twice");
+  assert.ok(unseen(`ABC: ${text}`, "", ""), "not looked at once modelled");
+  assert.equal(unseen(`ABC: ${text}`), 0);
 });

@@ -41,10 +41,21 @@ if (place) {
 const originals = place < 2 ? target : new URL("../data/", import.meta.url);
 const { relation } = town;
 const boundaryUrl = `https://www.openstreetmap.org/api/0.6/relation/${relation}/full.json`;
+const mapUrl = (bbox) =>
+  `https://www.openstreetmap.org/api/0.6/map.json?bbox=${bbox}`;
+/** The halves of a map that OpenStreetMap finds too large. */
+const halves = (url) => {
+  const [west, south, east, north] = url.split("bbox=")[1].split(",");
+  const half = (Number(west) + Number(east)) / 2;
+  return [
+    mapUrl([west, south, half, north]),
+    mapUrl([half, south, east, north]),
+  ];
+};
 const mapUrls = Array.from({ length: town.parts ?? 1 }, (_, i) => {
   const [west, south, east, north] = town.bbox;
   const at = (k) => west + ((east - west) * k) / (town.parts ?? 1);
-  return `https://www.openstreetmap.org/api/0.6/map.json?bbox=${[at(i), south, at(i + 1), north]}`;
+  return mapUrl([at(i), south, at(i + 1), north]);
 });
 
 async function acquire(name, urls) {
@@ -56,11 +67,16 @@ async function acquire(name, urls) {
   }
   let data;
   const elements = new Map();
-  for (const url of urls) {
+  const queue = [...urls];
+  for (const url of queue) {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(120_000),
       headers: { "User-Agent": "GambaraSimulator/0.1 (local prototype)" },
     });
+    if (response.status === 400 && url.includes("bbox=") && queue.length < 16) {
+      queue.push(...halves(url));
+      continue;
+    }
     if (!response.ok) throw new Error(`OSM ${response.status}: ${url}`);
     data = await response.json();
     if (!data.elements?.length) throw new Error("Empty OSM response");

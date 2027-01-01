@@ -39,7 +39,7 @@ export const PLACES: [string, number, number, string][] = [
   ["Vecchio municipio, Piazza Roma", 2246, -5970, "townhall"],
   ["Chiesa di San Giovanni Bosco", 2419, -5643, "place_of_worship"],
   ["Santa Maria in Valbona", 1963, -6163.5, "place_of_worship"],
-  ["Poste Italiane di Isorella", 2391, -6137, "post"],
+  ["Poste Italiane di Isorella", 2383, -6137, "post"],
   ["Banca Cremasca e Mantovana di Isorella", 2631.6, -6072, "bank"],
   ["Intesa Sanpaolo di Isorella", 2309.8, -6012.4, "bank"],
   ["Cassa Padana di Isorella", 2206, -5980.5, "bank"],
@@ -60,6 +60,8 @@ export const PLACES: [string, number, number, string][] = [
   ["Croce di Sant'Anastasio", 2870, -3994, "monument"],
   ["Cimitero di Isorella", 2050, -5556, "cemetery"],
 ];
+/** Flats over the post office. */
+const SAND = "#cabfad";
 const bare = (wall: string, more: Partial<Style> = {}): Style => ({
   wall,
   brick: false,
@@ -87,6 +89,10 @@ export const HANDMADE: Record<string, Style> = {
   "is-v2917": bare(YELLOW, { roof: "#7a5240" }),
   "is-v1783": bare(YELLOW, { roof: "#7a5240" }),
   "is-v393": bare(YELLOW, { roof: "#7a5240" }),
+  "is-v2840": bare(SAND),
+  "is-v2346": bare(SAND),
+  "is-v2258": bare(SAND),
+  "is-v2528": bare(SAND),
   "is-v2107": bare(PLASTER, { roof: TILES }),
   "is-v120": bare(PLASTER, { roof: TILES }),
   "is-v517": bare(PLASTER, { roof: TILES }),
